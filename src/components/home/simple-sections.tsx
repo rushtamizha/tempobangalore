@@ -1,0 +1,102 @@
+import Link from "next/link";
+import { ArrowRight, ChevronDown, ExternalLink, Star } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SectionHeading } from "@/components/ui/misc";
+import { PartnersMarquee } from "./partners-marquee";
+import type { Faq, HomeSection, PageLink, Partner, SiteSettings } from "@/modules/content/types";
+import { pagePath } from "@/modules/cms/seo";
+
+export function FaqList({ faqs, heading, id = "faqs" }: { faqs: Faq[]; heading?: string | null; id?: string }) {
+  if (!faqs.length) return null;
+  return (
+    <section className="section container-x max-w-4xl" aria-labelledby={`${id}-h`}>
+      <SectionHeading eyebrow="FAQ" title={<span id={`${id}-h`}>{heading ?? "Frequently asked questions"}</span>} align="center" />
+      <div className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-white">
+        {faqs.map((f) => (
+          <details key={f.id} className="group px-5 py-1 sm:px-6">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold [&::-webkit-details-marker]:hidden">
+              {f.question}
+              <ChevronDown className="size-5 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <p className="pb-5 text-muted">{f.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function GoogleReviews({ section, site }: { section: HomeSection; site: SiteSettings }) {
+  if (!site.googleReviewsUrl) return null; // never show unverified ratings
+  return (
+    <section className="container-x py-8">
+      <a href={site.googleReviewsUrl} target="_blank" rel="noopener noreferrer" className="card mx-auto flex max-w-xl items-center justify-between gap-4 p-5 hover:shadow-[var(--shadow-lift)]">
+        <div>
+          <p className="font-display text-lg font-bold">{section.heading ?? "Read our Google reviews"}</p>
+          {site.googleRating && (
+            <p className="mt-1 flex items-center gap-1 text-sm text-muted">
+              <Star className="size-4 fill-amber-400 text-amber-400" aria-hidden /> {site.googleRating.value.toFixed(1)} from {site.googleRating.count} Google reviews
+            </p>
+          )}
+        </div>
+        <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600">{section.cta_label ?? "See reviews"} <ExternalLink className="size-4" aria-hidden /></span>
+      </a>
+    </section>
+  );
+}
+
+export function Partners({ section, partners }: { section: HomeSection; partners: Partner[] }) {
+  if (!partners.length) return null;
+  return (
+    <section className="section container-x">
+      <SectionHeading title={section.heading} align="center" />
+      <PartnersMarquee partners={partners.slice(0, section.max_items)} />
+    </section>
+  );
+}
+
+const TYPE_LABEL: Record<string, string> = {
+  route: "Popular routes", vehicle_category: "Vehicle types", vehicle: "Vehicles", location: "Locations", service: "Services", custom: "More", blog: "Travel guides",
+};
+
+export function SeoDirectory({ section, links }: { section: HomeSection; links: PageLink[] }) {
+  const types = (section.config.types as string[] | undefined) ?? Object.keys(TYPE_LABEL);
+  const perType = (section.config.perType as number | undefined) ?? section.max_items;
+  const groups = types.map((t) => ({ t, items: links.filter((l) => l.type === t).slice(0, perType) })).filter((g) => g.items.length);
+  if (!groups.length) return null;
+  return (
+    <section className="section bg-surface">
+      <div className="container-x">
+        <SectionHeading eyebrow="Explore" title={section.heading} />
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          {groups.map((g) => (
+            <nav key={g.t} aria-label={TYPE_LABEL[g.t]}>
+              <h3 className="mb-3 font-sans text-sm font-semibold">{TYPE_LABEL[g.t]}</h3>
+              <ul className="space-y-2 text-sm">
+                {g.items.map((l) => <li key={l.slug}><Link href={pagePath(l)} className="text-muted hover:text-brand-600">{l.title}</Link></li>)}
+              </ul>
+            </nav>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function ContactCta({ section, site }: { section: HomeSection; site: SiteSettings }) {
+  return (
+    <section className="container-x py-12">
+      <div className="relative overflow-hidden rounded-[2rem] bg-brand-500 px-6 py-12 text-white sm:px-12">
+        <div className="absolute -top-20 -right-20 size-72 rounded-full bg-white/10" aria-hidden />
+        <div className="relative max-w-2xl">
+          <h2 className="text-3xl font-bold sm:text-4xl">{section.heading}</h2>
+          {section.subheading && <p className="mt-3 text-white/85">{section.subheading}</p>}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button asChild size="lg" className="bg-white text-brand-700 hover:bg-brand-50"><Link href={section.cta_href ?? "/book"}>{section.cta_label ?? "Start booking"} <ArrowRight aria-hidden /></Link></Button>
+            <Button asChild size="lg" variant="ghost" className="text-white hover:bg-white/10"><a href={`tel:${site.phone.replace(/\s/g, "")}`}>Call {site.phone}</a></Button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

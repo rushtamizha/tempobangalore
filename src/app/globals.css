@@ -1,0 +1,235 @@
+@import "tailwindcss";
+*{
+  scrollbar-width: none;
+}
+@theme {
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-900: #1e3a8a;
+
+  --color-ink: #0b1220;
+  --color-muted: #5b6474;
+  --color-line: #e6eaf1;
+  --color-surface: #f6f8fc;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 18px 40px -16px rgb(37 99 235 / 0.28);
+
+  --animate-shine: shine 5s linear infinite;
+  @keyframes shine { 0% { background-position: 100%; } 100% { background-position: -100%; } }
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white text-ink antialiased; font-feature-settings: "ss01"; }
+  h1, h2, h3, h4 { @apply font-display tracking-tight text-balance; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+  ::selection { @apply bg-brand-100; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .card { @apply rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)]; }
+  /* Admin surface; same look as <Panel> for server-rendered detail pages */
+  .panel { @apply overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]; }
+  .card-hover { @apply transition duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lift)]; }
+  .section { @apply py-14 sm:py-20; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.14em] text-brand-600; }
+  .prose-tib { @apply text-[1.0625rem] leading-relaxed text-ink/85; }
+  .prose-tib h2 { @apply mt-10 mb-3 text-2xl font-semibold text-ink; }
+  .prose-tib h3 { @apply mt-8 mb-2 text-xl font-semibold text-ink; }
+  .prose-tib p { @apply my-4; }
+  .prose-tib ul { @apply my-4 list-disc pl-6 space-y-1.5; }
+  .prose-tib ol { @apply my-4 list-decimal pl-6 space-y-1.5; }
+  .prose-tib a { @apply font-medium text-brand-600 underline underline-offset-4; }
+  .prose-tib img { @apply my-6 rounded-2xl; }
+  .prose-tib table { @apply my-6 w-full text-sm; }
+  .prose-tib th, .prose-tib td { @apply border-b border-line px-3 py-2 text-left; }
+  .prose-tib blockquote { @apply border-l-4 border-brand-200 pl-4 italic text-muted; }
+  .prose-tib :is(li, blockquote, th, td) > p { @apply my-0; }
+  .prose-tib li + li > p, .prose-tib blockquote > p + p { @apply mt-2; }
+  .prose-tib th { @apply bg-surface font-semibold text-ink; }
+  /* "Book button" from the post editor: a link styled as the site's primary button. */
+  .prose-tib a.cta-button { @apply inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-6 py-3 text-base font-semibold text-white no-underline shadow-sm transition-colors hover:bg-brand-700; }
+  .prose-tib p:has(> a.cta-button) { @apply my-6; }
+  .prose-tib .prose-table { @apply my-6 overflow-x-auto; }
+  .prose-tib .prose-table table { @apply my-0 min-w-[32rem]; }
+  /* First paragraph of a blog post reads as the lead. */
+  .blog-body > p:first-child { @apply mt-0 text-xl leading-relaxed text-ink/80; }
+
+  /* Phones: a table with a header row shows one card per row, each value labelled with its column. */
+  @media (width < 48rem) {
+    .prose-tib .prose-table.stack { @apply overflow-visible; }
+    .prose-tib .prose-table.stack table { @apply min-w-0; }
+    .prose-tib .prose-table.stack :is(table, thead, tbody, tr, th, td) { @apply block; }
+    .prose-tib .prose-table.stack tr.head { @apply sr-only; }
+    .prose-tib .prose-table.stack tr { @apply mb-3 rounded-2xl border border-line bg-white px-4 py-2 last:mb-0; }
+    .prose-tib .prose-table.stack :is(th, td) { @apply flex items-baseline justify-between gap-4 border-0 bg-transparent px-0 py-1.5 text-right font-normal text-ink/85; }
+    .prose-tib .prose-table.stack :is(th, td)::before { content: attr(data-label); @apply shrink-0 text-left text-xs font-medium text-muted; }
+    .prose-tib .prose-table.stack tr > :first-child { @apply mb-1 block border-b border-line pb-2 text-left text-base font-semibold text-ink; }
+    .prose-tib .prose-table.stack tr > :first-child::before { content: none; }
+  }
+
+  /* Admin form save bar (<ActionBar>). Without overflow: clip support it keeps its own width. */
+  .action-bar { @apply sticky bottom-0 z-20 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line/80 bg-white pt-3; padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+  @supports (overflow: clip) {
+    .action-bar { @apply border-t-transparent bg-transparent; }
+    /* Full-width backdrop; the admin shell's content column clips it, so the page never scrolls sideways. */
+    .action-bar::before { content: ""; @apply absolute inset-y-0 -right-[100vw] -left-[100vw] -z-10 border-t border-line/80 bg-white/90 shadow-[0_-12px_32px_-24px_rgb(15_23_42/0.4)] backdrop-blur-md; }
+  }
+
+  /* Admin post editor (TipTap). The writing area uses .prose-tib so posts look as they will on the site. */
+  .rte .tiptap { @apply min-h-[22rem] px-4 py-4 outline-none sm:px-6 sm:py-5; }
+  .rte-compact .tiptap { @apply min-h-40; }
+  .rte .tiptap > :first-child { @apply mt-0; }
+  .rte .tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); @apply pointer-events-none float-left h-0 text-muted/70; }
+  .rte .tiptap img.ProseMirror-selectednode { @apply outline-4 outline-offset-2 outline-brand-400; }
+  .rte .tiptap table { @apply block overflow-x-auto; }
+  .rte .tiptap :is(th, td) { @apply relative min-w-28 border border-line align-top; }
+  .rte .tiptap .selectedCell::after { content: ""; @apply pointer-events-none absolute inset-0 bg-brand-100/60; }
+  .rte .tiptap a { @apply cursor-text; }
+}
+
+@layer utilities {
+  .text-gradient { @apply bg-gradient-to-r from-brand-300 via-sky-200 to-amber-200 bg-clip-text text-transparent; }
+  .hero-grid { background-image: linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px); background-size: 56px 56px; mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%); }
+
+  /*
+   * Admin pages that end with a form's save bar (<ActionBar>): the page and form stretch to the screen
+   * height so the bar rests on the bottom edge even when the form is short, and <main> drops its bottom
+   * padding so no strip shows under the bar. In the utilities layer so it beats main's p-* classes.
+   */
+  main:has(> :last-child > form:last-child > .action-bar:last-child) { display: flex; flex-direction: column; padding-bottom: 0; }
+  main:has(> :last-child > form:last-child > .action-bar:last-child) > :last-child,
+  main:has(> :last-child > form:last-child > .action-bar:last-child) > :last-child > form:last-child { display: flex; flex: 1 1 auto; flex-direction: column; }
+}
+
+/* Dark premium page header shared by inner pages */
+.page-hero { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: var(--color-ink); }
+/* Photo layer (set via --page-hero-image on the site layout), darkened so text stays readable */
+.page-hero::before { content: ""; position: absolute; inset: 0; z-index: -2; background:
+  linear-gradient(180deg, rgb(11 18 32 / 0.82), rgb(11 18 32 / 0.9)),
+  var(--page-hero-image, none) center / cover no-repeat; }
+/* Dotted pattern + soft brand glow on top of the photo */
+.page-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background:
+  radial-gradient(40rem 18rem at 50% -4rem, rgb(59 130 246 / 0.28), transparent 70%),
+  radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1.3px) 0 0 / 18px 18px;
+  mask-image: linear-gradient(180deg, black, rgb(0 0 0 / 0.55)); }
+.page-hero :is(h1, h2) { color: #fff; }
+.page-hero .eyebrow { color: var(--color-amber-300); }
+.page-hero .text-muted, .page-hero nav[aria-label="Breadcrumb"] { color: rgb(255 255 255 / 0.68); }
+.page-hero nav[aria-label="Breadcrumb"] .text-ink { color: #fff; }
+.page-hero .text-ink { color: #fff; }
+/* White surfaces placed on a dark band (.surface-light = any custom white card) keep normal light-theme text */
+.page-hero :is(.card, .booking-card, .surface-light) { color: var(--color-ink); }
+.page-hero :is(.card, .booking-card, .surface-light) .text-ink { color: var(--color-ink); }
+.page-hero :is(.card, .booking-card, .surface-light) .text-muted { color: var(--color-muted); }
+
+/* Main keywords in headings (<Keywords>): a yellow marker on light backgrounds, yellow text on dark bands */
+.kw { background-image: linear-gradient(transparent 62%, rgb(252 211 77 / 0.6) 62%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:is(.page-hero, .on-dark) .kw { color: var(--color-amber-300); background-image: none; }
+:is(.page-hero, .on-dark) :is(.card, .booking-card, .surface-light) .kw { color: inherit; background-image: linear-gradient(transparent 62%, rgb(252 211 77 / 0.6) 62%); }
+
+/* Valid fields get a soft green edge — no icon, so nothing collides with the value */
+[data-valid] :is(input, select, textarea, button[aria-haspopup="dialog"], button[role="combobox"]):not(:focus) { border-color: var(--color-emerald-400); }
+
+/* Popover open/close motion (Radix sets data-state/data-side) */
+@keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.popover-anim { transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, top)); }
+.popover-anim[data-state="open"] { animation: pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.popover-anim[data-state="closed"] { animation: pop-out 120ms ease-in; }
+
+/* Hero background: slow zoom on the active slide */
+@keyframes kenburns { from { transform: scale(1); } to { transform: scale(1.08); } }
+.hero-slides .swiper-slide-active .hero-kenburns { animation: kenburns 7s ease-out both; }
+.hero-kenburns-once { animation: kenburns 12s ease-out both; }
+
+/* Dialog motion. Tailwind centres with the `translate` property, so animate only `scale`/`opacity`
+   (never `transform`) to avoid stacking offsets; GPU-friendly and no layout work. */
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes dialog-in { from { opacity: 0; scale: 0.96; } to { opacity: 1; scale: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.dialog-anim { will-change: transform, opacity; }
+.dialog-anim[data-state="open"] { animation: sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+@media (min-width: 768px) { .dialog-anim[data-state="open"] { animation: dialog-in 160ms cubic-bezier(0.16, 1, 0.3, 1); } }
+.dialog-overlay[data-state="open"] { animation: fade-in 160ms ease-out; }
+
+/* Footer: same photo + dots as page headers, but darker for small-text legibility */
+.site-footer { position: relative; isolation: isolate; overflow: hidden; background: var(--color-ink); }
+.site-footer::before { content: ""; position: absolute; inset: 0; z-index: -2; background:
+  linear-gradient(180deg, rgb(11 18 32 / 0.9), rgb(11 18 32 / 0.96)),
+  var(--page-hero-image, none) center 70% / cover no-repeat; }
+.site-footer::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background:
+  radial-gradient(36rem 16rem at 15% 0%, rgb(59 130 246 / 0.18), transparent 70%),
+  radial-gradient(rgb(255 255 255 / 0.1) 1px, transparent 1.3px) 0 0 / 18px 18px;
+  mask-image: linear-gradient(180deg, black, transparent 85%); }
+
+/* Admin auth: faint grid glow at the top of the card, dots on the brand panel */
+.auth-grid { background:
+  linear-gradient(rgb(79 70 229 / 0.10) 1px, transparent 1px) 0 0 / 44px 44px,
+  linear-gradient(90deg, rgb(79 70 229 / 0.10) 1px, transparent 1px) 0 0 / 44px 44px,
+  radial-gradient(ellipse at top, rgb(99 102 241 / 0.16), transparent 70%);
+  mask-image: radial-gradient(ellipse 70% 100% at top, black 30%, transparent 75%); }
+.auth-dots { background: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1.3px) 0 0 / 20px 20px;
+  mask-image: linear-gradient(135deg, black, transparent 70%); }
+
+/* Admin mobile drawer slides in from the left */
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+.drawer-anim[data-state="open"] { animation: drawer-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Reviews slider pagination on the dark band */
+.reviews-swiper .swiper-pagination-bullet { background: rgb(255 255 255 / 0.5); opacity: 1; }
+.reviews-swiper .swiper-pagination-bullet-active { background: #fbbc04; width: 22px; border-radius: 9999px; }
+
+/* React Bits-style border glow that follows the pointer (used with <SpotlightCard glowBorder>) */
+.spot-border::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; padding: 1px;
+  background: radial-gradient(260px circle at var(--x, 50%) var(--y, 50%), rgb(59 130 246 / 0.7), transparent 65%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity 300ms; }
+.spot-border:hover::after { opacity: 1; }
+
+/* Dark tinted panels with a subtle dot pattern (vehicle inclusions / exclusions). White text on
+   emerald-900 / rose-900 keeps contrast well above WCAG AA. */
+.tone-included, .tone-excluded { position: relative; isolation: isolate; overflow: hidden; color: #fff; }
+.tone-included { background:
+  radial-gradient(32rem 14rem at 100% 0%, rgb(52 211 153 / 0.22), transparent 70%),
+  linear-gradient(160deg, #065f46, #064e3b 55%, #022c22); }
+.tone-excluded { background:
+  radial-gradient(32rem 14rem at 100% 0%, rgb(251 113 133 / 0.2), transparent 70%),
+  linear-gradient(160deg, #9f1239, #881337 55%, #4c0519); }
+.tone-included::before, .tone-excluded::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(rgb(255 255 255 / 0.2) 1.1px, transparent 1.5px) 0 0 / 16px 16px;
+  mask-image: linear-gradient(160deg, black 20%, rgb(0 0 0 / 0.35) 95%); }
+
+/* Leave space for the mobile bottom nav */
+.pb-safe-nav { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) { .pb-safe-nav { padding-bottom: 0; } }
+
+/* While a page is loading (NavigationProgress), show a progress cursor so clicks never look ignored */
+.nav-pending, .nav-pending * { cursor: progress !important; }
+
+/* Mobile menu drawer slides in from the right */
+@keyframes drawer-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+.drawer-right-anim[data-state="open"] { animation: drawer-in-right 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Partner logos: constant-speed auto-slide */
+.partners-swiper .swiper-wrapper { transition-timing-function: linear !important; }
+
+/* Phones: fields use at least 16px text so iOS Safari doesn't zoom the page when one is tapped. */
+@media (width < 40rem) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select { font-size: 16px; }
+}

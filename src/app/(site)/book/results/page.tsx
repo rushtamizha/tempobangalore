@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { PageHeader } from "@/components/site/page-header";
+import { BookingSteps } from "@/components/booking/steps";
+import { JourneySummary } from "@/components/booking/journey-summary";
+import { ResultsView } from "@/components/booking/results-view";
+import { Alert } from "@/components/ui/misc";
+import { getAirports, getSettings } from "@/modules/content/queries";
+import { getEnquirySession, isJourneyStillValid, quoteAll } from "@/modules/bookings/service";
+
+export const metadata: Metadata = { title: "Available vehicles", robots: { index: false, follow: false } };
+export const dynamic = "force-dynamic";
+
+export default async function ResultsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const session = await getEnquirySession();
+  if (!session) redirect("/book");
+  const sp = await searchParams;
+  const [{ booking }, airports, quotes] = await Promise.all([getSettings(), getAirports(), quoteAll(session.journey)]);
+  const cls = sp.class?.slice(0, 60) ?? quotes.categories.find((c) => c.id === session.categoryId)?.slug;
+  const seats = Number(sp.seats ?? session.capacity ?? 0) || undefined;
+
+  return (
+    <>
+    <PageHeader eyebrow="Step 3 of 4" title="Choose your vehicle" subtitle="Compare seating, amenities and the full fare breakdown for your trip.">
+      <BookingSteps current={3} />
+    </PageHeader>
+    <div className="container-x py-8 sm:py-12">
+      <div className="space-y-6">
+        <JourneySummary journey={session.journey} airports={airports} booking={booking} mode="update" />
+        {!isJourneyStillValid(session.journey) && <Alert tone="warn">Your trip date has passed or is too soon. Please update your search.</Alert>}
+        <ResultsView results={quotes.results} categories={quotes.categories} initialClass={cls} initialSeats={seats} />
+      </div>
+    </div>
+    </>
+  );
+}
