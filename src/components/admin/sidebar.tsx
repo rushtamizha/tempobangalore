@@ -35,7 +35,7 @@ function NavList({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: () => void
             </button>
             {open && (
               <ul className="space-y-0.5">
-                {items.map((item) => {
+                {items.filter((item) => !item.hidden).map((item) => {
                   const Icon = ADMIN_ICONS[item.key] ?? FallbackIcon;
                   const active = isActive(pathname, item.href);
                   return (
@@ -79,18 +79,20 @@ function Brand() {
   );
 }
 
-function Footer({ email }: { email: string }) {
+export interface SidebarUser { email: string; name: string; role: string }
+
+function Footer({ user }: { user: SidebarUser }) {
   return (
     <div className="border-t border-white/10 p-3">
       <Link href="/" target="_blank" className="mb-2 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] lg:min-h-0 font-medium text-white/65 hover:bg-white/5 hover:text-white">
         <ExternalLink className="size-[18px] text-white/45" aria-hidden /> View website
       </Link>
       <div className="flex items-center gap-3 rounded-xl bg-white/5 p-2.5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-500/20 text-sm font-bold text-brand-200 uppercase">{email[0]}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold text-white">{email}</span>
-          <span className="block text-[11px] text-white/45">Owner</span>
-        </span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-500/20 text-sm font-bold text-brand-200 uppercase">{(user.name || user.email)[0]}</span>
+        <Link href="/admin/account" className="min-w-0 flex-1 rounded-md hover:opacity-90" title={`${user.email} · My account`}>
+          <span className="block truncate text-[13px] font-semibold text-white">{user.name || user.email}</span>
+          <span className="block text-[11px] text-white/45">{user.role} · My account</span>
+        </Link>
         <form action={logoutAction}>
           <SubmitButton variant="ghost" size="sm" aria-label="Sign out" className="size-10 p-0 text-white/60 hover:bg-white/10 hover:text-white lg:size-8"><LogOut className="size-4" aria-hidden /></SubmitButton>
         </form>
@@ -101,17 +103,17 @@ function Footer({ email }: { email: string }) {
 
 const panel = "flex h-full flex-col bg-[#0b1220] bg-[radial-gradient(30rem_20rem_at_0%_0%,rgb(59_130_246/0.14),transparent_70%)]";
 
-export function Sidebar({ nav, email }: { nav: NavGroup[]; email: string }) {
+export function Sidebar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
   return (
     <aside className={cn(panel, "sticky top-0 hidden h-dvh w-[264px] shrink-0 lg:flex")}>
       <div className="px-5 pt-5 pb-6"><Brand /></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" data-lenis-prevent><NavList nav={nav} /></div>
-      <Footer email={email} />
+      <Footer user={user} />
     </aside>
   );
 }
 
-export function MobileSidebar({ nav, email }: { nav: NavGroup[]; email: string }) {
+export function MobileSidebar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   useEffect(() => setOpen(false), [pathname]);
@@ -122,14 +124,14 @@ export function MobileSidebar({ nav, email }: { nav: NavGroup[]; email: string }
       </D.Trigger>
       <D.Portal>
         <D.Overlay className="dialog-overlay fixed inset-0 z-50 bg-ink/50 lg:hidden" />
-        <D.Content className={cn(panel, "drawer-anim fixed inset-y-0 left-0 z-50 w-[min(84vw,300px)] shadow-2xl lg:hidden")} aria-describedby={undefined}>
+        <D.Content className={cn(panel, "drawer-anim fixed inset-y-0 left-0 z-50 w-[min(84vw,300px)] lg:hidden")} aria-describedby={undefined}>
           <D.Title className="sr-only">Admin menu</D.Title>
           <div className="flex items-center justify-between px-5 pt-5 pb-6">
             <Brand />
             <D.Close className="grid size-9 place-items-center rounded-lg text-white/70 hover:bg-white/10" aria-label="Close menu"><X className="size-5" /></D.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" data-lenis-prevent><NavList nav={nav} onNavigate={() => setOpen(false)} /></div>
-          <Footer email={email} />
+          <Footer user={user} />
         </D.Content>
       </D.Portal>
     </D.Root>

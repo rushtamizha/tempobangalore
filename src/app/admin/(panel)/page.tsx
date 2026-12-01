@@ -1,69 +1,38 @@
 import Link from "next/link";
-import {
-  ArrowUpRight, CalendarCheck, CalendarClock, ClipboardList, ExternalLink, FileText, Inbox, MailWarning, Plus, Route, Users,
-} from "lucide-react";
-import { EmptyState, Panel, PanelLink, StatCard, type Tone } from "@/components/admin/ui";
-import { Badge } from "@/components/ui/misc";
-import { cn, formatDateTime } from "@/lib/utils";
-import { BOOKING_STATUS_LABEL, getDashboard } from "@/modules/bookings/admin-service";
-import { TRIP_LABELS, type TripType } from "@/modules/bookings/schemas";
-
-const STATUS_COLOR: Record<string, string> = {
-  pending_confirmation: "bg-amber-400", confirmed: "bg-brand-500", assigned: "bg-violet-500",
-  completed: "bg-emerald-500", cancelled: "bg-slate-300", declined: "bg-rose-400",
-};
+import { ArrowUpRight, ExternalLink, MailWarning, Plus } from "lucide-react";
+import { OverviewAnalytics } from "@/components/admin/crm/overview-analytics";
+import { OverviewTasks, OwnerChecks } from "@/components/admin/crm/dashboard-crm";
+import { PipelineBoard } from "@/components/admin/crm/pipeline-board";
+import { Panel } from "@/components/admin/ui";
+import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
+import { getDashboard } from "@/modules/bookings/admin-service";
+import { parseRange } from "@/modules/crm/analytics-shared";
+import { getAnalytics, getOverviewLists } from "@/modules/crm/server/analytics";
+import { getPipeline } from "@/modules/crm/server/pipeline";
 
 function greeting() {
   const h = Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(new Date()));
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-/** Dual bar chart (enquiries vs bookings per day), pure SVG so it renders on the server. */
-function TrendChart({ days, a, b }: { days: string[]; a: number[]; b: number[] }) {
-  const max = Math.max(4, ...a, ...b);
-  const W = 640, H = 180, pad = 24, slot = (W - pad) / days.length, bw = Math.min(14, slot / 3);
-  const y = (v: number) => H - 22 - (v / max) * (H - 40);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Enquiries and bookings over the last 14 days">
-      {[0, 0.5, 1].map((t) => (
-        <g key={t}>
-          <line x1={pad} x2={W} y1={y(max * t)} y2={y(max * t)} stroke="currentColor" className="text-line" strokeDasharray={t ? "3 4" : undefined} />
-          <text x={0} y={y(max * t) + 4} className="fill-muted text-[10px]">{Math.round(max * t)}</text>
-        </g>
-      ))}
-      {days.map((d, i) => {
-        const x = pad + i * slot + slot / 2;
-        return (
-          <g key={d}>
-            <rect x={x - bw - 1} y={y(a[i]!)} width={bw} height={H - 22 - y(a[i]!)} rx={3} className="fill-brand-500"><title>{`${d}: ${a[i]} enquiries`}</title></rect>
-            <rect x={x + 1} y={y(b[i]!)} width={bw} height={H - 22 - y(b[i]!)} rx={3} className="fill-emerald-400"><title>{`${d}: ${b[i]} bookings`}</title></rect>
-            {i % 2 === 0 && <text x={x} y={H - 6} textAnchor="middle" className="fill-muted text-[10px]">{new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</text>}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-export default async function Overview() {
-  const d = await getDashboard();
-  const total14 = d.series.enquiries.reduce((s, n) => s + n, 0);
-  const booked14 = d.series.bookings.reduce((s, n) => s + n, 0);
-  const conversion = total14 ? Math.round((booked14 / total14) * 100) : 0;
-  const statusTotal = Object.values(d.statusCounts).reduce((s, n) => s + n, 0);
-
-  const kpis: { label: string; sub: string; value: number; href: string; icon: typeof Inbox; tone: Tone; alert?: boolean }[] = [
-    { label: "New enquiries", sub: "Last 24 hours", value: d.enq24, href: "/admin/enquiries", icon: Inbox, tone: "brand" },
-    { label: "This week", sub: "Enquiries, last 7 days", value: d.enq7, href: "/admin/enquiries", icon: ClipboardList, tone: "violet" },
-    { label: "Awaiting confirmation", sub: d.pending ? "Needs your action" : "All caught up", value: d.pending, href: "/admin/bookings?status=pending_confirmation", icon: CalendarClock, tone: "amber", alert: d.pending > 0 },
-    { label: "Upcoming trips", sub: "Confirmed & assigned", value: d.upcoming, href: "/admin/bookings?status=confirmed", icon: CalendarCheck, tone: "emerald" },
-  ];
-  const quick = [
-    { href: "/admin/bookings", label: "Manage bookings", icon: CalendarCheck },
-    { href: "/admin/fare-rules/new", label: "Add fare rule", icon: Route },
-    { href: "/admin/pages/new", label: "New SEO page", icon: FileText },
-    { href: "/admin/customers", label: "Customers", icon: Users },
-  ];
+/** Overview: the numbers, the tasks, then every open enquiry, quotation and booking at its step of the 13-step workflow. */
+export default async function Overview({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+  const admin = await requireAdmin();
+  const range = parseRange((await searchParams).range);
+  const money = can(admin.role, "billing");
+  const [d, lists, metrics, stages] = await Promise.all([
+    getDashboard(),
+    getOverviewLists(),
+    getAnalytics(range, money).catch((e) => {
+      console.error("Overview analytics unavailable", e instanceof Error ? e.message : e);
+      return null;
+    }),
+    getPipeline({ money, vendors: can(admin.role, "vendors"), finance: can(admin.role, "finance") }).catch((e) => {
+      console.error("Overview workflow unavailable", e instanceof Error ? e.message : e);
+      return null;
+    }),
+  ]);
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -81,7 +50,7 @@ export default async function Overview() {
             <Link href="/" target="_blank" className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 text-sm font-semibold text-white backdrop-blur hover:bg-white/20">
               <ExternalLink className="size-4" aria-hidden /> <span className="hidden sm:inline">View site</span>
             </Link>
-            <Link href="/admin/pages/new" className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-[#0b1220] shadow-sm hover:bg-white/90">
+            <Link href="/admin/pages/new" className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-[#0b1220] hover:bg-white/90">
               <Plus className="size-4" aria-hidden /> Create
             </Link>
           </div>
@@ -96,115 +65,21 @@ export default async function Overview() {
         </Link>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-        {kpis.map((k) => <StatCard key={k.label} {...k} />)}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Panel
-          title="Enquiries & bookings"
-          action={
-            <div className="flex items-center gap-4 text-xs text-muted">
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-500" />Enquiries</span>
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-emerald-400" />Bookings</span>
-            </div>
-          }
-        >
-          <div className="mb-2 grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:gap-8">
-            <div><p className="text-xs text-muted">Enquiries · 14 days</p><p className="text-lg font-bold tabular-nums sm:text-xl">{total14}</p></div>
-            <div><p className="text-xs text-muted">Booking requests</p><p className="text-lg font-bold tabular-nums sm:text-xl">{booked14}</p></div>
-            <div><p className="text-xs text-muted">Conversion</p><p className="text-lg font-bold tabular-nums sm:text-xl">{conversion}%</p></div>
-          </div>
-          <TrendChart days={d.series.days} a={d.series.enquiries} b={d.series.bookings} />
-        </Panel>
-
-        <Panel title="Booking status" action={<PanelLink href="/admin/bookings">View all</PanelLink>}>
-          {statusTotal ? (
-            <>
-              <div className="flex h-2.5 overflow-hidden rounded-full bg-surface">
-                {Object.entries(BOOKING_STATUS_LABEL).map(([k]) => d.statusCounts[k] ? <span key={k} className={STATUS_COLOR[k]} style={{ width: `${(d.statusCounts[k]! / statusTotal) * 100}%` }} /> : null)}
-              </div>
-              <ul className="mt-5 space-y-3 text-sm">
-                {Object.entries(BOOKING_STATUS_LABEL).map(([k, label]) => (
-                  <li key={k}>
-                    <Link href={`/admin/bookings?status=${k}`} className="flex items-center gap-2.5 hover:text-brand-700">
-                      <span className={cn("size-2.5 rounded-full", STATUS_COLOR[k])} />
-                      <span className="flex-1 text-ink/80">{label}</span>
-                      <span className="font-semibold tabular-nums">{d.statusCounts[k] ?? 0}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="py-8 text-center text-sm text-muted">No bookings yet. They will appear here as guests submit requests.</p>
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
+          {metrics?.length ? <OverviewAnalytics metrics={metrics} range={range} /> : (
+            <Panel title="Analytics"><p className="text-sm text-muted">The numbers could not load. Refresh the page to try again.</p></Panel>
           )}
-        </Panel>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Panel title="Upcoming trips" action={<PanelLink href="/admin/bookings">All bookings</PanelLink>} bodyClassName="p-0">
-          {d.upcomingTrips.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
-                <thead><tr className="text-left text-xs text-muted">
-                  <th className="px-4 py-3 sm:px-5 font-medium">Reference</th><th className="px-4 py-3 sm:px-5 font-medium">Guest</th>
-                  <th className="px-4 py-3 sm:px-5 font-medium">Pickup</th><th className="px-4 py-3 sm:px-5 font-medium">Vehicle</th><th className="px-4 py-3 sm:px-5 font-medium">Status</th>
-                </tr></thead>
-                <tbody className="divide-y divide-line/70">
-                  {d.upcomingTrips.map((b) => (
-                    <tr key={b.id} className="hover:bg-surface/60">
-                      <td className="px-4 py-3 sm:px-5"><Link href={`/admin/bookings/${b.id}`} className="font-mono text-[13px] font-semibold text-brand-700 hover:underline">{b.reference}</Link></td>
-                      <td className="px-4 py-3 sm:px-5">{b.guest_name}</td>
-                      <td className="px-4 py-3 sm:px-5 whitespace-nowrap text-muted">{formatDateTime(b.start_at)}</td>
-                      <td className="px-4 py-3 sm:px-5 text-muted">{(b.model as unknown as { name: string }).name}{b.vehicle ? ` · ${(b.vehicle as unknown as { registration_no: string }).registration_no}` : ""}</td>
-                      <td className="px-4 py-3 sm:px-5"><Badge tone={b.status === "pending_confirmation" ? "amber" : "green"}>{BOOKING_STATUS_LABEL[b.status]}</Badge></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <EmptyState icon={CalendarCheck} title="No upcoming trips" text="Confirmed bookings with a future pickup appear here." />
-          )}
-        </Panel>
-
-        <div className="space-y-4 sm:space-y-6">
-          <Panel title="Latest enquiries" action={<PanelLink href="/admin/enquiries">View all</PanelLink>} bodyClassName="p-0">
-            {d.recentEnquiries.length ? (
-              <ul className="divide-y divide-line/70">
-                {d.recentEnquiries.map((e) => {
-                  const lead = e.lead as unknown as { full_name: string; phone: string } | null;
-                  return (
-                    <li key={e.id}>
-                      <Link href={`/admin/enquiries/${e.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-surface/60">
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 uppercase">{lead?.full_name?.slice(0, 2)}</span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{lead?.full_name}</span>
-                          <span className="block text-xs text-muted">{TRIP_LABELS[e.trip_type as TripType]} · {formatDateTime(e.created_at)}</span>
-                        </span>
-                        <Badge tone={e.status === "new" ? "brand" : "slate"}>{e.status}</Badge>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <EmptyState icon={Inbox} title="No enquiries yet" text="New trip requests from the website appear here." />
-            )}
-          </Panel>
-
-          <Panel title="Quick actions">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {quick.map((q) => (
-                <Link key={q.href} href={q.href} className="flex items-center gap-2.5 rounded-xl border border-line/80 px-3 py-2.5 text-sm font-medium text-ink/80 transition hover:border-brand-200 hover:bg-brand-50/60 hover:text-brand-700">
-                  <q.icon className="size-4 text-brand-500" aria-hidden /> {q.label}
-                </Link>
-              ))}
-            </div>
-          </Panel>
         </div>
+        <aside aria-label="Tasks" className="min-w-0 space-y-4 sm:space-y-6">
+          <OverviewTasks role={admin.role} adminId={admin.id} pending={lists.pending} pendingCount={d.pending} />
+          {can(admin.role, "system") && <OwnerChecks />}
+        </aside>
       </div>
+
+      {stages ? <PipelineBoard stages={stages} /> : (
+        <Panel title="Work in progress"><p className="text-sm text-muted">The workflow could not load. Refresh the page to try again.</p></Panel>
+      )}
     </div>
   );
 }

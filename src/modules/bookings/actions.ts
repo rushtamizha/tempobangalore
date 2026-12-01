@@ -1,9 +1,10 @@
 "use server";
 
 import { after } from "next/server";
+import { ownerNotifyEmail } from "@/modules/email/notify";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { isSupabaseConfigured } from "@/lib/env";
 import { serviceClient } from "@/lib/supabase/admin";
 import { checkBot } from "@/lib/security/bot";
 import { rateLimit } from "@/lib/security/rate-limit";
@@ -77,7 +78,7 @@ export async function submitEnquiry(raw: unknown): Promise<ActionResult> {
       ip,
       user_agent: userAgent,
     },
-    p_admin_email: env.ADMIN_NOTIFY_EMAIL ?? null,
+    p_admin_email: ownerNotifyEmail(),
     p_email_subject: mail.subject,
     p_email_html: mail.html,
   });
@@ -153,7 +154,8 @@ export async function submitBooking(raw: unknown): Promise<ActionResult> {
   const admin = bookingAdminEmail({ ...emailData, viewUrl, adminUrl: absoluteUrl("/admin/bookings") });
 
   const emails = [{ key: "booking-customer:{{ID}}", template: "booking_customer", to: input.contactEmail, ...customer }];
-  if (env.ADMIN_NOTIFY_EMAIL) emails.push({ key: "booking-admin:{{ID}}", template: "booking_admin", to: env.ADMIN_NOTIFY_EMAIL, ...admin });
+  const notifyTo = ownerNotifyEmail();
+  if (notifyTo) emails.push({ key: "booking-admin:{{ID}}", template: "booking_admin", to: notifyTo, ...admin });
 
   const { data, error } = await serviceClient().rpc("create_booking", {
     p: {

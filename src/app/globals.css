@@ -22,8 +22,6 @@
   --color-surface: #f6f8fc;
 
   --radius-card: 1.25rem;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -12px rgb(15 23 42 / 0.12);
-  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 18px 40px -16px rgb(37 99 235 / 0.28);
 
   --animate-shine: shine 5s linear infinite;
   @keyframes shine { 0% { background-position: 100%; } 100% { background-position: -100%; } }
@@ -42,10 +40,10 @@
 
 @layer components {
   .container-x { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
-  .card { @apply rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)]; }
+  .card { @apply rounded-[var(--radius-card)] border border-line bg-white; }
   /* Admin surface; same look as <Panel> for server-rendered detail pages */
-  .panel { @apply overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]; }
-  .card-hover { @apply transition duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lift)]; }
+  .panel { @apply overflow-hidden rounded-2xl border border-line/80 bg-white; }
+  .card-hover { @apply transition duration-300 hover:-translate-y-1; }
   .section { @apply py-14 sm:py-20; }
   .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.14em] text-brand-600; }
   .prose-tib { @apply text-[1.0625rem] leading-relaxed text-ink/85; }
@@ -63,7 +61,7 @@
   .prose-tib li + li > p, .prose-tib blockquote > p + p { @apply mt-2; }
   .prose-tib th { @apply bg-surface font-semibold text-ink; }
   /* "Book button" from the post editor: a link styled as the site's primary button. */
-  .prose-tib a.cta-button { @apply inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-6 py-3 text-base font-semibold text-white no-underline shadow-sm transition-colors hover:bg-brand-700; }
+  .prose-tib a.cta-button { @apply inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-6 py-3 text-base font-semibold text-white no-underline transition-colors hover:bg-brand-700; }
   .prose-tib p:has(> a.cta-button) { @apply my-6; }
   .prose-tib .prose-table { @apply my-6 overflow-x-auto; }
   .prose-tib .prose-table table { @apply my-0 min-w-[32rem]; }
@@ -88,7 +86,7 @@
   @supports (overflow: clip) {
     .action-bar { @apply border-t-transparent bg-transparent; }
     /* Full-width backdrop; the admin shell's content column clips it, so the page never scrolls sideways. */
-    .action-bar::before { content: ""; @apply absolute inset-y-0 -right-[100vw] -left-[100vw] -z-10 border-t border-line/80 bg-white/90 shadow-[0_-12px_32px_-24px_rgb(15_23_42/0.4)] backdrop-blur-md; }
+    .action-bar::before { content: ""; @apply absolute inset-y-0 -right-[100vw] -left-[100vw] -z-10 border-t border-line/80 bg-white/90 backdrop-blur-md; }
   }
 
   /* Admin post editor (TipTap). The writing area uses .prose-tib so posts look as they will on the site. */
@@ -233,3 +231,17 @@
 @media (width < 40rem) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select { font-size: 16px; }
 }
+
+/*
+ * Admin only: softer text for long reading sessions. While the admin shell is on screen, the near-black ink
+ * becomes slate and badges drop from bold to medium with lighter text. Set on the body (via :has) so dialogs
+ * and menus, which render outside the shell, match too. The public site keeps its own colours.
+ * Unlayered on purpose so these win over the utility classes they adjust.
+ */
+body:has(.admin-ui) {
+  --color-ink: #334155;
+}
+body:has(.admin-ui) [data-badge] { font-weight: 500; }
+body:has(.admin-ui) [data-badge="brand"] { color: #2563eb; }
+body:has(.admin-ui) [data-badge="amber"] { color: #b45309; }
+body:has(.admin-ui) [data-badge="slate"] { color: #475569; }

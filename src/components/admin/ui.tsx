@@ -15,7 +15,7 @@ export function PageTitle({ title, description, count, actions }: { title: React
       <div className="min-w-0">
         <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-ink sm:gap-2.5 sm:text-2xl">
           {title}
-          {count !== undefined && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-muted ring-1 ring-line tabular-nums sm:text-xs">{count.toLocaleString("en-IN")}</span>}
+          {count !== undefined && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-line tabular-nums sm:text-xs">{count.toLocaleString("en-IN")}</span>}
         </h1>
         {description && <p className="mt-0.5 text-xs text-muted sm:mt-1 sm:text-sm">{description}</p>}
       </div>
@@ -31,7 +31,7 @@ export function Panel({ title, description, action, children, className, bodyCla
 }) {
   const head = tone ? { brand: "bg-brand-50/50", amber: "bg-amber-50/60", emerald: "bg-emerald-50/50" }[tone] : "";
   return (
-    <section className={cn("overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]", className)}>
+    <section className={cn("overflow-hidden rounded-2xl border border-line/80 bg-white", className)}>
       {title && (
         <header className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-4", head)}>
           {/* The title keeps at least 10rem; on narrow screens the action wraps below it instead of squeezing it. */}
@@ -68,7 +68,7 @@ export function StatCard({ href, label, value, sub, icon: Icon, tone, alert }: {
     <Link
       href={href}
       className={cn(
-        "group relative overflow-hidden rounded-2xl border border-line/80 bg-gradient-to-br to-white to-60% p-3.5 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-16px_rgb(15_23_42/0.3)] sm:p-5",
+        "group relative overflow-hidden rounded-2xl border border-line/80 bg-gradient-to-br to-white to-60% p-3.5 transition hover:-translate-y-0.5 sm:p-5",
         t.wash, alert && "border-amber-300",
       )}
     >
@@ -103,7 +103,7 @@ export function FormRow({ label, htmlFor, required, help, error, wide, children 
   return (
     <div className={cn("min-w-0", wide && "md:col-span-2")}>
       {label && (
-        <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-semibold text-ink/85">
+        <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium text-ink/75">
           {label}{required && <span className="text-brand-600"> *</span>}
         </label>
       )}

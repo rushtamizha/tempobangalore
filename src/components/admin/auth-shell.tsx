@@ -33,7 +33,7 @@ export async function AuthShell({ title, subtitle, children, footer }: { title: 
       {/* Form side */}
       <main className="relative flex items-center justify-center p-4 sm:p-8">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-[radial-gradient(ellipse_at_bottom,rgb(99_102_241/0.10),transparent_70%)]" aria-hidden />
-        <div className="relative w-full max-w-[26rem] overflow-hidden rounded-[1.75rem] border border-white bg-white p-7 shadow-[0_24px_60px_-28px_rgb(30_27_143/0.35)] ring-1 ring-black/[0.04] sm:p-9">
+        <div className="relative w-full max-w-[26rem] overflow-hidden rounded-[1.75rem] border border-white bg-white p-7 ring-1 ring-black/[0.04] sm:p-9">
           <div className="auth-grid pointer-events-none absolute inset-x-0 top-0 h-48" aria-hidden />
           <div className="relative text-center">
             <div className="mb-5 flex justify-center lg:hidden"><Logo site={site} /></div>

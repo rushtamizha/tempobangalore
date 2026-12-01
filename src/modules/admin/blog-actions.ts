@@ -40,7 +40,7 @@ const uuid = z.string().uuid();
 
 /** Create or update a blog post with its FAQs, vehicle cards and fare table in one save. */
 export async function saveBlogPost(id: string | null, raw: unknown): Promise<BlogSaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin("content");
   if (id && !uuid.safeParse(id).success) return { ok: false, error: "Invalid post" };
 
   const parsed = postSchema.safeParse(raw);
@@ -121,7 +121,7 @@ export async function saveBlogPost(id: string | null, raw: unknown): Promise<Blo
 }
 
 export async function deleteBlogPost(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const admin = await requireAdmin("admin");
+  const admin = await requireAdmin("content");
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid post" };
   const db = serviceClient();
   const { data: before } = await db.from("pages").select("*").eq("id", id).eq("type", "blog").maybeSingle();

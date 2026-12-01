@@ -11,7 +11,7 @@ import { VehiclePricing } from "@/components/fleet/vehicle-pricing";
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
 import { LinkButton } from "@/components/ui/pending-buttons";
-import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata } from "@/modules/cms/seo";
+import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { getAirports, getContextPage, getFleet, getPricing, getSettings } from "@/modules/content/queries";
 
 export const revalidate = 3600;
@@ -33,12 +33,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const r = await load((await params).slug);
   if (!r) return {};
   if (r.page) return pageMetadata({ ...r.page, canonical_url: r.page.canonical_url ?? `/vehicles/${r.model.slug}` });
-  return {
+  return siteMetadata({
     title: `${r.model.name} on Rent in Bangalore`,
     description: `${r.model.name}: ${r.model.seats} seats, ${r.model.seating_layout ?? ""} ${r.model.is_ac ? "AC" : ""}. Amenities, tariff and online booking.`.replace(/\s+/g, " "),
-    alternates: { canonical: `/vehicles/${r.model.slug}` },
-    openGraph: r.model.images[0] ? { images: [{ url: r.model.images[0].url }] } : undefined,
-  };
+    path: `/vehicles/${r.model.slug}`,
+    image: r.model.images[0]?.url,
+    imageAlt: r.model.images[0]?.alt,
+  });
 }
 
 export default async function VehiclePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -122,7 +123,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
         <section className="container-x pb-12 sm:pb-16" aria-labelledby="incl-h">
           <SectionHeading eyebrow="What's covered" title={<span id="incl-h">Inclusions & exclusions</span>} subtitle="What your fare covers and what is charged separately on the trip." />
           <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-            <section className="tone-included rounded-2xl shadow-[0_1px_2px_rgb(15_23_42/0.08)]">
+            <section className="tone-included rounded-2xl">
               <header className="flex items-center gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
                 <span className="grid size-10 place-items-center rounded-xl bg-white/10 text-emerald-200 ring-1 ring-white/15"><Check className="size-5" strokeWidth={2.5} aria-hidden /></span>
                 <div>
@@ -135,7 +136,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                 {!model.inclusions.length && <li className="py-3.5 text-sm text-emerald-100/80">Shown in your fare breakdown.</li>}
               </ul>
             </section>
-            <section className="tone-excluded rounded-2xl shadow-[0_1px_2px_rgb(15_23_42/0.08)]">
+            <section className="tone-excluded rounded-2xl">
               <header className="flex items-center gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
                 <span className="grid size-10 place-items-center rounded-xl bg-white/10 text-rose-200 ring-1 ring-white/15"><X className="size-5" strokeWidth={2.5} aria-hidden /></span>
                 <div>

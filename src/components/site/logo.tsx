@@ -12,7 +12,7 @@ export function Logo({ site, light }: { site: SiteSettings; light?: boolean }) {
         <SmartImage src={site.logoUrl} alt="" width={36} height={36} className={`size-9 rounded-xl ${hover}`} />
       ) : (
         // The source artwork is a 1080px presentation square (mark + caption); zoom in so only the mark shows.
-        <span className={`relative size-9 shrink-0 overflow-hidden rounded-xl bg-[#1877f2] shadow-[0_6px_16px_-6px_rgb(24_119_242/0.8)] ${hover}`}>
+        <span className={`relative size-9 shrink-0 overflow-hidden rounded-xl bg-[#1877f2] ${hover}`}>
           <Image src="/images/logo.png" alt="" fill sizes="36px" priority className="scale-[1.9] object-cover" />
         </span>
       )}

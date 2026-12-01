@@ -2,12 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/modules/auth/guard";
 import { audit } from "@/modules/admin/audit";
 import { listResource, toCsv } from "@/modules/admin/data";
-import { getResource } from "@/modules/admin/resources";
+import { getResource, resourcePerm } from "@/modules/admin/resources";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
   const def = getResource((await params).resource);
   if (!def) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const admin = await requireAdmin(def.minRole === "owner" ? "owner" : "admin");
+  const admin = await requireAdmin(resourcePerm(def));
   const { rows } = await listResource(def, Object.fromEntries(req.nextUrl.searchParams), { all: true });
   await audit(admin, "export", def.table, null, { count: rows.length });
   return new NextResponse(toCsv(def, rows), {

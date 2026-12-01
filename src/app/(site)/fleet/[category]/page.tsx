@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Keywords } from "@/components/ui/keywords";
 import Link from "next/link";
+import { SeatFilter } from "@/components/fleet/seat-filter";
 import { notFound } from "next/navigation";
 import { BookingForm } from "@/components/booking/booking-form";
 import { Breadcrumbs } from "@/components/cms/page-view";
@@ -9,7 +10,8 @@ import { CmsSection } from "@/components/cms/sections";
 import { TariffTable } from "@/components/cms/tariff-table";
 import { FaqList } from "@/components/home/simple-sections";
 import { SectionHeading } from "@/components/ui/misc";
-import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata } from "@/modules/cms/seo";
+import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
+import { absoluteUrl } from "@/lib/utils";
 import { getAirports, getContextPage, getFleet, getGlobalFaqs, getPricing, getSettings } from "@/modules/content/queries";
 
 export const revalidate = 3600;
@@ -30,22 +32,23 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   const r = await load((await params).category);
   if (!r) return {};
   if (r.page) return pageMetadata({ ...r.page, canonical_url: r.page.canonical_url ?? `/fleet/${r.category.slug}` });
-  return {
+  return siteMetadata({
     title: `${r.category.name} on Rent in Bangalore`,
-    description: `${r.category.short_description ?? ""} ${r.category.seat_range ?? ""}. View seating options, tariff and book online.`.trim(),
-    alternates: { canonical: `/fleet/${r.category.slug}` },
-  };
+    description: `${r.category.short_description ?? ""} ${r.category.seat_range ?? ""}. View seating options, tariff and book online.`.replace(/\s+/g, " ").trim(),
+    path: `/fleet/${r.category.slug}`,
+    image: r.category.image_url,
+    imageAlt: r.category.name,
+  });
 }
 
-export default async function CategoryPage({ params, searchParams }: { params: Promise<{ category: string }>; searchParams: Promise<{ seats?: string }> }) {
-  const [{ category: slug }, { seats }] = await Promise.all([params, searchParams]);
+// No searchParams here: reading them would render the page per request. The seat filter runs in the browser instead.
+export default async function CategoryPage({ params }: { params: Promise<{ category: string }> }) {
+  const { category: slug } = await params;
   const r = await load(slug);
   if (!r) notFound();
-  const [pricing, airports, { site, booking }, globalFaqs] = await Promise.all([getPricing(), getAirports(), getSettings(), getGlobalFaqs()]);
+  const [pricing, airports, { booking }, globalFaqs] = await Promise.all([getPricing(), getAirports(), getSettings(), getGlobalFaqs()]);
   const { category, page } = r;
   const seatOptions = [...new Set(r.models.map((m) => m.seats))].sort((a, b) => a - b);
-  const minSeats = Number(seats) || 0;
-  const shown = minSeats ? r.models.filter((m) => m.seats >= minSeats) : r.models;
   const faqs = page?.faqs.length ? page.faqs : globalFaqs;
   const crumbs = [{ name: "Home", path: "/" }, { name: "Fleet", path: "/fleet" }, { name: category.name, path: `/fleet/${category.slug}` }];
 
@@ -62,13 +65,7 @@ export default async function CategoryPage({ params, searchParams }: { params: P
 
       <section className="container-x py-10" aria-labelledby="models-h">
         <SectionHeading title={<span id="models-h"><Keywords text={`${category.name} seating options`} /></span>} subtitle={category.seat_range ?? undefined} />
-        <nav aria-label="Filter by seats" className="mb-6 flex flex-wrap gap-2">
-          <Link href={`/fleet/${category.slug}`} scroll={false} aria-current={!minSeats ? "true" : undefined} className={`rounded-full px-4 py-2 text-sm font-semibold ${!minSeats ? "bg-brand-500 text-white" : "border border-line"}`}>All</Link>
-          {seatOptions.map((s) => (
-            <Link key={s} href={`/fleet/${category.slug}?seats=${s}`} scroll={false} aria-current={minSeats === s ? "true" : undefined} className={`rounded-full px-4 py-2 text-sm font-semibold ${minSeats === s ? "bg-brand-500 text-white" : "border border-line hover:border-brand-300"}`}>{s}+ seats</Link>
-          ))}
-        </nav>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{shown.map((m) => <ModelCard key={m.id} model={m} pricing={pricing} />)}</div>
+        <SeatFilter options={seatOptions} items={r.models.map((m) => ({ key: m.id, seats: m.seats, node: <ModelCard model={m} pricing={pricing} /> }))} />
       </section>
 
       <section id="tariff" className="container-x scroll-mt-20 py-6" aria-labelledby="tariff-h">
@@ -89,7 +86,7 @@ export default async function CategoryPage({ params, searchParams }: { params: P
       </section>
       <JsonLd data={breadcrumbJsonLd(crumbs)} />
       {faqs.length > 0 && <JsonLd data={faqJsonLd(faqs)} />}
-      <JsonLd data={{ "@context": "https://schema.org", "@type": "Service", name: `${category.name} rental`, areaServed: "Bengaluru", provider: { "@type": "LocalBusiness", name: site.legalName } }} />
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "Service", name: `${category.name} rental`, serviceType: "Vehicle rental with driver", areaServed: "Bengaluru", url: absoluteUrl(`/fleet/${category.slug}`), provider: { "@id": absoluteUrl("/#business") } }} />
     </>
   );
 }

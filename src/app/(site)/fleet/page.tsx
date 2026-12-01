@@ -3,15 +3,15 @@ import { ModelCard } from "@/components/cms/model-card";
 import { TariffTable } from "@/components/cms/tariff-table";
 import { SectionHeading } from "@/components/ui/misc";
 import { getFleet, getPricing } from "@/modules/content/queries";
-import { breadcrumbJsonLd, JsonLd } from "@/modules/cms/seo";
+import { breadcrumbJsonLd, JsonLd, siteMetadata } from "@/modules/cms/seo";
 import Link from "next/link";
 
 export const revalidate = 3600;
-export const metadata: Metadata = {
+export const metadata: Metadata = siteMetadata({
   title: "Our Fleet & Tariff",
-  description: "Tempo Traveller and Force Urbania fleet in Bangalore with seating options, amenities and current tariff.",
-  alternates: { canonical: "/fleet" },
-};
+  description: "Tempo Traveller and Force Urbania fleet in Bangalore with seating options, amenities and current tariff for local, outstation and airport trips.",
+  path: "/fleet",
+});
 
 export default async function FleetPage() {
   const [{ categories, models }, pricing] = await Promise.all([getFleet(), getPricing()]);

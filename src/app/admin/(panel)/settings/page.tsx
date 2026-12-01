@@ -6,7 +6,7 @@ import { demoBookingSettings, demoSettings } from "@/modules/content/demo";
 import type { BookingSettings, SiteSettings } from "@/modules/content/types";
 
 export default async function SettingsPage() {
-  await requireAdmin("admin");
+  await requireAdmin("system");
   const { data } = await serviceClient().from("settings").select("key, value").in("key", ["site", "booking"]);
   const get = (k: string) => data?.find((r) => r.key === k)?.value;
   return (

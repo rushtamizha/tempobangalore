@@ -6,3 +6,6 @@ node_modules
 next-env.d.ts
 coverage
 .tmp-pg
+
+# Local database backups (contain customer details; never commit)
+backups/

@@ -8,8 +8,10 @@ import { registerMedia } from "@/modules/admin/actions";
 
 const ACCEPT = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 
-/** Signed direct upload to Cloudinary, then server-side verification + media library registration. */
-export async function uploadToCloudinary(file: File, folder = "general"): Promise<{ url: string; width: number; height: number }> {
+export const IMAGE_TYPES = ACCEPT;
+
+/** Signed direct upload to Cloudinary. Returns Cloudinary's response, which the server must still verify. */
+export async function uploadRaw(file: File, folder = "general"): Promise<{ secure_url: string; width: number; height: number } & Record<string, unknown>> {
   if (!ACCEPT.includes(file.type)) throw new Error("Use JPG, PNG, WebP or AVIF images");
   const sigRes = await fetch("/api/admin/cloudinary-sign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder }) });
   if (!sigRes.ok) throw new Error((await sigRes.json().catch(() => ({}))).error ?? "Upload not available");
@@ -22,6 +24,12 @@ export async function uploadToCloudinary(file: File, folder = "general"): Promis
   const up = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`, { method: "POST", body: fd });
   const result = await up.json();
   if (!up.ok) throw new Error(result.error?.message ?? "Upload failed");
+  return result;
+}
+
+/** Signed direct upload to Cloudinary, then server-side verification + media library registration. */
+export async function uploadToCloudinary(file: File, folder = "general"): Promise<{ url: string; width: number; height: number }> {
+  const result = await uploadRaw(file, folder);
   const reg = await registerMedia(result);
   if (!reg.ok) throw new Error(reg.error);
   return { url: result.secure_url.replace("/upload/", "/upload/f_auto,q_auto/"), width: result.width, height: result.height };

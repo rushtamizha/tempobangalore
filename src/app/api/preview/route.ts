@@ -6,7 +6,7 @@ import { requireAdmin } from "@/modules/auth/guard";
 
 /** Admin-only: enable draft mode and open a page preview. Requires both an admin session and the page's preview token. */
 export async function GET(req: NextRequest) {
-  await requireAdmin();
+  await requireAdmin("content");
   const slug = req.nextUrl.searchParams.get("slug") ?? "";
   const token = req.nextUrl.searchParams.get("token") ?? "";
   const type = req.nextUrl.searchParams.get("type");

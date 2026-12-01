@@ -1,7 +1,7 @@
 import "server-only";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
-import type { FieldDef, ResourceDef } from "./resources";
+import { inScope, resourcePerm, type FieldDef, type ResourceDef } from "./resources";
 
 export const PAGE_SIZE = 25;
 
@@ -19,7 +19,7 @@ export interface ListParams {
 export const escapeSearch = (q: string) => q.replace(/[%_\\]/g, (c) => `\\${c}`).replace(/[,()."']/g, " ").trim().slice(0, 80);
 
 export async function listResource(def: ResourceDef, p: ListParams, opts: { all?: boolean } = {}) {
-  await requireAdmin(def.minRole);
+  await requireAdmin(resourcePerm(def));
   const db = serviceClient();
   const cols = def.fields.map((f) => f.name);
   const sortable = new Set([...cols, "created_at", "updated_at"]);
@@ -29,6 +29,7 @@ export async function listResource(def: ResourceDef, p: ListParams, opts: { all?
 
   let q = db.from(def.table).select("*", { count: "exact" }).order(sort, { ascending, nullsFirst: false });
   if (def.exclude) q = q.neq(def.exclude.column, def.exclude.value);
+  if (def.scope) q = def.scope.is === "null" ? q.is(def.scope.column, null) : q.not(def.scope.column, "is", null);
   const term = p.q ? escapeSearch(p.q) : "";
   if (term && def.searchable.length) q = q.or(def.searchable.map((c) => `${c}.ilike.%${term}%`).join(","));
   for (const f of def.filters ?? []) {
@@ -47,10 +48,10 @@ export async function listResource(def: ResourceDef, p: ListParams, opts: { all?
 }
 
 export async function getRecord(def: ResourceDef, id: string) {
-  await requireAdmin(def.minRole);
+  await requireAdmin(resourcePerm(def));
   if (!/^[0-9a-f-]{36}$|^\d+$/i.test(id)) return null;
   const { data } = await serviceClient().from(def.table).select("*").eq("id", id).maybeSingle();
-  return data as Record<string, unknown> | null;
+  return inScope(def, data) ? (data as Record<string, unknown>) : null;
 }
 
 /** Load option lists for relation fields, and label maps for list columns. */

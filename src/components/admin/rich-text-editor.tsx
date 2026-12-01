@@ -130,11 +130,11 @@ export function RichTextEditor({ id, value, onChange, links = [], invalid, descr
         </span>
         {s?.table && (
           <div className="mt-1 flex w-full flex-wrap items-center gap-0.5 border-t border-line/70 pt-1">
-            <span className="px-2 text-xs font-semibold text-muted">Table</span>
+            <span className="px-2 text-xs font-medium text-muted">Table</span>
             <TextTool onClick={() => run((c) => c.addRowAfter())}><BetweenHorizontalEnd /> Add row</TextTool>
             <TextTool onClick={() => run((c) => c.addColumnAfter())}><BetweenVerticalEnd /> Add column</TextTool>
-            <TextTool onClick={() => run((c) => c.deleteRow())}>Delete row</TextTool>
-            <TextTool onClick={() => run((c) => c.deleteColumn())}>Delete column</TextTool>
+            <TextTool danger onClick={() => run((c) => c.deleteRow())}>Delete row</TextTool>
+            <TextTool danger onClick={() => run((c) => c.deleteColumn())}>Delete column</TextTool>
             <TextTool danger onClick={() => run((c) => c.deleteTable())}><Trash2 /> Delete table</TextTool>
           </div>
         )}
@@ -218,7 +218,7 @@ function StyleButton({ active, title, onClick, children }: { active?: boolean; t
       onClick={onClick}
       className={cn(
         "h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors",
-        active ? "bg-white text-brand-700 shadow-sm ring-1 ring-line" : "text-ink/70 hover:text-ink",
+        active ? "bg-white text-brand-700 ring-1 ring-line" : "text-ink/70 hover:text-ink",
       )}
     >
       {children}
@@ -263,7 +263,7 @@ function LinkForm({ editor, links, onDone }: { editor: Editor; links: LinkOption
       )}
       <div className="grid grid-cols-2 gap-2 sm:flex">
         <Button type="submit">{existing ? "Update link" : "Add link"}</Button>
-        {existing && <Button type="button" variant="outline" onClick={() => { editor.chain().focus().extendMarkRange("link").unsetLink().run(); onDone(); }}>Remove link</Button>}
+        {existing && <Button type="button" variant="danger-soft" onClick={() => { editor.chain().focus().extendMarkRange("link").unsetLink().run(); onDone(); }}>Remove link</Button>}
       </div>
     </form>
   );

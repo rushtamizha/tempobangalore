@@ -63,7 +63,7 @@ export function HeroBooking({ airports, booking, categories, models }: {
   const summary = journey ? describeJourney(journey).filter(([k]) => k !== "Trip").map(([, v]) => v) : [];
 
   return (
-    <div className="booking-card overflow-hidden rounded-[var(--radius-card)] border border-line bg-white text-ink shadow-[0_1px_3px_rgb(15_23_42/0.06)]">
+    <div className="booking-card overflow-hidden rounded-[var(--radius-card)] border border-line bg-white text-ink">
       {/* Progress header — same horizontal padding as the step body so everything lines up */}
       <AnimatePresence initial={false}>
       {step > 0 && (

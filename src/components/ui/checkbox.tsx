@@ -67,7 +67,7 @@ export function Switch({ checked, onCheckedChange, label, description, disabled,
         {...aria}
         className="relative mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-slate-200 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-brand-100 data-[state=checked]:bg-brand-500"
       >
-        <Sw.Thumb className="block size-5 translate-x-0.5 rounded-full bg-white shadow-sm transition-transform duration-200 data-[state=checked]:translate-x-[18px]" />
+        <Sw.Thumb className="block size-5 translate-x-0.5 rounded-full bg-white transition-transform duration-200 data-[state=checked]:translate-x-[18px]" />
       </Sw.Root>
     </Row>
   );

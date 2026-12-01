@@ -19,7 +19,7 @@ const TYPE_LABEL: Record<string, string> = {
 const TABS = [["", "All"], ["service", "Services"], ["route", "Routes"], ["location", "Places"], ["vehicle_category", "Vehicle types"], ["vehicle", "Vehicles"], ["custom", "Other"]] as const;
 
 export default async function SeoPagesList({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireAdmin();
+  await requireAdmin("content");
   const sp = await searchParams;
   const type = TABS.some(([v]) => v && v === sp.type) ? sp.type! : "";
   const page = Math.max(1, Number(sp.page) || 1);
@@ -52,7 +52,7 @@ export default async function SeoPagesList({ searchParams }: { searchParams: Pro
         title="SEO pages"
         count={count ?? 0}
         description="Landing pages for your services, routes, places and vehicles."
-        actions={<Button asChild size="sm" className="h-10 rounded-xl bg-ink hover:bg-ink/90"><Link href={type ? `/admin/pages/new?type=${type}` : "/admin/pages/new"}><Plus aria-hidden /> New page</Link></Button>}
+        actions={<Button asChild size="sm" className="h-10 rounded-xl"><Link href={type ? `/admin/pages/new?type=${type}` : "/admin/pages/new"}><Plus aria-hidden /> New page</Link></Button>}
       />
       <nav aria-label="Page type" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-line/80">
         {TABS.map(([v, l]) => (
@@ -60,7 +60,7 @@ export default async function SeoPagesList({ searchParams }: { searchParams: Pro
             className={`rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors ${type === v ? "bg-ink text-white" : "text-muted hover:bg-surface hover:text-ink"}`}>{l}</Link>
         ))}
       </nav>
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
         <AdminFilterBar
           id="filters-pages"
           search={

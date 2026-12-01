@@ -68,7 +68,7 @@ export function FleetSection({ section, categories, models, pricing }: { section
                 key={c.id}
                 as="article"
                 glowBorder
-                className="surface-light flex flex-col rounded-3xl bg-white p-2 shadow-[0_24px_48px_-28px_rgb(0_0_0/0.65)] ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-[0_32px_64px_-28px_rgb(0_0_0/0.75)]"
+                className="surface-light flex flex-col rounded-3xl bg-white p-2 ring-1 ring-black/5 transition duration-300 hover:-translate-y-1"
               >
                 {/* Photo */}
                 <div className="relative aspect-[16/10] overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-brand-50 to-surface">
@@ -122,7 +122,7 @@ export function FleetSection({ section, categories, models, pricing }: { section
                   )}
 
                   <div className="mt-auto grid grid-cols-2 gap-2.5 pt-1">
-                    <Link href={`/fleet/${c.slug}`} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgb(59_130_246/0.7)] transition-colors hover:bg-brand-600">
+                    <Link href={`/fleet/${c.slug}`} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600">
                       <span className="sm:hidden">Book now</span><span className="hidden sm:inline">Book {c.name}</span>
                     </Link>
                     <Link href={`/fleet/${c.slug}#tariff`} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-ink ring-1 ring-line transition-colors hover:bg-surface">

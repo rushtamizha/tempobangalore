@@ -7,7 +7,7 @@ import { sanitizeRichText } from "@/lib/security/sanitize";
 import { requireAdmin } from "@/modules/auth/guard";
 import { processOutbox, requeueEmail } from "@/modules/email/outbox";
 import { audit } from "./audit";
-import { getResource, resourceSchema } from "./resources";
+import { getResource, inScope, resourcePerm, resourceSchema } from "./resources";
 import { revalidateContent } from "./revalidate";
 
 export type AdminResult = { ok: true; id?: string } | { ok: false; error: string; fieldErrors?: Record<string, string> };
@@ -24,7 +24,7 @@ function pgError(message: string) {
 export async function saveRecord(resourceKey: string, id: string | null, values: unknown): Promise<AdminResult> {
   const def = getResource(resourceKey);
   if (!def || def.readOnly) return { ok: false, error: "Not allowed" };
-  const admin = await requireAdmin(def.minRole);
+  const admin = await requireAdmin(resourcePerm(def));
   if (id && !uuid.safeParse(id).success) return { ok: false, error: "Invalid id" };
   if (!id && def.canCreate === false) return { ok: false, error: "Records of this type can't be created here" };
 
@@ -41,7 +41,8 @@ export async function saveRecord(resourceKey: string, id: string | null, values:
 
   const db = serviceClient();
   const before = id ? (await db.from(def.table).select("*").eq("id", id).maybeSingle()).data : null;
-  if (id && !before) return { ok: false, error: "Record not found" };
+  if (id && !inScope(def, before)) return { ok: false, error: "Record not found" };
+  if (def.table === "vehicles" && typeof data.registration_no === "string") data.registration_no = data.registration_no.trim().toUpperCase().replace(/\s+/g, " ");
   if (def.table === "pages" && before?.published_at && data.status === "published") data.published_at = before.published_at;
 
   const res = id
@@ -58,10 +59,11 @@ export async function saveRecord(resourceKey: string, id: string | null, values:
 export async function deleteRecord(resourceKey: string, id: string): Promise<AdminResult> {
   const def = getResource(resourceKey);
   if (!def?.canDelete) return { ok: false, error: "Not allowed" };
-  const admin = await requireAdmin(def.minRole === "owner" ? "owner" : "admin");
+  const admin = await requireAdmin(resourcePerm(def));
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid id" };
   const db = serviceClient();
   const { data: before } = await db.from(def.table).select("*").eq("id", id).maybeSingle();
+  if (!inScope(def, before)) return { ok: false, error: "Record not found" };
   const { error } = await db.from(def.table).delete().eq("id", id);
   if (error) return { ok: false, error: pgError(error.message) };
   await audit(admin, "delete", def.table, id, { before });
@@ -101,7 +103,7 @@ const bookingSettingsSchema = z.object({
 }).strict();
 
 export async function saveSettings(key: "site" | "booking", raw: unknown): Promise<AdminResult> {
-  const admin = await requireAdmin("admin");
+  const admin = await requireAdmin("system");
   const parsed = (key === "site" ? siteSettingsSchema : bookingSettingsSchema).safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
@@ -120,49 +122,10 @@ export async function saveSettings(key: "site" | "booking", raw: unknown): Promi
 // ---------------------------------------------------------------------------
 // Bookings
 // ---------------------------------------------------------------------------
-const transitionSchema = z.object({
-  bookingId: z.string().uuid(),
-  to: z.enum(["confirmed", "assigned", "completed", "cancelled", "declined"]),
-  note: z.string().trim().max(1000).optional(),
-  vehicleId: z.string().uuid().optional(),
-  notify: z.boolean().default(true),
-}).strict();
-
-export async function transitionBookingAction(raw: unknown): Promise<AdminResult> {
-  const admin = await requireAdmin();
-  const parsed = transitionSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: "Invalid request" };
-  const { bookingId, to, note, vehicleId, notify } = parsed.data;
-  const db = serviceClient();
-  const { error } = await db.rpc("transition_booking", { p_booking: bookingId, p_to: to, p_actor: admin.id, p_note: note ?? null, p_vehicle: vehicleId ?? null });
-  if (error) {
-    if (error.message.includes("bookings_no_vehicle_overlap") || error.code === "23P01") return { ok: false, error: "That vehicle is already assigned to an overlapping trip." };
-    if (error.message.includes("INVALID_TRANSITION")) return { ok: false, error: "This status change isn't allowed from the current status." };
-    if (error.message.includes("VEHICLE_REQUIRED")) return { ok: false, error: "Select a vehicle to assign." };
-    return { ok: false, error: "Could not update the booking" };
-  }
-  await audit(admin, `booking_${to}`, "bookings", bookingId, { note, vehicleId });
-  if (notify) {
-    const { queueStatusEmail } = await import("@/modules/bookings/admin-service");
-    await queueStatusEmail(bookingId, to, note ?? null);
-    after(() => processOutbox(5).catch((e) => console.error(e)));
-  }
-  return { ok: true };
-}
-
-export async function saveInternalNotes(bookingId: string, notes: string): Promise<AdminResult> {
-  const admin = await requireAdmin();
-  if (!uuid.safeParse(bookingId).success) return { ok: false, error: "Invalid booking" };
-  const clean = z.string().max(5000).safeParse(notes);
-  if (!clean.success) return { ok: false, error: "Notes too long" };
-  const { error } = await serviceClient().from("bookings").update({ internal_notes: clean.data }).eq("id", bookingId);
-  if (error) return { ok: false, error: "Could not save notes" };
-  await audit(admin, "update_notes", "bookings", bookingId, null);
-  return { ok: true };
-}
+// Booking status changes moved to src/modules/crm/actions/bookings.ts (move_booking).
 
 export async function resendEmailAction(emailId: string): Promise<AdminResult> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin("crm");
   if (!uuid.safeParse(emailId).success) return { ok: false, error: "Invalid email" };
   await requeueEmail(emailId);
   await audit(admin, "resend_email", "email_outbox", emailId, null);
@@ -171,7 +134,7 @@ export async function resendEmailAction(emailId: string): Promise<AdminResult> {
 }
 
 export async function runOutboxNow(): Promise<AdminResult> {
-  await requireAdmin("admin");
+  await requireAdmin("system");
   await processOutbox(25);
   return { ok: true };
 }
@@ -180,7 +143,7 @@ export async function runOutboxNow(): Promise<AdminResult> {
 // Media
 // ---------------------------------------------------------------------------
 export async function registerMedia(raw: unknown): Promise<AdminResult> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin("content");
   const { verifyUploadResult } = await import("@/modules/admin/cloudinary");
   const media = verifyUploadResult(raw);
   if (!media) return { ok: false, error: "Upload could not be verified" };
@@ -191,7 +154,7 @@ export async function registerMedia(raw: unknown): Promise<AdminResult> {
 }
 
 export async function updateMediaAlt(id: string, alt: string): Promise<AdminResult> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin("content");
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid id" };
   await serviceClient().from("media_assets").update({ alt: alt.slice(0, 200) }).eq("id", id);
   await audit(admin, "update", "media_assets", id, { alt });

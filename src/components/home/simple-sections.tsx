@@ -30,7 +30,7 @@ export function GoogleReviews({ section, site }: { section: HomeSection; site: S
   if (!site.googleReviewsUrl) return null; // never show unverified ratings
   return (
     <section className="container-x py-8">
-      <a href={site.googleReviewsUrl} target="_blank" rel="noopener noreferrer" className="card mx-auto flex max-w-xl items-center justify-between gap-4 p-5 hover:shadow-[var(--shadow-lift)]">
+      <a href={site.googleReviewsUrl} target="_blank" rel="noopener noreferrer" className="card mx-auto flex max-w-xl items-center justify-between gap-4 p-5">
         <div>
           <p className="font-display text-lg font-bold">{section.heading ?? "Read our Google reviews"}</p>
           {site.googleRating && (

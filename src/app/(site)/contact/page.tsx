@@ -3,10 +3,15 @@ import Link from "next/link";
 import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
+import { siteMetadata } from "@/modules/cms/seo";
 import { getSettings } from "@/modules/content/queries";
 
 export const revalidate = 3600;
-export const metadata: Metadata = { title: "Contact Us", description: "Call, WhatsApp or email TTBooking.in for Tempo Traveller and Urbania bookings.", alternates: { canonical: "/contact" } };
+export const metadata: Metadata = siteMetadata({
+  title: "Contact Us for Tempo Traveller Bookings",
+  description: "Call, WhatsApp or email TTBooking.in to book a Tempo Traveller or Force Urbania in Bangalore, or to change a booking you have made.",
+  path: "/contact",
+});
 
 export default async function ContactPage() {
   const { site } = await getSettings();
@@ -21,9 +26,9 @@ export default async function ContactPage() {
       </header>
     <div className="container-x py-10 sm:py-14">
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-        <a href={`tel:${tel}`} className="card p-6 hover:shadow-[var(--shadow-lift)]"><Phone className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">Call</p><p className="text-muted">{site.phone}</p></a>
-        {site.whatsapp && <a href={`https://wa.me/${site.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="card p-6 hover:shadow-[var(--shadow-lift)]"><MessageCircle className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">WhatsApp</p><p className="text-muted">{site.whatsapp}</p></a>}
-        <a href={`mailto:${site.email}`} className="card p-6 hover:shadow-[var(--shadow-lift)]"><Mail className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">Email</p><p className="break-all text-muted">{site.email}</p></a>
+        <a href={`tel:${tel}`} className="card p-6"><Phone className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">Call</p><p className="text-muted">{site.phone}</p></a>
+        {site.whatsapp && <a href={`https://wa.me/${site.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="card p-6"><MessageCircle className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">WhatsApp</p><p className="text-muted">{site.whatsapp}</p></a>}
+        <a href={`mailto:${site.email}`} className="card p-6"><Mail className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">Email</p><p className="break-all text-muted">{site.email}</p></a>
         <div className="card p-6"><Clock className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">Hours</p><p className="text-muted">{site.hours}</p></div>
         <address className="card p-6 not-italic md:col-span-2"><MapPin className="mb-3 size-6 text-brand-500" aria-hidden /><p className="font-semibold">{site.legalName}</p><p className="text-muted">{a.street}, {a.locality}, {a.region} {a.postalCode}</p></address>
       </div>

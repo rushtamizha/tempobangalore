@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { loginAction } from "@/modules/auth/actions";
 
-const darkButton = "h-12 w-full rounded-xl bg-gradient-to-b from-[#2b2f3a] to-[#0b0d12] text-[15px] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_8px_20px_-8px_rgb(0_0_0/0.5)] ring-1 ring-black hover:from-[#353a47] hover:to-[#14171f]";
+const darkButton = "h-12 w-full rounded-xl bg-gradient-to-b from-[#2b2f3a] to-[#0b0d12] text-[15px] text-white ring-1 ring-black hover:from-[#353a47] hover:to-[#14171f]";
 
 export function LoginForm({ initialError }: { initialError?: string }) {
   const [state, action, pending] = useActionState(loginAction, initialError ? { error: initialError } : undefined);

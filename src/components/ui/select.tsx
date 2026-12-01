@@ -78,7 +78,7 @@ export function Select({
             sideOffset={6}
             collisionPadding={12}
             data-lenis-prevent
-            className="popover-anim z-[60] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-white p-1 text-ink shadow-[0_12px_32px_-12px_rgb(15_23_42/0.25)]"
+            className="popover-anim z-[60] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-white p-1 text-ink"
           >
             <S.Viewport>
               {options.map((o) => (

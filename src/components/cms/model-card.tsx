@@ -30,7 +30,7 @@ export function ModelCard({ model, pricing, priority = false }: { model: Vehicle
 
         <VehicleBadges model={model} />
 
-        <p className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs text-ink shadow-sm backdrop-blur">
+        <p className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs text-ink backdrop-blur">
           {p.perKm
             ? <>From <strong className="font-display text-sm font-bold tabular-nums">{formatINR(p.perKm)}</strong><span className="text-muted">/km</span></>
             : <span className="font-semibold text-ink/80">Rates on request</span>}

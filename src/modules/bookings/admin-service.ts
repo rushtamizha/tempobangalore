@@ -6,8 +6,8 @@ import { getSettings } from "@/modules/content/queries";
 import { bookingStatusEmail } from "@/modules/email/templates";
 
 export const BOOKING_STATUS_LABEL: Record<string, string> = {
-  pending_confirmation: "Pending Confirmation", confirmed: "Confirmed", assigned: "Assigned",
-  completed: "Completed", cancelled: "Cancelled", declined: "Declined",
+  pending_confirmation: "Waiting for confirmation", confirmed: "Confirmed", assigned: "Vehicle assigned",
+  in_progress: "Trip in progress", completed: "Completed", cancelled: "Cancelled", declined: "Declined",
 };
 
 export async function queueStatusEmail(bookingId: string, status: string, note: string | null) {
@@ -31,7 +31,7 @@ export async function queueStatusEmail(bookingId: string, status: string, note: 
 }
 
 export async function getBookingDetail(id: string) {
-  await requireAdmin();
+  await requireAdmin("crm");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const db = serviceClient();
   const { data: b } = await db.from("bookings")

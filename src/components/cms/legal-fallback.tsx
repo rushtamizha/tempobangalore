@@ -2,9 +2,9 @@ import { PageHeader } from "@/components/site/page-header";
 import { getSettings } from "@/modules/content/queries";
 
 // Shown only until the business publishes its own "privacy-policy" / "terms" CMS pages.
-export const LEGAL_FALLBACK: Record<string, { title: string }> = {
-  "privacy-policy": { title: "Privacy Policy" },
-  terms: { title: "Terms & Cancellation" },
+export const LEGAL_FALLBACK: Record<string, { title: string; description: string }> = {
+  "privacy-policy": { title: "Privacy Policy", description: "How TTBooking.in uses the details you give when you enquire about or book a Tempo Traveller or Urbania." },
+  terms: { title: "Terms & Cancellation", description: "Booking, payment and cancellation terms for Tempo Traveller and Force Urbania rentals from TTBooking.in." },
 };
 
 export async function LegalFallback({ slug }: { slug: string }) {

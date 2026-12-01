@@ -174,7 +174,7 @@ export function LocationInput({
           onCloseAutoFocus={(e) => e.preventDefault()}
           onInteractOutside={(e) => { if (anchor.current?.contains(e.target as Node)) e.preventDefault(); }}
           data-lenis-prevent
-          className="popover-anim z-[60] w-max min-w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-line bg-white py-1 text-ink shadow-[0_12px_32px_-12px_rgb(15_23_42/0.25)]"
+          className="popover-anim z-[60] w-max min-w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-line bg-white py-1 text-ink"
         >
           {items.map((s, i) => (
             <div

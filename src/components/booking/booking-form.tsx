@@ -160,7 +160,7 @@ export function BookingForm({
   );
 
   return (
-    <form onSubmit={onSubmit} noValidate className={cn("booking-card rounded-[var(--radius-card)] border border-line bg-white p-3 shadow-[0_1px_3px_rgb(15_23_42/0.06)] sm:p-5", compact && "shadow-none border-0 p-0 sm:p-0")} aria-label="Search vehicles">
+    <form onSubmit={onSubmit} noValidate className={cn("booking-card rounded-[var(--radius-card)] border border-line bg-white p-3 sm:p-5", compact && "shadow-none border-0 p-0 sm:p-0")} aria-label="Search vehicles">
       <Tabs.Root value={tabOf(v.tripType)} onValueChange={(t) => setValue("tripType", t === "outstation" ? "round_trip" : (t as TripType))}>
         <Tabs.List aria-label="Trip type" className="mb-4 grid grid-cols-3 border-b border-line">
           {TABS.map(({ key, label, icon: Icon, color }) => (
@@ -244,7 +244,7 @@ export function BookingForm({
                 <legend className="mb-1.5 text-[13px] font-semibold text-ink/80">Transfer</legend>
                 <div className="grid h-12 grid-cols-2 gap-1 rounded-xl bg-surface p-1">
                   {(["pickup", "drop"] as const).map((d) => (
-                    <label key={d} className={cn("flex cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-semibold", v.direction === d ? "bg-white text-brand-600 shadow-sm" : "text-muted")}>
+                    <label key={d} className={cn("flex cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-semibold", v.direction === d ? "bg-white text-brand-600" : "text-muted")}>
                       <input type="radio" className="sr-only" name="direction" value={d} checked={v.direction === d} onChange={() => setValue("direction", d)} />
                       {d === "pickup" ? <PlaneLanding className="size-4 text-sky-500" aria-hidden /> : <PlaneTakeoff className="size-4 text-sky-500" aria-hidden />}
                       {d === "pickup" ? "Pickup" : "Drop"}

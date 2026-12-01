@@ -18,7 +18,7 @@ export default async function BlogPostEditor({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireAdmin();
+  await requireAdmin("content");
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const isNew = id === "new";
   if (!isNew && !/^[0-9a-f-]{36}$/i.test(id)) notFound();
