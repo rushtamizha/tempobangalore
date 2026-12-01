@@ -8,7 +8,7 @@ import type { ResourceDef } from "@/modules/admin/resources";
 const cols = ["reference", "status", "trip_type", "start_at", "end_at", "guest_name", "guest_phone", "contact_email", "pickup_address", "fare_total", "is_custom_quote", "coupon_code"];
 
 export async function GET() {
-  const admin = await requireAdmin("admin");
+  const admin = await requireAdmin("crm");
   const { data } = await serviceClient().from("bookings").select(cols.join(",")).order("created_at", { ascending: false }).limit(10_000);
   const def = { fields: cols.map((name) => ({ name, label: name, type: "text" })) } as unknown as ResourceDef;
   await audit(admin, "export", "bookings", null, { count: data?.length ?? 0 });

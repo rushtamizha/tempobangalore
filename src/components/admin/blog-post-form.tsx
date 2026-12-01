@@ -164,11 +164,11 @@ export function BlogPostForm({ id, initial, vehicles, links, meta }: {
             {v.faqs.map((f, i) => (
               <div key={f.key} className="rounded-xl border border-line p-3 sm:p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted">Question {i + 1}</span>
+                  <span className="text-xs font-medium text-muted">Question {i + 1}</span>
                   <div className="flex">
                     <IconButton label="Move up" disabled={i === 0} onClick={() => moveFaq(i, -1)}><ArrowUp /></IconButton>
                     <IconButton label="Move down" disabled={i === v.faqs.length - 1} onClick={() => moveFaq(i, 1)}><ArrowDown /></IconButton>
-                    <IconButton label="Remove question" onClick={() => set("faqs", v.faqs.filter((_, j) => j !== i))}><Trash2 /></IconButton>
+                    <IconButton danger label="Remove question" onClick={() => set("faqs", v.faqs.filter((_, j) => j !== i))}><Trash2 /></IconButton>
                   </div>
                 </div>
                 <Input id={`post-faq-${i}`} aria-label={`Question ${i + 1}`} placeholder="e.g. How far is Coorg from Bangalore?" value={f.question} maxLength={300} onChange={(e) => setFaq(i, { question: e.target.value })} />
@@ -234,9 +234,9 @@ export function BlogPostForm({ id, initial, vehicles, links, meta }: {
             </FormRow>
             <Checkbox checked={v.featured} onCheckedChange={(c) => set("featured", c)} label="Featured post" description="Adds a Featured label to its blog card." />
             {id && (
-              <button type="button" onClick={remove} disabled={pending} className="text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50">
-                Delete post
-              </button>
+              <Button type="button" variant="danger-soft" size="sm" className="w-fit" onClick={remove} disabled={pending}>
+                <Trash2 aria-hidden /> Delete post
+              </Button>
             )}
           </Panel>
 
@@ -324,10 +324,11 @@ function Counted({ text, n, max, min }: { text: string; n: number; max: number; 
   );
 }
 
-function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+function IconButton({ label, onClick, disabled, danger, children }: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
-      className="grid size-10 place-items-center rounded-lg text-muted sm:size-8 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 [&_svg]:size-4">
+      className={cn("grid size-10 place-items-center rounded-lg sm:size-8 transition-colors disabled:opacity-30 [&_svg]:size-4",
+        danger ? "text-red-500 hover:bg-red-50 hover:text-red-600" : "text-muted hover:bg-surface hover:text-ink")}>
       {children}
     </button>
   );

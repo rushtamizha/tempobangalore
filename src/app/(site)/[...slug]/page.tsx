@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { CmsPageView } from "@/components/cms/page-view";
 import { LegalFallback, LEGAL_FALLBACK } from "@/components/cms/legal-fallback";
-import { ATTACHED_PAGE_TYPES, pageMetadata } from "@/modules/cms/seo";
+import { ATTACHED_PAGE_TYPES, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { previewToken } from "@/modules/cms/preview";
 import {
   getAirports, getAllPublishedPaths, getFleet, getPageLinks, getPreviewPage, getPricing, getPublishedPage, getRedirect, getSettings,
@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const r = await load(slug);
   if (r) return pageMetadata(r.page, { preview: r.preview });
   const fb = LEGAL_FALLBACK[slug.join("/")];
-  return fb ? { title: fb.title } : {};
+  return fb ? siteMetadata({ title: fb.title, description: fb.description, path: `/${slug.join("/")}` }) : {};
 }
 
 export default async function CmsCatchAll({ params }: Props) {

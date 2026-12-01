@@ -35,7 +35,7 @@ export function MobileMenu({ menu, phone, hours }: { menu: MenuItem[]; phone: st
       </D.Trigger>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] lg:hidden" />
-        <D.Content aria-describedby={undefined} className="drawer-right-anim fixed inset-y-0 right-0 z-50 flex w-[min(86vw,22rem)] flex-col bg-white shadow-2xl lg:hidden">
+        <D.Content aria-describedby={undefined} className="drawer-right-anim fixed inset-y-0 right-0 z-50 flex w-[min(86vw,22rem)] flex-col bg-white lg:hidden">
           <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-5">
             <D.Title className="font-display text-lg font-bold text-ink">Menu</D.Title>
             <D.Close aria-label="Close menu" className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink">

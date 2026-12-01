@@ -24,7 +24,7 @@ function ReviewCard({ t, i }: { t: Testimonial; i: number }) {
   // The Google look is reserved for reviews the admin marked as coming from Google AND verified.
   const fromGoogle = t.source === "google" && t.verified;
   return (
-    <figure className="flex h-full flex-col rounded-2xl bg-white p-6 text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12)]">
+    <figure className="flex h-full flex-col rounded-2xl bg-white p-6 text-ink">
       <div className="flex items-start gap-3">
         <span className={`grid size-11 shrink-0 place-items-center rounded-full text-lg font-semibold text-white ${AVATAR[i % AVATAR.length]}`} aria-hidden>
           {t.customer_name.trim()[0]?.toUpperCase()}

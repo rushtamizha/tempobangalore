@@ -12,7 +12,7 @@ import type { VehicleImage, VehicleImageView } from "@/modules/content/types";
 
 const VIEW_LABEL: Record<VehicleImageView, string> = { exterior: "Exterior", interior: "Interior", seats: "Seats", luggage: "Luggage", other: "More" };
 
-const navBtn = "grid size-10 place-items-center rounded-full bg-white/90 text-ink shadow-md ring-1 ring-black/5 backdrop-blur transition hover:bg-white disabled:opacity-0";
+const navBtn = "grid size-10 place-items-center rounded-full bg-white/90 text-ink ring-1 ring-black/5 backdrop-blur transition hover:bg-white disabled:opacity-0";
 
 /**
  * Product-style gallery: main viewer (swipe, arrows, keyboard) and a thumbnail rail.
@@ -54,7 +54,7 @@ export function VehicleGallery({ images, name }: { images: VehicleImage[]; name:
           ))}
         </Swiper>
 
-        <span className="pointer-events-none absolute top-3 left-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-ink shadow-sm backdrop-blur">
+        <span className="pointer-events-none absolute top-3 left-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-ink backdrop-blur">
           {VIEW_LABEL[current?.view ?? "exterior"]}{current?.alt ? ` · ${current.alt}` : ""}
         </span>
 

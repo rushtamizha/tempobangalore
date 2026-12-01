@@ -68,7 +68,7 @@ export function ResourceForm({ resourceKey, id, fields, initial, options, canDel
           <Button type="submit" loading={pending} className="max-sm:flex-1">{id ? "Save changes" : "Create"}</Button>
           <SaveStatus dirty={dirty} msg={msg} isNew={!id} />
           {id && canDelete && (
-            <Button type="button" variant="outline" className="border-red-200 text-red-600 hover:border-red-300 hover:bg-red-50 sm:ml-auto" disabled={pending} onClick={() => {
+            <Button type="button" variant="danger-soft" className="sm:ml-auto" disabled={pending} onClick={() => {
               if (!confirm("Delete this record permanently? This can't be undone.")) return;
               start(async () => {
                 const r = await deleteRecord(resourceKey, id);

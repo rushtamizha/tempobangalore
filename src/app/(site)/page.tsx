@@ -9,13 +9,20 @@ import { GoogleG } from "@/components/home/testimonials";
 import { Star } from "lucide-react";
 import { HowItWorks } from "@/components/home/how-it-works";
 import { Newsletter } from "@/components/home/newsletter";
-import { JsonLd, faqJsonLd } from "@/modules/cms/seo";
+import { JsonLd, faqJsonLd, siteMetadata, websiteJsonLd } from "@/modules/cms/seo";
 import type { HomeSection } from "@/modules/content/types";
 import {
   getAirports, getFleet, getGlobalFaqs, getHomeSections, getPageLinks, getPartners, getPricing, getServices, getSettings, getTestimonials,
 } from "@/modules/content/queries";
 
 export const revalidate = 3600;
+
+export const metadata = siteMetadata({
+  title: "Tempo Traveller & Urbania Rental in Bangalore | TTBooking.in",
+  absoluteTitle: true,
+  description: "Book Tempo Traveller and Force Urbania rentals in Bangalore for outstation trips, weddings, airport transfers and local sightseeing. Transparent tariff.",
+  path: "/",
+});
 
 export default async function HomePage() {
   const [sections, { site, booking }, airports, services, fleet, pricing, faqs, testimonials, partners, links] = await Promise.all([
@@ -42,7 +49,7 @@ export default async function HomePage() {
               {/* Rating summary only from the genuine figures entered in Admin → Settings */}
               {site.googleRating && (
                 <a href={site.googleReviewsUrl ?? undefined} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-4 rounded-2xl bg-white px-5 py-4 text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12)] transition hover:-translate-y-0.5">
+                  className="flex items-center gap-4 rounded-2xl bg-white px-5 py-4 text-ink transition hover:-translate-y-0.5">
                   <GoogleG className="size-9" />
                   <span>
                     <span className="flex items-center gap-2"><strong className="text-2xl">{site.googleRating.value.toFixed(1)}</strong>
@@ -78,6 +85,7 @@ export default async function HomePage() {
           default: return null;
         }
       })}
+      <JsonLd data={websiteJsonLd(site)} />
       {faqSection && faqs.length > 0 && <JsonLd data={faqJsonLd(faqs.slice(0, faqSection.max_items))} />}
     </>
   );

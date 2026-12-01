@@ -47,8 +47,20 @@ const securityHeaders = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
+// Crawlers that read the HTML as it arrives instead of running the page, so the title, description, canonical and
+// robots tags must be in <head>. For everyone else Next.js streams them into the body on pages rendered per request.
+// Next.js's own list first, then Googlebot and the AI search and answer crawlers.
+const htmlLimitedBots = new RegExp(
+  [
+    String.raw`[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight`,
+    String.raw`Googlebot|GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-SearchBot|Claude-User|anthropic-ai|PerplexityBot|Perplexity-User|Amazonbot|CCBot|cohere-ai|Meta-ExternalAgent|Meta-ExternalFetcher|Bytespider|DuckAssistBot|MistralAI-User|TelegramBot|Pinterestbot`,
+  ].join("|"),
+  "i",
+);
+
 const config: NextConfig = {
   poweredByHeader: false,
+  htmlLimitedBots,
   env: { HERO_IMAGES: JSON.stringify(heroImages()) },
   images: {
     formats: ["image/avif", "image/webp"],
@@ -60,6 +72,15 @@ const config: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "1mb" },
     optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
+  // PDF documents (invoices, quotations, receipts, vouchers) render on the server with react-pdf, which reads
+  // the Inter font files and the logo from disk. Keep react-pdf out of the bundle and ship those files with the
+  // routes that render PDFs.
+  serverExternalPackages: ["@react-pdf/renderer"],
+  outputFileTracingIncludes: {
+    "/api/admin/documents/**": ["./node_modules/@expo-google-fonts/inter/{400Regular,600SemiBold,700Bold}/*.ttf", "./public/images/logo.png"],
+    "/api/d/**": ["./node_modules/@expo-google-fonts/inter/{400Regular,600SemiBold,700Bold}/*.ttf", "./public/images/logo.png"],
+    "/admin/**": ["./node_modules/@expo-google-fonts/inter/{400Regular,600SemiBold,700Bold}/*.ttf", "./public/images/logo.png"],
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

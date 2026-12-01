@@ -229,11 +229,11 @@ export function SeoPageForm({ id, initial, categories, models, links, meta }: {
             {v.faqs.map((f, i) => (
               <div key={f.key} className="rounded-xl border border-line p-3 sm:p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted">Question {i + 1}</span>
+                  <span className="text-xs font-medium text-muted">Question {i + 1}</span>
                   <div className="flex">
                     <IconButton label="Move up" disabled={i === 0} onClick={() => moveFaq(i, -1)}><ArrowUp /></IconButton>
                     <IconButton label="Move down" disabled={i === v.faqs.length - 1} onClick={() => moveFaq(i, 1)}><ArrowDown /></IconButton>
-                    <IconButton label="Remove question" onClick={() => set("faqs", v.faqs.filter((_, j) => j !== i))}><Trash2 /></IconButton>
+                    <IconButton danger label="Remove question" onClick={() => set("faqs", v.faqs.filter((_, j) => j !== i))}><Trash2 /></IconButton>
                   </div>
                 </div>
                 <Input id={`page-faq-${i}`} aria-label={`Question ${i + 1}`} placeholder="e.g. Is fuel included in the fare?" value={f.question} maxLength={300} onChange={(e) => setFaq(i, { question: e.target.value })} />
@@ -285,9 +285,9 @@ export function SeoPageForm({ id, initial, categories, models, links, meta }: {
             )}
             <Checkbox checked={v.featured} onCheckedChange={(c) => set("featured", c)} label="Feature it" description="Lists it before other pages." />
             {id && (
-              <button type="button" onClick={remove} disabled={pending} className="text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50">
-                Delete page
-              </button>
+              <Button type="button" variant="danger-soft" size="sm" className="w-fit" onClick={remove} disabled={pending}>
+                <Trash2 aria-hidden /> Delete page
+              </Button>
             )}
           </Panel>
 
@@ -328,7 +328,7 @@ export function SeoPageForm({ id, initial, categories, models, links, meta }: {
             </Panel>
           )}
 
-          <details className="group overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]" open={advancedOpen}
+          <details className="group overflow-hidden rounded-2xl border border-line/80 bg-white" open={advancedOpen}
             onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}>
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4 [&::-webkit-details-marker]:hidden">
               <span>
@@ -411,10 +411,11 @@ function Counted({ text, n, max, min }: { text: string; n: number; max: number; 
   );
 }
 
-function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+function IconButton({ label, onClick, disabled, danger, children }: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
-      className="grid size-10 place-items-center rounded-lg text-muted sm:size-8 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 [&_svg]:size-4">
+      className={cn("grid size-10 place-items-center rounded-lg sm:size-8 transition-colors disabled:opacity-30 [&_svg]:size-4",
+        danger ? "text-red-500 hover:bg-red-50 hover:text-red-600" : "text-muted hover:bg-surface hover:text-ink")}>
       {children}
     </button>
   );

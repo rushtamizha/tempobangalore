@@ -16,7 +16,7 @@ import { leadText, scoreSeo, scoreTone } from "@/modules/cms/seo-score";
 const TABS = [["", "All"], ["published", "Published"], ["draft", "Drafts"]] as const;
 
 export default async function BlogPostsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireAdmin();
+  await requireAdmin("content");
   const sp = await searchParams;
   const status = sp.status === "published" || sp.status === "draft" ? sp.status : "";
   const page = Math.max(1, Number(sp.page) || 1);
@@ -40,7 +40,7 @@ export default async function BlogPostsPage({ searchParams }: { searchParams: Pr
         title="Blog posts"
         count={count ?? 0}
         description="Write, edit and publish posts for the blog."
-        actions={<Button asChild size="sm" className="h-10 rounded-xl bg-ink hover:bg-ink/90"><Link href="/admin/blog/new"><Plus aria-hidden /> New post</Link></Button>}
+        actions={<Button asChild size="sm" className="h-10 rounded-xl"><Link href="/admin/blog/new"><Plus aria-hidden /> New post</Link></Button>}
       />
       <nav aria-label="Status" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-line/80">
         {TABS.map(([v, l]) => (
@@ -48,7 +48,7 @@ export default async function BlogPostsPage({ searchParams }: { searchParams: Pr
             className={`rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors ${status === v ? "bg-ink text-white" : "text-muted hover:bg-surface hover:text-ink"}`}>{l}</Link>
         ))}
       </nav>
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
+      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
         <AdminFilterBar
           id="filters-blog"
           search={

@@ -8,11 +8,16 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-brand-500 text-white shadow-[0_8px_20px_-8px_rgb(59_130_246/0.7)] hover:bg-brand-600",
+        primary: "bg-brand-500 text-white hover:bg-brand-600",
         secondary: "bg-brand-50 text-brand-700 hover:bg-brand-100",
         outline: "border border-line bg-white text-ink hover:border-brand-300 hover:bg-brand-50/50",
         ghost: "text-ink hover:bg-surface",
         danger: "bg-red-600 text-white hover:bg-red-700",
+        // Delete, remove, cancel or decline on a page. The solid `danger` stays for the final "yes" in a confirm step.
+        "danger-soft": "border border-red-200 bg-red-50 text-red-700 hover:border-red-300 hover:bg-red-100",
+        "danger-ghost": "text-red-600 hover:bg-red-50 hover:text-red-700",
+        // WhatsApp and other go-ahead actions that are not the main button on the screen.
+        success: "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100",
         link: "text-brand-600 underline-offset-4 hover:underline px-0",
       },
       size: { sm: "h-9 px-3 text-sm", md: "h-11 px-5 text-sm", lg: "h-13 px-6 text-base", icon: "size-10" },

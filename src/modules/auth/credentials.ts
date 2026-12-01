@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 
 /**
@@ -22,13 +22,7 @@ export function adminConfig() {
  * can be deleted from the environment; the plain value is only a fallback for quick local setups.
  */
 export function passwordMatches(input: string): boolean {
-  if (env.ADMIN_PASSWORD_HASH) {
-    // Format "scrypt:<salt>:<hash>" — ":" not "$", because Next.js expands "$NAME" inside .env values.
-    const [alg, salt, hash] = env.ADMIN_PASSWORD_HASH.split(/[:$]/);
-    if (alg !== "scrypt" || !salt || !hash) return false;
-    const expected = Buffer.from(hash, "base64url");
-    return timingSafeEqual(scryptSync(input, Buffer.from(salt, "base64url"), expected.length), expected);
-  }
+  if (env.ADMIN_PASSWORD_HASH) return hashMatches(input, env.ADMIN_PASSWORD_HASH);
   if (!env.ADMIN_PASSWORD) return false;
   // Hash both sides so lengths match and timing doesn't leak the password length.
   return timingSafeEqual(scryptSync(input, "tib-cmp", 32), scryptSync(env.ADMIN_PASSWORD, "tib-cmp", 32));
@@ -39,4 +33,18 @@ export function emailMatches(input: string, configured: string | undefined): boo
   const a = Buffer.from(input.trim().toLowerCase().padEnd(254));
   const b = Buffer.from(configured.padEnd(254));
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Hash a password as "scrypt:<salt>:<hash>" (":" not "$", because Next.js expands "$NAME" inside .env values). */
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  return `scrypt:${salt.toString("base64url")}:${scryptSync(password, salt, 32).toString("base64url")}`;
+}
+
+/** Constant-time check of a password against a stored scrypt hash. */
+export function hashMatches(input: string, stored: string): boolean {
+  const [alg, salt, hash] = stored.split(/[:$]/);
+  if (alg !== "scrypt" || !salt || !hash) return false;
+  const expected = Buffer.from(hash, "base64url");
+  return timingSafeEqual(scryptSync(input, Buffer.from(salt, "base64url"), expected.length), expected);
 }

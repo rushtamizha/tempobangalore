@@ -23,7 +23,7 @@ function Dropdown({ label, href, children, wide }: { label: string; href: string
         {label} <ChevronDown className="size-4 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180 group-data-[closed]:rotate-0!" aria-hidden />
       </Link>
       <div className="invisible absolute top-full left-1/2 -translate-x-1/2 translate-y-1 pt-3 opacity-0 transition-all duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-data-[closed]:invisible! group-data-[closed]:opacity-0!">
-        <div className={`rounded-2xl border border-line bg-white p-3 shadow-[0_12px_32px_-12px_rgb(15_23_42/0.18)] ${wide ? "w-[34rem]" : "w-80"}`}>{children}</div>
+        <div className={`rounded-2xl border border-line bg-white p-3 ${wide ? "w-[34rem]" : "w-80"}`}>{children}</div>
       </div>
     </div>
   );

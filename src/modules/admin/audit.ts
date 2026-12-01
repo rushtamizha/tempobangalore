@@ -12,8 +12,9 @@ function redact(v: unknown): unknown {
 
 export async function audit(actor: { id: string | null; email: string }, action: string, entity: string, entityId: string | null, diff: unknown) {
   const { ip } = await requestMeta();
+  // actor_id points at the old Supabase Auth profiles table; staff are identified by email instead.
   const { error } = await serviceClient().from("audit_logs").insert({
-    actor_id: actor.id, actor_email: actor.email, action, entity, entity_id: entityId, diff: redact(diff) ?? null, ip,
+    actor_id: null, actor_email: actor.email, action, entity, entity_id: entityId, diff: redact(diff) ?? null, ip,
   });
   if (error) console.error("audit log failed", error.message);
 }

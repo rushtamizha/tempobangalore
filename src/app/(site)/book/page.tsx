@@ -7,9 +7,16 @@ import { JourneySummary } from "@/components/booking/journey-summary";
 import { Alert } from "@/components/ui/misc";
 import { decodeJourney } from "@/modules/bookings/codec";
 import { journeySchema, TRIP_TYPES, type TripType } from "@/modules/bookings/schemas";
+import { siteMetadata } from "@/modules/cms/seo";
 import { getAirports, getFleet, getSettings } from "@/modules/content/queries";
 
-export const metadata: Metadata = { title: "Book a Tempo Traveller or Urbania", robots: { index: false, follow: true } };
+// The booking form changes with every trip, so it stays out of search results; links on it are still followed.
+export const metadata: Metadata = siteMetadata({
+  title: "Book a Tempo Traveller or Urbania",
+  description: "Choose the trip, dates and vehicle, see the fare, and send your booking request to TTBooking.in.",
+  path: "/book",
+  robots: { index: false, follow: true },
+});
 
 export default async function BookPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

@@ -10,7 +10,7 @@ export function Badge({ className, tone = "brand", ...p }: HTMLAttributes<HTMLSp
     red: "bg-red-50 text-red-700 ring-red-100",
     slate: "bg-slate-100 text-slate-700 ring-slate-200",
   };
-  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset", tones[tone], className)} {...p} />;
+  return <span data-badge={tone} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset", tones[tone], className)} {...p} />;
 }
 
 export function Skeleton({ className }: { className?: string }) {

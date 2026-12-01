@@ -5,15 +5,19 @@ import { ATTACHED_PAGE_TYPES, pagePath } from "@/modules/cms/seo";
 
 export const revalidate = 3600;
 
+/**
+ * Every page that should appear in search, and nothing else: /book is left out because it is noindex.
+ * Google ignores priority and change frequency, so they are not sent; lastModified is sent only where the real
+ * date of the last change is known (CMS pages), never a made-up one.
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [pages, { categories, models }] = await Promise.all([getAllPublishedPaths(), getFleet()]);
-  const statics = ["/", "/fleet", "/services", "/blog", "/contact", "/book"].map((p) => ({ url: absoluteUrl(p), changeFrequency: "weekly" as const, priority: p === "/" ? 1 : 0.7 }));
   return [
-    ...statics,
-    ...categories.map((c) => ({ url: absoluteUrl(`/fleet/${c.slug}`), changeFrequency: "weekly" as const, priority: 0.9 })),
-    ...models.filter((m) => m.availability !== "hidden").map((m) => ({ url: absoluteUrl(`/vehicles/${m.slug}`), priority: 0.8 })),
+    ...["/", "/fleet", "/services", "/blog", "/contact"].map((p) => ({ url: absoluteUrl(p) })),
+    ...categories.map((c) => ({ url: absoluteUrl(`/fleet/${c.slug}`) })),
+    ...models.filter((m) => m.availability !== "hidden").map((m) => ({ url: absoluteUrl(`/vehicles/${m.slug}`) })),
     // Only indexable published CMS pages; drafts are never visible through RLS.
     // Vehicle type and vehicle pages are already listed through /fleet and /vehicles.
-    ...pages.filter((p) => p.robots_index && !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => ({ url: absoluteUrl(pagePath(p)), lastModified: p.updated_at, priority: p.type === "route" || p.type === "service" ? 0.8 : 0.6 })),
+    ...pages.filter((p) => p.robots_index && !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => ({ url: absoluteUrl(pagePath(p)), lastModified: p.updated_at })),
   ];
 }

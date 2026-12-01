@@ -16,7 +16,7 @@ export function DialogContent({ title, description, children, side = "center", c
       <D.Content
         data-lenis-prevent
         className={cn(
-          "fixed z-50 max-h-[92dvh] overflow-y-auto bg-white p-5 shadow-2xl focus:outline-none sm:p-6",
+          "fixed z-50 max-h-[92dvh] overflow-y-auto bg-white p-5 focus:outline-none sm:p-6",
           side === "center"
             ? "top-1/2 left-1/2 w-[calc(100vw-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 rounded-3xl"
             : "inset-x-0 bottom-0 rounded-t-3xl md:top-1/2 md:right-auto md:bottom-auto md:left-1/2 md:w-[calc(100vw-3rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl",

@@ -22,7 +22,7 @@ export default async function ResourceEdit({ params }: { params: Promise<{ resou
   if (!isNew && !record) notFound();
   const options = await relationOptions(def.fields);
 
-  const initial = record ?? Object.fromEntries(def.fields.map((f) => [f.name, f.name === "effective_from" ? istDate(new Date()) : DEFAULTS[f.name] ?? (["tags", "multiselect", "multirelation"].includes(f.type) ? [] : f.type === "boolean" ? false : "")]));
+  const initial = record ?? Object.fromEntries(def.fields.map((f) => [f.name, f.name === "effective_from" ? istDate(new Date()) : def.defaults?.[f.name] ?? DEFAULTS[f.name] ?? (["tags", "multiselect", "multirelation"].includes(f.type) ? [] : f.type === "boolean" ? false : "")]));
   return (
     <div className="max-w-5xl space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

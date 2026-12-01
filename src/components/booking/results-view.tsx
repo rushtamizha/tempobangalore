@@ -53,13 +53,13 @@ export function ResultsView({ results, categories, initialClass, initialSeats }:
       <fieldset><legend className="mb-1.5 font-semibold">Air conditioning</legend>
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1">
           {(["any", "ac", "non_ac"] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={f.ac === v} onClick={() => set("ac", v)} className={`rounded-lg py-2 font-semibold ${f.ac === v ? "bg-white text-brand-600 shadow-sm" : "text-muted"}`}>{v === "any" ? "Any" : v === "ac" ? "AC" : "Non-AC"}</button>
+            <button key={v} type="button" aria-pressed={f.ac === v} onClick={() => set("ac", v)} className={`rounded-lg py-2 font-semibold ${f.ac === v ? "bg-white text-brand-600" : "text-muted"}`}>{v === "any" ? "Any" : v === "ac" ? "AC" : "Non-AC"}</button>
           ))}
         </div></fieldset>
       <fieldset><legend className="mb-1.5 font-semibold">Comfort</legend>
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1">
           {(["any", "normal", "luxury"] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={f.tier === v} onClick={() => set("tier", v)} className={`rounded-lg py-2 font-semibold capitalize ${f.tier === v ? "bg-white text-brand-600 shadow-sm" : "text-muted"}`}>{v}</button>
+            <button key={v} type="button" aria-pressed={f.tier === v} onClick={() => set("tier", v)} className={`rounded-lg py-2 font-semibold capitalize ${f.tier === v ? "bg-white text-brand-600" : "text-muted"}`}>{v}</button>
           ))}
         </div></fieldset>
       {maxTotal > 0 && (

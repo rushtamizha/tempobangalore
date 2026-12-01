@@ -18,7 +18,7 @@ export function BlogCard({ post, headingLevel: H = "h2", priority = false }: { p
           <SmartImage src={post.hero_image_url} alt="" fill priority={priority} sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw"
             className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />
         )}
-        {post.featured && <span className="absolute top-3 left-3 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-ink shadow-sm">Featured</span>}
+        {post.featured && <span className="absolute top-3 left-3 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-ink">Featured</span>}
       </div>
       {/* Not positioned, so the title link's overlay spans the whole card. */}
       <div className="flex flex-1 flex-col px-5 pt-4 pb-5">

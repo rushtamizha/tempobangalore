@@ -57,7 +57,7 @@ export function SeoScorePanel({ result }: { result: SeoResult }) {
       )}
       {done.length > 0 && (
         <details className="group text-sm">
-          <summary className="cursor-pointer list-none text-xs font-semibold text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+          <summary className="cursor-pointer list-none text-xs font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
             {done.length} of {result.checks.length} checks passed <span className="group-open:hidden">· show</span><span className="hidden group-open:inline">· hide</span>
           </summary>
           <ul className="mt-2 space-y-1.5">

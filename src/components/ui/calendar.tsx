@@ -66,7 +66,7 @@ export function Calendar({ value, onSelect, min, max, today }: {
                 d.slice(0, 7) !== month && "text-muted/50",
                 enabled && !sel && "hover:bg-brand-50 hover:text-brand-700",
                 !enabled && "cursor-not-allowed text-muted/30 line-through decoration-muted/30",
-                sel && "bg-brand-500 text-white shadow-sm",
+                sel && "bg-brand-500 text-white",
               )}
             >
               {Number(d.slice(8))}
@@ -112,7 +112,7 @@ export function DatePicker({ value, defaultValue, onChange, name, placeholder = 
         )}
       </div>
       <P.Portal>
-        <P.Content align="start" sideOffset={6} collisionPadding={12} className="popover-anim z-[60] w-72 rounded-2xl border border-line bg-white p-3 shadow-[0_12px_32px_-12px_rgb(15_23_42/0.25)]">
+        <P.Content align="start" sideOffset={6} collisionPadding={12} className="popover-anim z-[60] w-72 rounded-2xl border border-line bg-white p-3">
           <Calendar value={current || undefined} min={min} max={max} today={ymd(new Date())} onSelect={(d) => { set(d); setOpen(false); }} />
         </P.Content>
       </P.Portal>

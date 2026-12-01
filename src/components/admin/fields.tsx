@@ -98,12 +98,12 @@ export function Repeater({ f, value, onChange, options }: { f: FieldDef; value: 
     <div className="space-y-3">
       {value.map((item, i) => (
         <div key={i} className="rounded-xl border border-line/80 bg-surface/40 p-3">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold text-muted">
+          <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted">
             <span>#{i + 1}</span>
             <div className="flex gap-1">
               <Button type="button" size="sm" variant="ghost" disabled={i === 0} onClick={() => { const n = [...value]; [n[i - 1], n[i]] = [n[i]!, n[i - 1]!]; onChange(n); }} aria-label="Move up"><ArrowUp /></Button>
               <Button type="button" size="sm" variant="ghost" disabled={i === value.length - 1} onClick={() => { const n = [...value]; [n[i + 1], n[i]] = [n[i]!, n[i + 1]!]; onChange(n); }} aria-label="Move down"><ArrowDown /></Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove"><Trash2 /></Button>
+              <Button type="button" size="sm" variant="danger-ghost" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove"><Trash2 /></Button>
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

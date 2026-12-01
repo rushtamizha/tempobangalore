@@ -1,14 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 // Stateless signed admin session: base64url(JSON payload) + "." + HMAC-SHA256. Kept in an HttpOnly cookie.
-export const ADMIN_COOKIE = "tib_admin";
-export const SESSION_SECONDS = 12 * 60 * 60;
+export { ADMIN_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_SECONDS } from "./cookie";
 
 export interface SessionPayload {
   email: string;
   mfa: boolean;
   iat: number;
   exp: number;
+  /** Staff login id. Absent for the owner login from ADMIN_EMAIL. */
+  sid?: string;
 }
 
 const b64 = (s: string) => Buffer.from(s).toString("base64url");

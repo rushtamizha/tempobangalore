@@ -2,58 +2,81 @@ import Link from "next/link";
 import { AdminFilterBar } from "@/components/admin/filter-bar";
 import { PageTitle } from "@/components/admin/ui";
 import { FilterSubmitButton } from "@/components/ui/pending-buttons";
-import { Download, RotateCcw, Search } from "lucide-react";
+import { CalendarX, Download, Plus, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Badge } from "@/components/ui/misc";
 import { serviceClient } from "@/lib/supabase/admin";
-import { formatDateTime, formatINR } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { requireAdmin } from "@/modules/auth/guard";
 import { escapeSearch, PAGE_SIZE } from "@/modules/admin/data";
 import { BOOKING_STATUS_LABEL } from "@/modules/bookings/admin-service";
+import { TRIP_LABELS, type TripType } from "@/modules/bookings/schemas";
+import { routeOf, whenLabel } from "@/components/admin/crm/list-bits";
+import { BookingsList } from "@/components/admin/crm/bookings-list";
+import { Pager, SegmentedTabs } from "@/components/admin/list-ui";
 
 const STATUSES = Object.keys(BOOKING_STATUS_LABEL);
-
-function StatusBadge({ status }: { status: string }) {
-  const tone = status === "pending_confirmation" ? "amber" : ["cancelled", "declined"].includes(status) ? "red" : "green";
-  return <Badge tone={tone}>{BOOKING_STATUS_LABEL[status]}</Badge>;
-}
 const SORTS = { created_at: "Received", start_at: "Trip date", fare_total: "Fare" } as const;
+/** Trips that should have started (or been confirmed) by now. */
+const OPEN = new Set(["pending_confirmation", "confirmed", "assigned"]);
+
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- journey JSON and embedded rows from Supabase */
 
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireAdmin();
+  await requireAdmin("crm");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const sort = (sp.sort && sp.sort in SORTS ? sp.sort : "created_at") as keyof typeof SORTS;
-  let q = serviceClient().from("bookings")
-    .select("id, reference, status, guest_name, guest_phone, start_at, fare_total, is_custom_quote, created_at, trip_type, model:vehicle_models(name), vehicle:vehicles(registration_no)", { count: "exact" })
+  const db = serviceClient();
+  let q = db.from("bookings")
+    .select("id, reference, status, guest_name, guest_phone, start_at, fare_total, customer_total, is_custom_quote, created_at, trip_type, journey, vehicle_id, model:vehicle_models(name), vehicle:vehicles(registration_no)", { count: "exact" })
     .order(sort, { ascending: sp.dir === "asc" });
   if (sp.status && STATUSES.includes(sp.status)) q = q.eq("status", sp.status);
   const term = sp.q ? escapeSearch(sp.q) : "";
   if (term) q = q.or(`reference.ilike.%${term}%,guest_name.ilike.%${term}%,guest_phone.ilike.%${term}%,contact_email.ilike.%${term}%`);
   if (sp.from && /^\d{4}-\d{2}-\d{2}$/.test(sp.from)) q = q.gte("start_at", `${sp.from}T00:00:00+05:30`);
   if (sp.to && /^\d{4}-\d{2}-\d{2}$/.test(sp.to)) q = q.lte("start_at", `${sp.to}T23:59:59+05:30`);
-  const { data, count } = await q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  const [{ data, count, error: loadError }, { data: statusRows }] = await Promise.all([
+    q.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1),
+    db.from("bookings").select("status").limit(10000),
+  ]);
+  const counts: Record<string, number> = {};
+  for (const r of (statusRows ?? []) as { status: string }[]) counts[r.status] = (counts[r.status] ?? 0) + 1;
+  const allCount = Object.values(counts).reduce((a, b) => a + b, 0);
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
   const qs = (o: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ ...sp, ...o }).filter(([, v]) => v) as [string, string][])}`;
+  const filtered = Boolean(term || sp.from || sp.to);
+  const now = Date.now();
 
+  const rows = ((data ?? []) as any[]).map((b) => {
+    const price = b.customer_total != null ? Number(b.customer_total) : b.fare_total != null && !b.is_custom_quote ? Number(b.fare_total) : null;
+    const reg: string | null = b.vehicle?.registration_no ?? null;
+    return {
+      id: b.id as string, href: `/admin/bookings/${b.id}`, name: b.guest_name as string, phone: b.guest_phone as string | null, reference: b.reference as string,
+      status: b.status as string, statusLabel: BOOKING_STATUS_LABEL[b.status] ?? b.status, when: whenLabel(b.start_at), trip: [TRIP_LABELS[b.trip_type as TripType], routeOf(b.journey)].filter(Boolean).join(" · "),
+      model: b.model?.name ?? "Vehicle", reg, needsVehicle: !reg && (b.status === "confirmed" || b.status === "assigned"),
+      price, late: OPEN.has(b.status) && new Date(b.start_at).getTime() < now, received: whenLabel(b.created_at), receivedFull: formatDateTime(b.created_at),
+    };
+  });
   return (
     <div>
       <PageTitle
         title="Bookings"
         count={count ?? 0}
         description="Confirm, assign vehicles and track every trip request."
-        actions={<Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><a href="/api/admin/bookings-export" download><Download aria-hidden /> Export</a></Button>}
+        actions={<>
+          <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><a href="/api/admin/bookings-export" download><Download aria-hidden /> Export</a></Button>
+          <Button asChild size="sm" className="h-10 rounded-xl"><Link href="/admin/bookings/new"><Plus aria-hidden /> New booking</Link></Button>
+        </>}
       />
-      <nav aria-label="Status" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-line/80">
-        {[["", "All"], ...STATUSES.map((st) => [st, BOOKING_STATUS_LABEL[st]!])].map(([v, l]) => (
-          <Link key={v} href={qs({ status: v || undefined, page: undefined })} aria-current={(sp.status ?? "") === v ? "page" : undefined}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors ${(sp.status ?? "") === v ? "bg-ink text-white" : "text-muted hover:bg-surface hover:text-ink"}`}>{l}</Link>
-        ))}
-      </nav>
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
+      <div className="mb-4">
+        <SegmentedTabs label="Status" items={[["", "All", allCount] as const, ...STATUSES.map((st) => [st, BOOKING_STATUS_LABEL[st]!, counts[st] ?? 0] as const)]
+          .map(([v, l, n]) => ({ href: qs({ status: v || undefined, page: undefined }), label: l, count: n, active: (sp.status ?? "") === v }))} />
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
       <AdminFilterBar
         id="filters-bookings"
         activeCount={[sp.from, sp.to, sort !== "created_at", sp.dir === "asc"].filter(Boolean).length}
@@ -85,62 +108,19 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         {sp.status && <input type="hidden" name="status" value={sp.status} />}
       </AdminFilterBar>
 
-      {/* Phones: one card per booking. */}
-      <ul className="divide-y divide-line/70 md:hidden">
-        {(data ?? []).map((b) => (
-          <li key={b.id} className="relative px-4 py-3.5 transition-colors hover:bg-brand-50/40">
-            <div className="flex items-start justify-between gap-3">
-              <Link href={`/admin/bookings/${b.id}`} className="font-mono font-semibold text-brand-700 after:absolute after:inset-0">{b.reference}</Link>
-              <StatusBadge status={b.status} />
-            </div>
-            <p className="mt-1 text-sm font-medium text-ink">{b.guest_name} <span className="font-normal text-muted">· {b.guest_phone}</span></p>
-            <dl className="mt-2 grid grid-cols-1 gap-1.5 text-sm">
-              {[
-                ["Trip date", formatDateTime(b.start_at)],
-                ["Vehicle", `${(b.model as unknown as { name: string }).name}${b.vehicle ? ` · ${(b.vehicle as unknown as { registration_no: string }).registration_no}` : ""}`],
-                ["Fare", b.is_custom_quote ? "Custom quote" : b.fare_total ? formatINR(Number(b.fare_total)) : "—"],
-                ["Received", formatDateTime(b.created_at)],
-              ].map(([k, v]) => (
-                <div key={k} className="flex items-start justify-between gap-4">
-                  <dt className="shrink-0 text-xs leading-5 text-muted">{k}</dt>
-                  <dd className="min-w-0 text-right text-ink/85 [overflow-wrap:anywhere]">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </li>
-        ))}
-        {!data?.length && <li className="px-4 py-14 text-center text-muted">No bookings found.</li>}
-      </ul>
-
-      {/* Tablets and up: the full table. */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[820px] text-sm">
-          <thead className="bg-surface/70 text-left text-xs text-muted"><tr>{["Reference", "Guest", "Trip date", "Vehicle", "Fare", "Status", "Received"].map((h) => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-line/70">
-            {(data ?? []).map((b) => (
-              <tr key={b.id} className="transition-colors hover:bg-brand-50/40">
-                <td className="px-4 py-3.5"><Link href={`/admin/bookings/${b.id}`} className="font-mono font-semibold text-brand-700 hover:underline">{b.reference}</Link></td>
-                <td className="px-4 py-3.5">{b.guest_name}<span className="block text-xs text-muted">{b.guest_phone}</span></td>
-                <td className="px-4 py-3.5">{formatDateTime(b.start_at)}</td>
-                <td className="px-4 py-3.5">{(b.model as unknown as { name: string }).name}{b.vehicle && <span className="block text-xs text-muted">{(b.vehicle as unknown as { registration_no: string }).registration_no}</span>}</td>
-                <td className="px-4 py-3.5">{b.is_custom_quote ? <Badge tone="amber">Quote</Badge> : b.fare_total ? formatINR(Number(b.fare_total)) : "—"}</td>
-                <td className="px-4 py-3.5"><StatusBadge status={b.status} /></td>
-                <td className="px-4 py-3.5 text-muted">{formatDateTime(b.created_at)}</td>
-              </tr>
-            ))}
-            {!data?.length && <tr><td colSpan={7} className="px-4 py-16 text-center text-muted">No bookings found.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {pages > 1 && (
-        <nav aria-label="Pagination" className="flex items-center justify-between border-t border-line/80 px-4 py-3 text-sm">
-          <span className="text-muted">Page {page} of {pages}</span>
-          <div className="flex gap-2">
-            {page > 1 && <Button asChild variant="outline" size="sm"><Link href={qs({ page: String(page - 1) })}>Previous</Link></Button>}
-            {page < pages && <Button asChild variant="outline" size="sm"><Link href={qs({ page: String(page + 1) })}>Next</Link></Button>}
-          </div>
-        </nav>
+      {loadError ? (
+        <p role="alert" className="px-4 py-14 text-center text-sm text-red-700">The bookings couldn&apos;t load. Refresh the page to try again.</p>
+      ) : rows.length ? (
+        <BookingsList rows={rows} />
+      ) : (
+        <div className="flex flex-col items-center px-4 py-14 text-center">
+          <span className="mb-3 grid size-11 place-items-center rounded-full bg-surface ring-1 ring-line"><CalendarX className="size-5 text-muted" aria-hidden /></span>
+          <p className="text-sm font-semibold text-ink">No bookings found</p>
+          <p className="mt-1 max-w-xs text-xs text-muted">{filtered ? "Try a different search or dates." : sp.status ? "Nothing with this status right now." : "Booking requests from the website appear here."}</p>
+          {filtered && <Link href={sp.status ? `/admin/bookings?status=${sp.status}` : "/admin/bookings"} className="mt-3 text-xs font-medium text-brand-600 hover:text-brand-700">Clear search</Link>}
+        </div>
       )}
+      <Pager page={page} pages={pages} total={count ?? 0} params={sp} base="/admin/bookings" />
       </div>
     </div>
   );

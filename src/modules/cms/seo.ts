@@ -11,29 +11,90 @@ export function JsonLd({ data }: { data: unknown }) {
   });
 }
 
+/** The share picture used when a page has none of its own: the fleet parked in a row, 1200 × 630. */
+export const DEFAULT_OG_IMAGE = { url: "/images/og-default.jpg", width: 1200, height: 630, alt: "Tempo Travellers and Force Urbanias parked in a row" };
+
+/**
+ * Title, description, canonical address and the Open Graph and X (Twitter) tags for a public page, in one place, so
+ * every page shares the same tags. Pass `absoluteTitle` when the title already names the site. Titles past about
+ * 60 characters get cut off in search results, so a long title is shown without the "| TTBooking.in" ending.
+ */
+export function siteMetadata(m: {
+  title: string; description: string; path: string; image?: string | null; imageAlt?: string; absoluteTitle?: boolean; robots?: Metadata["robots"];
+}): Metadata {
+  const branded = `${m.title} | TTBooking.in`;
+  const absolute = m.absoluteTitle || branded.length > 60;
+  const shown = absolute ? m.title : branded;
+  const images = m.image ? [{ url: m.image, alt: m.imageAlt ?? m.title }] : [DEFAULT_OG_IMAGE];
+  return {
+    title: absolute ? { absolute: m.title } : m.title,
+    description: m.description,
+    alternates: { canonical: m.path },
+    openGraph: { type: "website", siteName: "TTBooking.in", locale: "en_IN", url: absoluteUrl(m.path), title: shown, description: m.description, images },
+    twitter: { card: "summary_large_image", title: shown, description: m.description, images: images.map((i) => i.url) },
+    ...(m.robots ? { robots: m.robots } : {}),
+  };
+}
+
+/** Starter values in Settings ("+91 00000 00000", "Update your street address…") are not facts: leave them out of search data. */
+const isPlaceholderPhone = (v: string) => !v || /^0+$/.test(v.replace(/\D/g, "").slice(-10));
+const isPlaceholderText = (v: string) => !v.trim() || /update your|admin\s*→|lorem ipsum/i.test(v);
+
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** "Mon–Sun, 6:00 AM – 11:00 PM" as opening hours for search engines; anything written differently is left out. */
+export function openingHours(text: string) {
+  const m = text.trim().match(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\s*[–-]\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*[–-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (!m) return undefined;
+  const day = (d: string) => DAYS.findIndex((x) => x.toLowerCase().startsWith(d.toLowerCase()));
+  const [a, b] = [day(m[1]!), day(m[2]!)];
+  const days = a <= b ? DAYS.slice(a, b + 1) : [...DAYS.slice(a), ...DAYS.slice(0, b + 1)];
+  const time = (h: string, min: string | undefined, half: string) => `${String((Number(h) % 12) + (half.toUpperCase() === "PM" ? 12 : 0)).padStart(2, "0")}:${min ?? "00"}`;
+  return [{ "@type": "OpeningHoursSpecification", dayOfWeek: days, opens: time(m[3]!, m[4], m[5]!), closes: time(m[6]!, m[7], m[8]!) }];
+}
+
+/** The business itself, as a vehicle rental company (AutoRental, a kind of LocalBusiness), with only the details that are real. */
 export function localBusinessJsonLd(site: SiteSettings) {
+  const logo = absoluteUrl(site.logoUrl || "/images/logo-mark.png");
+  const street = isPlaceholderText(site.address.street) ? undefined : site.address.street;
+  const hours = openingHours(site.hours);
   return {
     "@context": "https://schema.org",
-    "@type": "LocalBusiness",
+    "@type": "AutoRental",
     "@id": absoluteUrl("/#business"),
     name: site.legalName,
+    ...(site.tagline ? { description: site.tagline } : {}),
     url: absoluteUrl("/"),
-    telephone: site.phone,
-    email: site.email,
-    image: site.logoUrl || absoluteUrl("/images/hero.svg"),
+    logo,
+    image: [absoluteUrl(DEFAULT_OG_IMAGE.url), logo],
+    ...(isPlaceholderPhone(site.phone) ? {} : { telephone: site.phone }),
+    ...(site.email ? { email: site.email } : {}),
     address: {
       "@type": "PostalAddress",
-      streetAddress: site.address.street,
+      ...(street ? { streetAddress: street } : {}),
       addressLocality: site.address.locality,
       addressRegion: site.address.region,
       postalCode: site.address.postalCode,
       addressCountry: site.address.country,
     },
     ...(site.geo ? { geo: { "@type": "GeoCoordinates", latitude: site.geo.lat, longitude: site.geo.lng } } : {}),
-    areaServed: "Bengaluru",
+    ...(hours ? { openingHoursSpecification: hours } : {}),
+    areaServed: { "@type": "City", name: "Bengaluru" },
     // Only emit a rating if the admin entered a genuine, verified Google rating.
     ...(site.googleRating ? { aggregateRating: { "@type": "AggregateRating", ratingValue: site.googleRating.value, reviewCount: site.googleRating.count } } : {}),
-    sameAs: Object.values(site.socials).filter(Boolean),
+    sameAs: [...Object.values(site.socials), site.googleReviewsUrl].filter((v): v is string => Boolean(v)),
+  };
+}
+
+/** The site as a whole, so search results can show "TTBooking.in" as the site name. */
+export function websiteJsonLd(site: SiteSettings) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": absoluteUrl("/#website"),
+    name: site.name,
+    url: absoluteUrl("/"),
+    inLanguage: "en-IN",
+    publisher: { "@id": absoluteUrl("/#business") },
   };
 }
 
@@ -102,7 +163,8 @@ export function pageMetadata(page: CmsPage, opts: { preview?: boolean } = {}): M
   const description = page.meta_description || page.excerpt || undefined;
   const canonical = page.canonical_url || absoluteUrl(pagePath(page));
   const image = page.og_image_url || page.hero_image_url || undefined;
-  const shared = { title, description, url: canonical, siteName: "TTBooking.in", locale: "en_IN", ...(image ? { images: [{ url: image, alt: page.h1 }] } : {}) };
+  const images = image ? [{ url: image, alt: page.h1 }] : [DEFAULT_OG_IMAGE];
+  const shared = { title, description, url: canonical, siteName: "TTBooking.in", locale: "en_IN", images };
   // Blog posts are Open Graph articles with their dates, author and tags.
   const openGraph: Metadata["openGraph"] = page.type === "blog"
     ? { ...shared, type: "article", publishedTime: page.published_at ?? undefined, modifiedTime: page.updated_at, authors: [page.author_name ?? "TTBooking.in"], tags: page.tags }
@@ -110,10 +172,10 @@ export function pageMetadata(page: CmsPage, opts: { preview?: boolean } = {}): M
   return {
     title: { absolute: title },
     description,
-    ...(page.tags.length ? { keywords: page.tags } : {}),
+    ...(page.tags?.length ? { keywords: page.tags } : {}),
     alternates: { canonical },
     robots: opts.preview ? { index: false, follow: false } : { index: page.robots_index, follow: page.robots_follow },
     openGraph,
-    twitter: { card: image ? "summary_large_image" : "summary", title, description },
+    twitter: { card: "summary_large_image", title, description, images: images.map((i) => i.url) },
   };
 }

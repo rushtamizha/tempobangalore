@@ -16,7 +16,7 @@ export function HowItWorks() {
         <div className="absolute top-8 right-[12%] left-[12%] hidden h-px bg-gradient-to-r from-transparent via-brand-200 to-transparent lg:block" aria-hidden />
         {STEPS.map((s, i) => (
           <li key={s.title} className="relative text-center">
-            <div className="relative mx-auto grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-[var(--shadow-lift)]">
+            <div className="relative mx-auto grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
               <s.icon className="size-7" aria-hidden />
               <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-amber-400 text-xs font-bold text-ink">{i + 1}</span>
             </div>

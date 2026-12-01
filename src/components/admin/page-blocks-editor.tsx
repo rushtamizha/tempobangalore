@@ -88,7 +88,7 @@ export function PageBlocksEditor({ blocks, onChange, categoryOptions, modelOptio
                   </span>
                   <IconButton label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></IconButton>
                   <IconButton label="Move down" disabled={i === blocks.length - 1} onClick={() => move(i, 1)}><ArrowDown /></IconButton>
-                  <IconButton label="Remove block" onClick={() => { if (confirm(`Remove this ${def?.label.toLowerCase() ?? "block"} block?`)) onChange(blocks.filter((_, j) => j !== i)); }}><Trash2 /></IconButton>
+                  <IconButton danger label="Remove block" onClick={() => { if (confirm(`Remove this ${def?.label.toLowerCase() ?? "block"} block?`)) onChange(blocks.filter((_, j) => j !== i)); }}><Trash2 /></IconButton>
                 </div>
               </header>
               {isOpen && (
@@ -188,7 +188,7 @@ function ComparisonFields({ columns, rows, onChange, idBase }: { columns: string
           {cols.map((c, i) => (
             <div key={i} className="flex gap-1">
               <Input id={i === 0 ? `${idBase}-columns` : undefined} aria-label={`Column ${i + 1} heading`} value={c} placeholder={`Column ${i + 1}`} onChange={(e) => setCol(i, e.target.value)} />
-              {cols.length > 2 && <IconButton label={`Remove column ${i + 1}`} onClick={() => removeCol(i)}><X /></IconButton>}
+              {cols.length > 2 && <IconButton danger label={`Remove column ${i + 1}`} onClick={() => removeCol(i)}><X /></IconButton>}
             </div>
           ))}
         </div>
@@ -199,8 +199,8 @@ function ComparisonFields({ columns, rows, onChange, idBase }: { columns: string
         {rows.map((row, r) => (
           <div key={r} className="rounded-xl border border-line/80 bg-surface/40 p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted">Row {r + 1}</span>
-              <IconButton label={`Remove row ${r + 1}`} onClick={() => onChange(cols, rows.filter((_, j) => j !== r))}><Trash2 /></IconButton>
+              <span className="text-xs font-medium text-muted">Row {r + 1}</span>
+              <IconButton danger label={`Remove row ${r + 1}`} onClick={() => onChange(cols, rows.filter((_, j) => j !== r))}><Trash2 /></IconButton>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {cols.map((c, k) => (
@@ -218,10 +218,11 @@ function ComparisonFields({ columns, rows, onChange, idBase }: { columns: string
   );
 }
 
-function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+function IconButton({ label, onClick, disabled, danger, children }: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
-      className="grid size-10 shrink-0 place-items-center rounded-lg text-muted sm:size-9 transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 [&_svg]:size-4">
+      className={cn("grid size-10 shrink-0 place-items-center rounded-lg sm:size-9 transition-colors disabled:opacity-30 [&_svg]:size-4",
+        danger ? "text-red-500 hover:bg-red-50 hover:text-red-600" : "text-muted hover:bg-surface hover:text-ink")}>
       {children}
     </button>
   );

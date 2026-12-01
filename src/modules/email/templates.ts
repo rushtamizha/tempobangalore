@@ -103,3 +103,15 @@ ${d.note ? `<p style="font-size:14px">${e(d.note)}</p>` : ""}
 <p><a href="${e(d.viewUrl)}" style="color:${BRAND}">View booking</a> · Call ${e(d.supportPhone)}</p>`, d.siteName),
   };
 }
+
+/** Invoice, receipt, voucher or quotation: a short note with a secure link to the PDF. */
+export function documentEmail(d: { siteName: string; title: string; name: string; intro: string; rows: [string, string][]; linkLabel: string; url: string; supportPhone: string }) {
+  return {
+    subject: `${d.title} from ${d.siteName}`,
+    html: layout(d.title, `<p style="font-size:14px">Hi ${e(d.name)},</p>
+<p style="font-size:14px">${e(d.intro)}</p>
+${table(d.rows.map(([k, v]) => row(k, v)).join(""))}
+<p style="margin:20px 0"><a href="${e(d.url)}" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">${e(d.linkLabel)}</a></p>
+<p style="font-size:13px;color:#64748b">Questions? Call ${e(d.supportPhone)}.</p>`, d.siteName),
+  };
+}

@@ -1,7 +1,7 @@
 // Declarative admin resources. Each definition drives the list page, edit form, the strict Zod
 // schema used on the server (unknown keys rejected → no mass assignment) and cache revalidation.
 import { z } from "zod";
-import type { AdminIdentity } from "@/modules/auth/guard";
+import type { Permission } from "@/modules/auth/permissions";
 
 export type FieldType =
   | "text" | "textarea" | "richtext" | "number" | "money" | "boolean" | "select" | "multiselect" | "date" | "datetime"
@@ -29,7 +29,7 @@ export interface ResourceDef {
   table: string;
   title: string;
   singular: string;
-  group: "Operations" | "Fleet" | "Pricing" | "Content" | "SEO" | "Marketing" | "System";
+  group: "Operations" | "Accounts" | "Fleet" | "Pricing" | "Content" | "SEO" | "Marketing" | "System";
   fields: FieldDef[];
   columns: string[];
   searchable: string[];
@@ -37,14 +37,32 @@ export interface ResourceDef {
   dateField?: string;
   defaultSort: { column: string; ascending: boolean };
   tags: string[];
-  minRole?: AdminIdentity["role"];
+  /** Overrides the permission that comes from the menu group. */
+  perm?: Permission;
+  /** Starting values for a new record (override the shared defaults). */
+  defaults?: Record<string, unknown>;
   canCreate?: boolean;
   canDelete?: boolean;
   readOnly?: boolean;
   previewable?: boolean;
   /** Rows this list leaves out, e.g. blog posts, which have their own editor. */
   exclude?: { column: string; value: string };
+  /** Only rows where this column is empty ("null") or filled ("not_null"), e.g. own vehicles vs vendor vehicles. */
+  scope?: { column: string; is: "null" | "not_null" };
 }
+
+/** Whether a row belongs to a scoped list (always true when the list has no scope). */
+export function inScope(def: ResourceDef, row: Record<string, unknown> | null | undefined) {
+  if (!def.scope || !row) return Boolean(row);
+  const v = row[def.scope.column];
+  return def.scope.is === "null" ? v == null : v != null;
+}
+
+const GROUP_PERM: Record<ResourceDef["group"], Permission> = {
+  Operations: "crm", Accounts: "vendors", Fleet: "fleet", Pricing: "pricing", Content: "content", SEO: "content", Marketing: "content", System: "system",
+};
+/** The permission needed to list, open, save, delete or export records of this resource. */
+export const resourcePerm = (def: ResourceDef): Permission => def.perm ?? GROUP_PERM[def.group];
 
 const opts = (...v: string[]) => v.map((x) => ({ value: x, label: x.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) }));
 const TRIP = opts("round_trip", "one_way", "local", "airport");
@@ -62,7 +80,8 @@ export const RESOURCES: ResourceDef[] = [
   {
     key: "enquiries", table: "enquiries", title: "Enquiries", singular: "Enquiry", group: "Operations",
     fields: [
-      { name: "status", label: "Status", type: "select", options: opts("new", "contacted", "converted", "closed", "spam"), required: true },
+      { name: "status", label: "Status", type: "select", options: opts("new", "contacted", "quoted", "converted", "closed", "spam"), required: true },
+      { name: "next_follow_up_at", label: "Follow up", type: "datetime", readOnly: true },
       { name: "trip_type", label: "Trip type", type: "select", options: TRIP, readOnly: true },
       { name: "lead_id", label: "Guest", type: "relation", relation: { table: "guest_leads", label: "full_name" }, readOnly: true },
       { name: "pickup_address", label: "Pickup address", type: "text", readOnly: true },
@@ -71,10 +90,10 @@ export const RESOURCES: ResourceDef[] = [
       { name: "journey", label: "Journey", type: "json", readOnly: true, wide: true },
       { name: "created_at", label: "Received", type: "datetime", readOnly: true },
     ],
-    columns: ["created_at", "lead_id", "trip_type", "pickup_address", "status"],
+    columns: ["created_at", "lead_id", "trip_type", "pickup_address", "next_follow_up_at", "status"],
     searchable: ["pickup_address", "notes"],
-    filters: [{ name: "status", label: "Status", options: opts("new", "contacted", "converted", "closed", "spam") }, { name: "trip_type", label: "Trip", options: TRIP }],
-    dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false,
+    filters: [{ name: "status", label: "Status", options: opts("new", "contacted", "quoted", "converted", "closed", "spam") }, { name: "trip_type", label: "Trip", options: TRIP }],
+    dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: true,
   },
   {
     key: "customers", table: "guest_leads", title: "Customers / Guest Leads", singular: "Guest", group: "Operations",
@@ -88,10 +107,45 @@ export const RESOURCES: ResourceDef[] = [
     ],
     columns: ["full_name", "phone", "email", "enquiry_count", "booking_count", "last_seen_at"],
     searchable: ["full_name", "phone", "email"], dateField: "last_seen_at",
-    defaultSort: { column: "last_seen_at", ascending: false }, tags: [], canCreate: false, minRole: "admin",
+    defaultSort: { column: "last_seen_at", ascending: false }, tags: [], canCreate: false,
   },
   {
-    key: "fleet-units", table: "vehicles", title: "Physical Vehicles", singular: "Vehicle", group: "Fleet",
+    key: "vendors", table: "vendors", title: "Vendors", singular: "Vendor", group: "Accounts", perm: "vendors",
+    fields: [
+      { name: "name", label: "Vendor or business name", type: "text", required: true, maxLength: 120 },
+      { name: "contact_person", label: "Contact person", type: "text", maxLength: 80 },
+      { name: "phone", label: "Phone", type: "text", maxLength: 20 },
+      { name: "whatsapp", label: "WhatsApp", type: "text", maxLength: 20 },
+      { name: "email", label: "Email", type: "text", maxLength: 120 },
+      { name: "city", label: "City", type: "text", maxLength: 60 },
+      { name: "address", label: "Address", type: "textarea", maxLength: 300, wide: true },
+      { name: "gstin", label: "GSTIN", type: "text", maxLength: 15, section: "Tax and payment" },
+      { name: "pan", label: "PAN", type: "text", maxLength: 10, section: "Tax and payment" },
+      { name: "bank_details", label: "Bank account (name, number, IFSC)", type: "textarea", maxLength: 300, section: "Tax and payment" },
+      { name: "upi_id", label: "UPI ID", type: "text", maxLength: 60, section: "Tax and payment" },
+      { name: "is_active", label: "Active", help: "Shown when assigning new bookings.", type: "boolean", section: "Tax and payment" },
+      { name: "notes", label: "Internal notes", type: "textarea", wide: true, section: "Tax and payment" },
+    ],
+    columns: ["name", "contact_person", "phone", "city", "is_active"], searchable: ["name", "contact_person", "phone", "city"],
+    defaultSort: { column: "name", ascending: true }, tags: [], canDelete: true, defaults: { is_active: true },
+  },
+  {
+    key: "drivers", table: "drivers", title: "Drivers", singular: "Driver", group: "Accounts", perm: "vendors",
+    fields: [
+      { name: "full_name", label: "Name", type: "text", required: true, maxLength: 80 },
+      { name: "phone", label: "Phone", type: "text", required: true, maxLength: 20 },
+      { name: "license_no", label: "Driving licence number", type: "text", maxLength: 30 },
+      { name: "vendor_id", label: "Vendor", type: "relation", relation: { table: "vendors", label: "name" }, help: "Leave empty for your own driver." },
+      { name: "is_active", label: "Active", help: "Offered when assigning trips.", type: "boolean" },
+      { name: "notes", label: "Internal notes", type: "textarea", wide: true },
+    ],
+    columns: ["full_name", "phone", "vendor_id", "is_active"], searchable: ["full_name", "phone", "license_no"],
+    defaultSort: { column: "full_name", ascending: true }, tags: [], canDelete: true, defaults: { is_active: true },
+  },
+  {
+    key: "fleet-units", table: "vehicles", title: "Our vehicles", singular: "Vehicle", group: "Fleet",
+    // Our own vehicles only; each vendor's vehicles are on that vendor's page.
+    scope: { column: "vendor_id", is: "null" },
     fields: [
       { name: "model_id", label: "Model", type: "relation", relation: MODEL, required: true },
       { name: "registration_no", label: "Registration no.", type: "text", required: true, maxLength: 20 },
@@ -155,7 +209,7 @@ export const RESOURCES: ResourceDef[] = [
   },
   // ---------------------------------------------------------------- Pricing
   {
-    key: "fare-rules", table: "fare_rules", title: "Fare Rules", singular: "Fare rule", group: "Pricing",
+    key: "fare-rules", table: "fare_rules", title: "Km-based pricing", singular: "Km rate", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "trip_type", label: "Trip type", type: "select", options: opts("round_trip", "one_way"), required: true },
@@ -172,10 +226,10 @@ export const RESOURCES: ResourceDef[] = [
     ],
     columns: ["model_id", "trip_type", "per_km", "min_km_per_day", "effective_from", "is_active"], searchable: ["notes"],
     filters: [{ name: "trip_type", label: "Trip", options: opts("round_trip", "one_way") }],
-    defaultSort: { column: "effective_from", ascending: false }, tags: PRICING, canDelete: true, minRole: "admin",
+    defaultSort: { column: "effective_from", ascending: false }, tags: PRICING, canDelete: true,
   },
   {
-    key: "local-packages", table: "local_packages", title: "Local Packages", singular: "Local package", group: "Pricing",
+    key: "local-packages", table: "local_packages", title: "Hour-based packages", singular: "Hour package", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "label", label: "Label", type: "text", required: true, help: "e.g. 8 hrs / 80 km. Must match a package in Settings → Booking." },
@@ -188,7 +242,7 @@ export const RESOURCES: ResourceDef[] = [
       ...effective, order,
     ],
     columns: ["model_id", "label", "price", "effective_from", "is_active"], searchable: ["label"],
-    defaultSort: { column: "sort_order", ascending: true }, tags: PRICING, canDelete: true, minRole: "admin",
+    defaultSort: { column: "sort_order", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
     key: "airports", table: "airports", title: "Airports", singular: "Airport", group: "Pricing",
@@ -203,7 +257,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "code", ascending: true }, tags: PRICING,
   },
   {
-    key: "airport-pricing", table: "airport_fares", title: "Airport Pricing", singular: "Airport fare", group: "Pricing",
+    key: "airport-pricing", table: "airport_fares", title: "Airport pricing", singular: "Airport fare", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "airport_id", label: "Airport", type: "relation", relation: { table: "airports", label: "name" }, required: true },
@@ -216,7 +270,7 @@ export const RESOURCES: ResourceDef[] = [
     ],
     columns: ["model_id", "airport_id", "direction", "price", "is_active"], searchable: [],
     filters: [{ name: "direction", label: "Direction", options: opts("pickup", "drop") }],
-    defaultSort: { column: "created_at", ascending: false }, tags: PRICING, canDelete: true, minRole: "admin",
+    defaultSort: { column: "created_at", ascending: false }, tags: PRICING, canDelete: true,
   },
   {
     key: "route-pricing", table: "route_fares", title: "Route Pricing", singular: "Route fare", group: "Pricing",
@@ -235,7 +289,7 @@ export const RESOURCES: ResourceDef[] = [
       ...effective,
     ],
     columns: ["model_id", "destination", "distance_km", "one_way_fare", "is_active"], searchable: ["origin", "destination"],
-    defaultSort: { column: "destination", ascending: true }, tags: PRICING, canDelete: true, minRole: "admin",
+    defaultSort: { column: "destination", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
     key: "permits", table: "permit_charges", title: "Interstate Permits", singular: "Permit", group: "Pricing",
@@ -247,7 +301,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "is_active", label: "Active", type: "boolean" },
     ],
     columns: ["state_name", "model_id", "amount", "is_active"], searchable: ["state_name"],
-    defaultSort: { column: "state_name", ascending: true }, tags: PRICING, canDelete: true, minRole: "admin",
+    defaultSort: { column: "state_name", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
     key: "discounts", table: "discount_rules", title: "Discounts & Coupons", singular: "Discount", group: "Pricing",
@@ -268,7 +322,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "is_active", label: "Active", type: "boolean" },
     ],
     columns: ["name", "code", "kind", "value", "used_count", "is_active"], searchable: ["name", "code"],
-    defaultSort: { column: "created_at", ascending: false }, tags: PRICING, canDelete: true, minRole: "admin",
+    defaultSort: { column: "created_at", ascending: false }, tags: PRICING, canDelete: true,
   },
   // ---------------------------------------------------------------- Content
   {
@@ -438,7 +492,7 @@ export const RESOURCES: ResourceDef[] = [
     ],
     columns: ["created_at", "to_email", "subject", "status", "attempts"], searchable: ["to_email", "subject"], dateField: "created_at",
     filters: [{ name: "status", label: "Status", options: opts("queued", "sending", "sent", "failed", "dead") }],
-    defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false, minRole: "admin",
+    defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false,
   },
   {
     key: "audit-logs", table: "audit_logs", title: "Audit Logs", singular: "Audit entry", group: "System", readOnly: true,
@@ -452,7 +506,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "diff", label: "Changes", type: "json", readOnly: true, wide: true },
     ],
     columns: ["created_at", "actor_email", "action", "entity", "entity_id"], searchable: ["actor_email", "action", "entity", "entity_id"],
-    dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false, minRole: "owner",
+    dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false,
   },
 ];
 

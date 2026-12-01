@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BlogCard } from "@/components/blog/blog-card";
 import { Breadcrumbs } from "@/components/cms/page-view";
 import { absoluteUrl } from "@/lib/utils";
-import { breadcrumbJsonLd, JsonLd } from "@/modules/cms/seo";
+import { breadcrumbJsonLd, JsonLd, siteMetadata } from "@/modules/cms/seo";
 import { getPageLinks } from "@/modules/content/queries";
 
 export const revalidate = 3600;
@@ -10,12 +10,7 @@ export const revalidate = 3600;
 const TITLE = "Group Travel Guides from Bangalore";
 const DESCRIPTION = "Route guides, fare explainers and planning checklists for group trips from Bangalore by Tempo Traveller and Force Urbania.";
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: "/blog" },
-  openGraph: { title: `${TITLE} | TTBooking.in`, description: DESCRIPTION, url: absoluteUrl("/blog"), type: "website", siteName: "TTBooking.in", locale: "en_IN" },
-};
+export const metadata: Metadata = siteMetadata({ title: TITLE, description: DESCRIPTION, path: "/blog" });
 
 export default async function BlogIndex() {
   const posts = await getPageLinks(["blog"]);

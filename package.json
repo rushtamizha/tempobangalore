@@ -9,10 +9,12 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:sql": "scripts/check-sql.sh .tmp-pg tests/sql/booking_functions.sql",
+    "test:sql": "scripts/check-sql.sh .tmp-pg tests/sql/booking_functions.sql tests/sql/crm_workflow.sql tests/sql/invoice_purposes.sql tests/sql/vendor_vehicles.sql",
+    "pdf:samples": "tsx --tsconfig scripts/tsconfig.scripts.json scripts/render-sample-pdfs.ts",
     "admin:hash": "node scripts/hash-password.mjs"
   },
   "dependencies": {
+    "@expo-google-fonts/inter": "0.4.2",
     "@hookform/resolvers": "^5.2.2",
     "@radix-ui/react-checkbox": "^1.4.1",
     "@radix-ui/react-dialog": "^1.1.15",
@@ -22,6 +24,7 @@
     "@radix-ui/react-slot": "^1.2.3",
     "@radix-ui/react-switch": "^1.4.1",
     "@radix-ui/react-tabs": "^1.1.13",
+    "@react-pdf/renderer": "4.9.0",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.4",
     "@tiptap/extension-image": "3.32.2",

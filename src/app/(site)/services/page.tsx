@@ -8,7 +8,7 @@ import { SpotlightCard } from "@/components/reactbits/spotlight-card";
 import { SmartImage } from "@/components/site/smart-image";
 import { Button } from "@/components/ui/button";
 import { absoluteUrl } from "@/lib/utils";
-import { breadcrumbJsonLd, JsonLd } from "@/modules/cms/seo";
+import { breadcrumbJsonLd, JsonLd, siteMetadata } from "@/modules/cms/seo";
 import { getServices } from "@/modules/content/queries";
 
 export const revalidate = 3600;
@@ -16,14 +16,9 @@ export const revalidate = 3600;
 const H1 = "Tempo Traveller & Urbania Services in Bangalore";
 const TITLE = "Tempo Traveller Services in Bangalore";
 const DESCRIPTION =
-  "Wedding transport, corporate travel, outstation trips, weekend getaways, airport transfers and local sightseeing in Bangalore by Tempo Traveller and Force Urbania.";
+  "Wedding transport, corporate travel, outstation trips, weekend getaways, airport transfers and local sightseeing in Bangalore by Tempo Traveller and Urbania.";
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: "/services" },
-  openGraph: { title: `${TITLE} | TTBooking.in`, description: DESCRIPTION, url: absoluteUrl("/services"), type: "website", siteName: "TTBooking.in", locale: "en_IN" },
-};
+export const metadata: Metadata = siteMetadata({ title: TITLE, description: DESCRIPTION, path: "/services" });
 
 /** Services hub: one card per service, each linking to its SEO landing page (services.link_href). */
 export default async function ServicesPage() {
@@ -52,7 +47,7 @@ export default async function ServicesPage() {
                     <SmartImage src={s.image_url} alt="" fill priority={i < 3} sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw"
                       className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />
                   )}
-                  <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums shadow-sm backdrop-blur">
+                  <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums backdrop-blur">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                 </div>

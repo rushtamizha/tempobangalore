@@ -82,7 +82,7 @@ function cleanBlockData(kind: string, data: Record<string, unknown>) {
 
 /** Save an SEO page with its blocks and FAQs in one go. */
 export async function saveSeoPage(id: string | null, raw: unknown): Promise<SeoPageResult> {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin("content");
   if (id && !uuid.safeParse(id).success) return { ok: false, error: "Invalid page" };
 
   const parsed = pageSchema.safeParse(raw);
@@ -187,7 +187,7 @@ export async function saveSeoPage(id: string | null, raw: unknown): Promise<SeoP
 }
 
 export async function deleteSeoPage(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const admin = await requireAdmin("admin");
+  const admin = await requireAdmin("content");
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid page" };
   const db = serviceClient();
   const { data: before } = await db.from("pages").select("*").eq("id", id).neq("type", "blog").maybeSingle();

@@ -93,7 +93,7 @@ export function NavigationProgress() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px]">
       <div
-        className="h-full rounded-r-full bg-gradient-to-r from-brand-500 via-sky-400 to-amber-400 shadow-[0_0_10px_rgb(59_130_246/0.7)] transition-[width,opacity] duration-200 ease-out"
+        className="h-full rounded-r-full bg-gradient-to-r from-brand-500 via-sky-400 to-amber-400 transition-[width,opacity] duration-200 ease-out"
         style={{ width: `${progress}%`, opacity: visible ? 1 : 0 }}
       />
     </div>
