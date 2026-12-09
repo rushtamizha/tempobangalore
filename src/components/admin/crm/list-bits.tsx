@@ -49,6 +49,85 @@ export function routeOf(j: any) {
   return to ? `${placeName(j.pickup)} → ${to}` : placeName(j.pickup);
 }
 
+export type RouteStop = { label: string; place: string; area?: string };
+/** A trip's stops for the quick-view sheets: plain data, so a server page can build it for a client list. */
+export type TripRoute = { type: string; stops: RouteStop[]; note?: string };
+
+/** "Majestic, Bengaluru, Karnataka" → "Majestic" with "Bengaluru, Karnataka" under it. */
+function stop(label: string, p: any): RouteStop | null {
+  const full = p && typeof p === "object" && "label" in p ? String(p.label).replace(/\s*\(.*$/, "").trim() : "";
+  if (!full) return null;
+  const [place, ...rest] = full.split(",");
+  return { label, place: place!.trim(), area: rest.join(",").trim() || undefined };
+}
+
+/** Pickup and drop of a website journey, in order, for the Trip block of a quick-view sheet. */
+export function tripRoute(j: any, type: string): TripRoute | null {
+  if (!j) return null;
+  let stops: (RouteStop | null)[];
+  let note: string | undefined;
+  if (j.tripType === "airport") {
+    const airport: RouteStop = { label: "", place: `${j.airportCode || "City"} airport`, area: j.terminal || undefined };
+    stops = j.direction === "drop" ? [stop("Pickup", j.location), { ...airport, label: "Drop" }] : [{ ...airport, label: "Pickup" }, stop("Drop", j.location)];
+  } else if (j.tripType === "local") {
+    const [h, k] = String(j.packageKey ?? "").split("-");
+    stops = [stop("Pickup", j.pickup)];
+    if (h && k) note = `${h} hrs / ${k} km package`;
+  } else {
+    stops = [stop("Pickup", j.pickup), stop(j.tripType === "round_trip" ? "Destination" : "Drop", j.destination)];
+    if (j.tripType === "round_trip") note = "Returns to the pickup point";
+  }
+  const kept = stops.filter((s): s is RouteStop => Boolean(s));
+  return kept.length ? { type, stops: kept, note } : null;
+}
+
+/**
+ * The Trip block of a quick-view sheet: the trip type, then pickup and drop as a short route (green dot for the pickup,
+ * red for where it ends), then dates. Easier to read than "A → B" squeezed into one right-aligned line.
+ */
+export function SheetTrip({ route, rows = [] }: { route: TripRoute; rows?: { label: string; value: ReactNode }[] }) {
+  const shown = rows.filter((r) => r.value !== null && r.value !== undefined && r.value !== "");
+  return (
+    <section className="mb-5 last:mb-0">
+      <h3 className="mb-2 text-xs font-medium text-muted">Trip</h3>
+      <div className="rounded-xl border border-line">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-line px-3.5 py-2.5 text-sm">
+          <span className="font-semibold text-ink">{route.type}</span>
+          {route.note && <span className="text-xs text-muted">{route.note}</span>}
+        </div>
+        <ol className="px-3.5 pt-3">
+          {route.stops.map((s, i) => {
+            const last = i === route.stops.length - 1;
+            return (
+              <li key={`${s.label}-${i}`} className="flex gap-3">
+                <span className="flex w-2.5 shrink-0 flex-col items-center" aria-hidden>
+                  <span className={cn("mt-[5px] size-2.5 rounded-full ring-4", i === 0 ? "bg-emerald-500 ring-emerald-100" : "bg-rose-500 ring-rose-100")} />
+                  {!last && <span className="my-1.5 w-px flex-1 bg-line" />}
+                </span>
+                <div className={cn("min-w-0 flex-1", last ? "pb-3" : "pb-4")}>
+                  <p className="text-xs text-muted">{s.label}</p>
+                  <p className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{s.place}</p>
+                  {s.area && <p className="text-xs text-muted [overflow-wrap:anywhere]">{s.area}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {shown.length > 0 && (
+          <dl className="divide-y divide-line border-t border-line">
+            {shown.map((r) => (
+              <div key={r.label} className="flex items-start justify-between gap-4 px-3.5 py-2.5 text-sm">
+                <dt className="shrink-0 text-muted">{r.label}</dt>
+                <dd className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </section>
+  );
+}
+
 const iconBtn = "grid size-8 place-items-center rounded-lg border transition-colors";
 
 /** Call and WhatsApp buttons for a row; they sit above the row's stretched link. */

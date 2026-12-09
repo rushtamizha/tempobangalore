@@ -23,8 +23,8 @@ export function BlogCard({ post, headingLevel: H = "h2", priority = false }: { p
       {/* Not positioned, so the title link's overlay spans the whole card. */}
       <div className="flex flex-1 flex-col px-5 pt-4 pb-5">
         {post.published_at && <time dateTime={post.published_at} className="text-xs text-muted">{formatDate(post.published_at)}</time>}
-        <H className="mt-1 text-lg leading-snug font-semibold text-ink">
-          <Link href={`/blog/${post.slug}`} className="after:absolute after:inset-0 after:z-[4]">{post.title}</Link>
+        <H className="mt-1 line-clamp-2 text-lg leading-snug font-semibold text-ink">
+          <Link href={`/${post.slug}`} className="after:absolute after:inset-0 after:z-[4]">{post.title}</Link>
         </H>
         {post.excerpt && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">{post.excerpt}</p>}
         <span className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-semibold text-brand-600" aria-hidden>

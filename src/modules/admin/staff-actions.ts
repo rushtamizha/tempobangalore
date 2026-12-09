@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
 import { adminConfig, hashMatches, hashPassword } from "@/modules/auth/credentials";
@@ -51,6 +52,21 @@ export async function saveStaff(id: string | null, raw: unknown): Promise<StaffR
   }
   await audit(admin, id ? "update" : "create", "staff_users", res.data.id, { before, after: { ...row, password_hash: v.password ? "[changed]" : undefined } });
   return { ok: true, id: res.data.id };
+}
+
+/** Owner only: delete a staff login. Enquiries and tasks assigned to them stay, unassigned. Your own login stays. */
+export async function deleteStaff(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const admin = await requireAdmin("system");
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Invalid staff member." };
+  if (id === admin.id) return { ok: false, error: "You can't delete your own login." };
+  const db = serviceClient();
+  const { data: before } = await db.from("staff_users").select("id, email, full_name, role, is_active").eq("id", id).maybeSingle();
+  if (!before) return { ok: false, error: "This login is already deleted." };
+  const { error } = await db.from("staff_users").delete().eq("id", id);
+  if (error) return { ok: false, error: "Could not delete the login. Try again." };
+  await audit(admin, "delete", "staff_users", id, { before });
+  revalidatePath("/admin/staff");
+  return { ok: true };
 }
 
 /** Any staff login can change its own password. The owner login from the server settings is changed there. */

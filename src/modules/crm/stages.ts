@@ -1,14 +1,3 @@
-/*
- * The 13-step workflow, from enquiry to profit. Shared by each booking's progress card and the Overview board,
- * so both name the steps and the next action the same way.
- */
-
-/** The steps in the owner's own words, for section titles. BOOKING_STAGES in ./shared has the short names. */
-export const STAGE_TITLES = [
-  "Enquiry", "Customer follow-up", "Quotation", "Customer confirmation", "Advance payment invoice", "Booking confirmation voucher",
-  "Vendor assignment", "Vehicle and driver assignment", "Trip execution", "Trip completion", "Final collection", "Vendor settlement",
-  "Profit calculation",
-] as const;
 
 export const STAGE_PHASES = [
   { name: "Sales", steps: [0, 1, 2, 3] },
@@ -35,4 +24,24 @@ export const STAGE_NEXT: Record<number, { text: string; tab?: string; action?: s
   10: { text: "Issue the final invoice and record the final payment.", tab: "documents", action: "Issue final invoice" },
   11: { text: "Pay the vendor or driver what's still owed.", tab: "money", action: "Pay the vendor" },
   12: { text: "Check the profit, then mark the booking settled.", tab: "money", action: "Check profit and settle" },
+};
+
+/** The steps the blue button at the top of a booking runs, in order. */
+export type FlowStepKey =
+  | "quotation" | "advance" | "advance_invoice" | "assign" | "start" | "complete" | "final_invoice" | "balance" | "pay_vendor"
+  | "pay_driver" | "close";
+
+/** The progress card's "Next" line while the blue button at the top of the booking runs the step. */
+export const FLOW_NEXT: Record<FlowStepKey, string> = {
+  quotation: "Make the quotation with the blue Create quotation button at the top.",
+  advance: "Collect the advance with the blue Collect advance button at the top. It shows the customer a UPI QR code.",
+  advance_invoice: "Send the advance invoice and the booking voucher with the blue Send invoice button at the top.",
+  assign: "Assign the vehicle and driver with the blue Assign vehicle button at the top.",
+  start: "On the day of travel, start the trip with the blue Start trip button at the top.",
+  complete: "When the trip ends, complete it with the blue Complete trip button at the top.",
+  final_invoice: "Send the final invoice with the blue Send final invoice button at the top.",
+  balance: "Collect the balance with the blue Collect balance button at the top.",
+  pay_vendor: "Pay the vendor with the blue Pay vendor button at the top.",
+  pay_driver: "Pay the driver with the Pay driver button at the top.",
+  close: "Check the profit, then close the booking with the blue Close booking button at the top.",
 };

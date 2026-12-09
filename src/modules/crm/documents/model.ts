@@ -315,7 +315,8 @@ function customerParty(c: CustomerSnapshot, tax: TaxSetup | null, heading = "Bil
 function totalsRows(t: Totals, tax: TaxSetup): Pair[] {
   const half = tax.rate / 2;
   return filled([
-    ["Subtotal", t.discount ? inr(t.subtotal) : ""],
+    // Shown when something sits between the rows and the total: a discount, or rounding without GST rows above it.
+    ["Subtotal", t.discount || (!tax.registered && t.roundOff) ? inr(t.subtotal) : ""],
     ["Discount", t.discount ? `− ${inr(t.discount)}` : ""],
     ["Taxable value", tax.registered ? inr(t.taxable) : ""],
     [`CGST ${half}%`, t.cgst ? inr(t.cgst) : ""],
@@ -330,7 +331,7 @@ export function paymentStatus(total: number, received: number): "Paid" | "Partia
   return received > 0 ? "Partially paid" : "Unpaid";
 }
 
-function paymentBlock(total: number, rows: PaymentRow[], credits: number, sup: DocData["supplier"], showInstructions: boolean): DocView["payment"] {
+function paymentBlock(total: number, rows: PaymentRow[], credits: number, sup: DocData["supplier"], showInstructions: boolean, totalLabel = "Total invoice amount"): DocView["payment"] {
   const ins = rows.filter((r) => r.kind !== "refund");
   const advance = ins.filter((r) => r.kind === "advance").reduce((s, r) => s + r.amount, 0);
   const later = ins.filter((r) => r.kind !== "advance").reduce((s, r) => s + r.amount, 0);
@@ -346,18 +347,26 @@ function paymentBlock(total: number, rows: PaymentRow[], credits: number, sup: D
   ]) : [];
   return {
     summary: filled([
-      ["Total invoice amount", inr(total)],
+      [totalLabel, inr(total)],
       ["Advance received", advance ? inr(advance) : ""],
       ["Subsequent payments", later ? inr(later) : ""],
       ["Credit notes and adjustments", credits ? `− ${inr(credits)}` : ""],
       ["Refunds", refunds ? `− ${inr(refunds)}` : ""],
       ["Total amount received", inr(received)],
     ]).concat([["Outstanding balance", inr(due)]]),
-    status: refunds && received <= 0 ? "Refunded" : paymentStatus(total - credits, received),
+    // Nothing owed (a ₹0 or fully credited document): no status, or Paid if money came in anyway.
+    status: refunds && received <= 0 ? "Refunded" : total - credits <= 0 ? (received > 0 ? "Paid" : null) : paymentStatus(total - credits, received),
     rows: rows.map((r) => ({ ...r, mode: modeLabel(r.mode), amount: r.kind === "refund" ? -r.amount : r.amount })),
     instructions,
   };
 }
+
+/** Rows to print: ₹0 rows are left out, unless every row is ₹0 (a cancelled or free trip still lists what it was for). */
+function printedLines(lines: DocLine[]) {
+  const charged = lines.filter((l) => l.amount !== 0);
+  return charged.length ? charged : lines;
+}
+const hasQty = (lines: DocLine[]) => lines.some((l) => l.qty != null && l.rate != null);
 
 const KIND_TITLE: Record<"invoice" | "proforma" | "credit_note" | "debit_note", (registered: boolean) => string> = {
   invoice: (g) => (g ? "TAX INVOICE" : "INVOICE"),
@@ -410,8 +419,8 @@ export function financialDocView(i: FinancialDocInput): DocView {
     ]),
     trip: { heading: `Trip details · ${SERVICE_LABEL[data.booking.serviceType]}`, pairs: data.booking.trip },
     vehicle: data.booking.vehicle,
-    lines: data.lines.filter((l) => l.amount !== 0),
-    showQty: data.lines.some((l) => l.qty != null && l.rate != null),
+    lines: printedLines(data.lines),
+    showQty: hasQty(printedLines(data.lines)),
     totals: {
       rows: totalsRows(t, data.tax),
       totalLabel: i.kind === "credit_note" ? "Credit amount" : i.kind === "proforma" ? "Total amount" : "Invoice total",
@@ -473,8 +482,8 @@ export function quotationView(q: QuotationViewInput): DocView {
     reference: [],
     trip: { heading: `Trip details · ${SERVICE_LABEL[q.serviceType]}`, pairs: q.trip },
     vehicle: q.vehicle,
-    lines: q.lines.filter((l) => l.amount !== 0),
-    showQty: q.lines.some((l) => l.qty != null && l.rate != null),
+    lines: printedLines(q.lines),
+    showQty: hasQty(printedLines(q.lines)),
     totals: { rows: totalsRows(t, tax), totalLabel: "Quoted total", total: t.total, words: rupeesInWords(t.total) },
     payment: null,
     terms: q.settings.quotationTerms,
@@ -553,7 +562,7 @@ export function voucherView(v: VoucherViewInput): DocView {
     lines: [],
     showQty: false,
     totals: null,
-    payment: v.amountDue ? paymentBlock(v.amountDue.total, v.payments, 0, sup, true) : null,
+    payment: v.amountDue ? paymentBlock(v.amountDue.total, v.payments, 0, sup, true, "Booking total") : null,
     terms: v.settings.voucherNotes,
     declarations: ["Please carry this voucher and a photo ID. Share the booking ID with the driver."],
     notes: v.pickupInstructions,

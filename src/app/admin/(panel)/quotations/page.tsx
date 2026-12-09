@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/select";
 import { formatDateTime } from "@/lib/utils";
 import { PAGE_SIZE } from "@/modules/admin/data";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { listQuotations, quotationCounts } from "@/modules/crm/server/lists";
 import {
   emptyTrip, istToISO, journeyFromTrip, QUOTATION_STATUS_LABEL, SERVICE_LABEL, SERVICE_TYPES, todayIST, type ServiceType, type TripForm,
@@ -28,7 +29,7 @@ const LIVE = new Set(["draft", "sent"]);
  * with the PDF and sharing. Query names: status, service, q, dir, page.
  */
 export default async function QuotationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireAdmin("crm");
+  const admin = await requireAdmin("crm");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const status = sp.status && STATUSES.includes(sp.status) ? sp.status : "";
@@ -67,14 +68,14 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         title="Quotations"
         count={count}
         description="Prices sent to customers. Accepted ones turn into bookings."
-        actions={<Button asChild size="sm" className="h-10 rounded-xl"><Link href="/admin/quotations/new"><Plus aria-hidden /> New quotation</Link></Button>}
+        actions={<Button asChild size="sm" className="h-10"><Link href="/admin/quotations/new"><Plus aria-hidden /> New quotation</Link></Button>}
       />
       <div className="mb-4">
         <SegmentedTabs label="Status" items={[["", "All", allCount] as const, ...STATUSES.map((st) => [st, QUOTATION_STATUS_LABEL[st]!, counts[st] ?? 0] as const)]
           .map(([v, l, n]) => ({ href: qs({ status: v || undefined, page: undefined }), label: l, count: n, active: status === v }))} />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-white">
         <AdminFilterBar
           id="filters-quotations"
           activeCount={[service, sp.dir === "asc"].filter(Boolean).length}
@@ -82,7 +83,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
             <label className="relative sm:min-w-56 sm:flex-1">
               <span className="sr-only">Search quotations</span>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input name="q" defaultValue={sp.q} placeholder="Number, name or mobile" className="h-10 rounded-xl bg-white pl-9" />
+              <Input name="q" defaultValue={sp.q} placeholder="Number, name or mobile" className="h-10 bg-white pl-9" />
             </label>
           }
           filters={
@@ -93,8 +94,8 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           }
           actions={
             <>
-              <FilterSubmitButton size="sm" className="h-10 rounded-xl">Apply</FilterSubmitButton>
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted"><Link href={reset}><RotateCcw aria-hidden /> Reset</Link></Button>
+              <FilterSubmitButton size="sm" className="h-10">Apply</FilterSubmitButton>
+              <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted"><Link href={reset}><RotateCcw aria-hidden /> Reset</Link></Button>
             </>
           }
         >
@@ -105,7 +106,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
         {loadError ? (
           <p role="alert" className="px-4 py-14 text-center text-sm text-red-700">The quotations couldn&apos;t load. Refresh the page to try again.</p>
         ) : rows.length ? (
-          <QuotationsList rows={rows} />
+          <QuotationsList rows={rows} canDeleteAccepted={can(admin.role, "system")} />
         ) : (
           <EmptyState icon={<FileText />} title="No quotations found"
             text={filtered ? "Try a different search or service." : status ? "Nothing with this status right now." : "Quotations you create appear here."}

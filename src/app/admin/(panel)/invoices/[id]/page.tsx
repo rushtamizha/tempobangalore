@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteRecord } from "@/components/admin/crm/delete-record";
 import { DraftEditor, IssuedActions } from "@/components/admin/crm/document-editor";
-import { Panel } from "@/components/admin/ui";
+import { Panel, RecordHeader } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/misc";
 import { statusTone } from "@/components/admin/status-tone";
 import { serviceClient } from "@/lib/supabase/admin";
 import { formatDateTime } from "@/lib/utils";
 import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
+import { deleteDocumentAction } from "@/modules/crm/actions/documents";
 import { computeTotals, type DocData } from "@/modules/crm/documents/model";
 import { DOC_KIND_LABEL, rupees } from "@/modules/crm/shared";
 
@@ -29,20 +31,20 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const label = DOC_KIND_LABEL[d.kind] ?? "Document";
   const canBilling = can(admin.role, "billing");
   const t = computeTotals(data.lines, data.discount, data.tax);
+  // Drafts are deleted from the editor below. Issued and cancelled ones only by the owner, to free space.
+  const canDelete = d.status !== "draft" && can(admin.role, "system");
+  const notes = (children ?? []).map((c) => `${DOC_KIND_LABEL[c.kind] ?? "Note"} ${c.number ?? "(draft)"}`);
   return (
     <div className="max-w-4xl space-y-4 sm:space-y-6">
-      <div>
-        <Link href={`/admin/bookings/${d.booking.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">← Booking {d.booking.reference}</Link>
-        <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{label} {d.number ?? ""}</h1>
-          <Badge tone={statusTone(d.status)}>{d.status === "issued" ? "Issued" : d.status === "draft" ? "Draft" : "Cancelled"}</Badge>
-          {d.booking.is_test && <Badge tone="amber">Test</Badge>}
-        </div>
-        <p className="mt-1 text-sm text-muted">
-          For {data.customer.company || data.customer.name}{parent ? <> · against <Link href={`/admin/invoices/${parent.id}`} className="text-brand-700">{parent.number}</Link></> : null}
-          {d.issued_at ? ` · issued ${formatDateTime(d.issued_at)} by ${d.issued_by}` : ""}
-        </p>
-      </div>
+      <RecordHeader back={{ href: `/admin/bookings/${d.booking.id}`, label: `Booking ${d.booking.reference}` }} title={`${label} ${d.number ?? ""}`.trim()}
+        status={{ tone: statusTone(d.status), label: d.status === "issued" ? "Issued" : d.status === "draft" ? "Draft" : "Cancelled" }}
+        badges={d.booking.is_test && <Badge tone="amber">Test</Badge>}
+        subtitle={<>For {data.customer.company || data.customer.name}{parent ? <> · against <Link href={`/admin/invoices/${parent.id}`} className="text-brand-700">{parent.number}</Link></> : null}{d.issued_at ? ` · issued ${formatDateTime(d.issued_at)} by ${d.issued_by}` : ""}</>}
+        actions={canDelete ? (
+          <DeleteRecord noun={label.toLowerCase()} name={`${label} ${d.number ?? ""}`.trim()} action={deleteDocumentAction.bind(null, d.id)} doneHref={`/admin/bookings/${d.booking.id}`}
+            impact={notes.length ? `${notes.join(", ")} against it ${notes.length === 1 ? "goes" : "go"} too.` : null}
+            description="It leaves the booking, and its link stops working for the customer. Payments recorded against it stay on the booking. Download the PDF first if you need it for your GST records." />
+        ) : undefined} />
 
       {d.status === "draft" ? (
         <DraftEditor id={d.id} bookingId={d.booking.id} kindLabel={label} canBilling={canBilling}
@@ -55,7 +57,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         <>
           <IssuedActions id={d.id} kind={d.kind} status={d.status} canBilling={canBilling} />
           <Panel title="What it says" description={d.status === "cancelled" ? `Cancelled: ${d.cancel_reason}` : "Locked. Corrections go through credit or debit notes."}>
-            <ul className="divide-y divide-line/70 text-sm">
+            <ul className="divide-y divide-line text-sm">
               {data.lines.map((l, i) => (
                 <li key={i} className="flex justify-between gap-3 py-2"><span className="min-w-0 [overflow-wrap:anywhere]">{l.label}{l.detail ? <span className="block text-xs text-muted">{l.detail}</span> : null}</span><span className="tabular-nums">{rupees(l.amount)}</span></li>
               ))}
@@ -65,7 +67,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               <div className="flex justify-between"><dt className="text-muted">Before GST</dt><dd className="tabular-nums">{rupees(t.taxable)}</dd></div>
               {t.cgst > 0 && <div className="flex justify-between"><dt className="text-muted">CGST + SGST</dt><dd className="tabular-nums">{rupees(t.cgst + t.sgst)}</dd></div>}
               {t.igst > 0 && <div className="flex justify-between"><dt className="text-muted">IGST</dt><dd className="tabular-nums">{rupees(t.igst)}</dd></div>}
-              <div className="flex justify-between text-base font-bold"><dt>Total</dt><dd className="tabular-nums">{rupees(t.total)}</dd></div>
+              <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupees(t.total)}</dd></div>
             </dl>
           </Panel>
         </>
@@ -73,7 +75,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
 
       {(children ?? []).length > 0 && (
         <Panel title="Notes against this invoice">
-          <ul className="divide-y divide-line/70 text-sm">
+          <ul className="divide-y divide-line text-sm">
             {(children ?? []).map((c) => (
               <li key={c.id} className="flex justify-between gap-3 py-2">
                 <Link href={`/admin/invoices/${c.id}`} className="text-brand-700">{DOC_KIND_LABEL[c.kind]} {c.number ?? "(draft)"}</Link>

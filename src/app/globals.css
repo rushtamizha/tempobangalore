@@ -47,26 +47,28 @@
   .section { @apply py-14 sm:py-20; }
   .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.14em] text-brand-600; }
   .prose-tib { @apply text-[1.0625rem] leading-relaxed text-ink/85; }
-  .prose-tib h2 { @apply mt-10 mb-3 text-2xl font-semibold text-ink; }
+  .prose-tib h2 { @apply mt-10 mb-4 text-2xl font-semibold text-ink; }
   .prose-tib h3 { @apply mt-8 mb-2 text-xl font-semibold text-ink; }
   .prose-tib p { @apply my-4; }
   .prose-tib ul { @apply my-4 list-disc pl-6 space-y-1.5; }
   .prose-tib ol { @apply my-4 list-decimal pl-6 space-y-1.5; }
   .prose-tib a { @apply font-medium text-brand-600 underline underline-offset-4; }
-  .prose-tib img { @apply my-6 rounded-2xl; }
-  .prose-tib table { @apply my-6 w-full text-sm; }
+  .prose-tib img { @apply my-8 rounded-2xl; }
+  .prose-tib table { @apply my-8 w-full text-sm; }
   .prose-tib th, .prose-tib td { @apply border-b border-line px-3 py-2 text-left; }
-  .prose-tib blockquote { @apply border-l-4 border-brand-200 pl-4 italic text-muted; }
+  .prose-tib blockquote { @apply my-8 border-l-4 border-brand-200 pl-4 italic text-muted; }
   .prose-tib :is(li, blockquote, th, td) > p { @apply my-0; }
   .prose-tib li + li > p, .prose-tib blockquote > p + p { @apply mt-2; }
   .prose-tib th { @apply bg-surface font-semibold text-ink; }
   /* "Book button" from the post editor: a link styled as the site's primary button. */
   .prose-tib a.cta-button { @apply inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-6 py-3 text-base font-semibold text-white no-underline transition-colors hover:bg-brand-700; }
-  .prose-tib p:has(> a.cta-button) { @apply my-6; }
-  .prose-tib .prose-table { @apply my-6 overflow-x-auto; }
+  .prose-tib p:has(> a.cta-button) { @apply my-8; }
+  .prose-tib .prose-table { @apply my-8 overflow-x-auto; }
   .prose-tib .prose-table table { @apply my-0 min-w-[32rem]; }
-  /* First paragraph of a blog post reads as the lead. */
+  /* First paragraph of an older (HTML) blog post reads as the lead. */
   .blog-body > p:first-child { @apply mt-0 text-xl leading-relaxed text-ink/80; }
+  /* A post written in blocks starts flush under the cover photo, whichever block comes first. */
+  .post-body > :first-child, .post-body > .prose-tib:first-child > :first-child { @apply mt-0; }
 
   /* Phones: a table with a header row shows one card per row, each value labelled with its column. */
   @media (width < 48rem) {
@@ -113,7 +115,18 @@
   main:has(> :last-child > form:last-child > .action-bar:last-child) { display: flex; flex-direction: column; padding-bottom: 0; }
   main:has(> :last-child > form:last-child > .action-bar:last-child) > :last-child,
   main:has(> :last-child > form:last-child > .action-bar:last-child) > :last-child > form:last-child { display: flex; flex: 1 1 auto; flex-direction: column; }
+  /*
+   * Any page whose visible form ends with a save bar drops main's bottom padding, so the bar meets the bottom edge
+   * however deep the form sits (a grid column, a record tab). A form in a hidden tab panel doesn't count.
+   */
+  main:has(.action-bar:last-child:not([data-state="inactive"] *)) { padding-bottom: 0; }
 }
+
+/*
+ * Blog posts keep one rhythm: 16px between paragraphs, 32px around photos, tables, notes, quotes, buttons and cards,
+ * 40px above a heading, and the same 16px below a heading whatever follows it. Unlayered, so it beats the my-8 on cards.
+ */
+.post-body :is(h2, h3) + *, .post-body .prose-tib:has(> :is(h2, h3):last-child) + * { margin-top: 0; }
 
 /* Dark premium page header shared by inner pages */
 .page-hero { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: var(--color-ink); }
@@ -162,8 +175,14 @@
 @keyframes dialog-in { from { opacity: 0; scale: 0.96; } to { opacity: 1; scale: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .dialog-anim { will-change: transform, opacity; }
+
+/* Admin sign-in (unslop pass, 2026-12-09). One entrance: the form and the trip ticket fade in and rise 8px. */
+@keyframes auth-rise { from { opacity: 0; transform: translateY(8px); } }
+.auth-rise { animation: auth-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .auth-rise { animation: none; } }
+
 .dialog-anim[data-state="open"] { animation: sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
-@media (min-width: 768px) { .dialog-anim[data-state="open"] { animation: dialog-in 160ms cubic-bezier(0.16, 1, 0.3, 1); } }
+@media (min-width: 40rem) { .dialog-anim[data-state="open"] { animation: dialog-in 160ms cubic-bezier(0.16, 1, 0.3, 1); } }
 .dialog-overlay[data-state="open"] { animation: fade-in 160ms ease-out; }
 
 /* Footer: same photo + dots as page headers, but darker for small-text legibility */
@@ -176,18 +195,20 @@
   radial-gradient(rgb(255 255 255 / 0.1) 1px, transparent 1.3px) 0 0 / 18px 18px;
   mask-image: linear-gradient(180deg, black, transparent 85%); }
 
-/* Admin auth: faint grid glow at the top of the card, dots on the brand panel */
-.auth-grid { background:
-  linear-gradient(rgb(79 70 229 / 0.10) 1px, transparent 1px) 0 0 / 44px 44px,
-  linear-gradient(90deg, rgb(79 70 229 / 0.10) 1px, transparent 1px) 0 0 / 44px 44px,
-  radial-gradient(ellipse at top, rgb(99 102 241 / 0.16), transparent 70%);
-  mask-image: radial-gradient(ellipse 70% 100% at top, black 30%, transparent 75%); }
-.auth-dots { background: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1.3px) 0 0 / 20px 20px;
-  mask-image: linear-gradient(135deg, black, transparent 70%); }
-
 /* Admin mobile drawer slides in from the left */
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 .drawer-anim[data-state="open"] { animation: drawer-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Home page reviews band: the page-header photo under a dark wash, a dot pattern, a brand-blue glow top left and a
+   Google-amber glow bottom right. White review cards sit on top. */
+.reviews-band { position: relative; isolation: isolate; overflow: hidden; background: var(--color-ink); color: #fff; }
+.reviews-band::before { content: ""; position: absolute; inset: 0; z-index: -2; background:
+  linear-gradient(180deg, rgb(11 18 32 / 0.9), rgb(11 18 32 / 0.95)),
+  var(--page-hero-image, none) center / cover no-repeat; }
+.reviews-band::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background:
+  radial-gradient(36rem 18rem at 0% 0%, rgb(59 130 246 / 0.26), transparent 70%),
+  radial-gradient(32rem 16rem at 100% 100%, rgb(251 188 4 / 0.12), transparent 70%),
+  radial-gradient(rgb(255 255 255 / 0.14) 1px, transparent 1.3px) 0 0 / 18px 18px; }
 
 /* Reviews slider pagination on the dark band */
 .reviews-swiper .swiper-pagination-bullet { background: rgb(255 255 255 / 0.5); opacity: 1; }
@@ -220,9 +241,12 @@
 /* While a page is loading (NavigationProgress), show a progress cursor so clicks never look ignored */
 .nav-pending, .nav-pending * { cursor: progress !important; }
 
-/* Mobile menu drawer slides in from the right */
 @keyframes drawer-in-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
-.drawer-right-anim[data-state="open"] { animation: drawer-in-right 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* The site's menu drawer is pinned to the right edge at every width, so it always slides in from the right. */
+.menu-drawer-anim[data-state="open"] { animation: drawer-in-right 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* Admin quick-view panels are bottom sheets on phones (they rise) and right panels from 640px (they slide in). */
+.drawer-right-anim[data-state="open"] { animation: sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+@media (min-width: 40rem) { .drawer-right-anim[data-state="open"] { animation: drawer-in-right 240ms cubic-bezier(0.16, 1, 0.3, 1); } }
 
 /* Partner logos: constant-speed auto-slide */
 .partners-swiper .swiper-wrapper { transition-timing-function: linear !important; }
@@ -245,3 +269,60 @@ body:has(.admin-ui) [data-badge] { font-weight: 500; }
 body:has(.admin-ui) [data-badge="brand"] { color: #2563eb; }
 body:has(.admin-ui) [data-badge="amber"] { color: #b45309; }
 body:has(.admin-ui) [data-badge="slate"] { color: #475569; }
+
+/*
+ * Control and surface tokens. :root holds the public site's own values; the admin replaces them below, so its
+ * fields, buttons, tags, menus and dialogs share one quieter scale (unslop pass, 2026-12-03) without changing the
+ * website: 40px controls with a 10px radius, 6px tags, 20px dialogs, one hairline, one dim level behind pop-ups, a
+ * soft neutral shadow on floating things only, grey icons in fields and 1.5 strokes outside the sidebar.
+ */
+:root {
+  --ctl-h: 3rem;
+  --ctl-r: 0.75rem;
+  --ctl-fs: 15px;
+  --ctl-icon: #f59e0b;
+  --pin-pickup: #059669;
+  --pin-drop: #f43f5e;
+  --btn-h: 2.75rem;
+  --btn-fw: 600;
+  --tag-r: 9999px;
+  --pop-shadow: none;
+  --dlg-r: 1.5rem;
+  --dlg-close-r: 9999px;
+  --dlg-title-font: var(--font-display);
+  --dlg-title-fs: 1.25rem;
+  --dlg-title-fw: 700;
+}
+body:has(.admin-ui) {
+  --ctl-h: 2.5rem;
+  --ctl-r: 0.625rem;
+  --ctl-fs: 14px;
+  --ctl-icon: var(--color-muted);
+  --pin-pickup: var(--color-muted);
+  --pin-drop: var(--color-muted);
+  --btn-h: 2.5rem;
+  --btn-fw: 500;
+  --tag-r: 0.375rem;
+  --pop-shadow: 0 8px 24px rgb(15 23 42 / 0.08), 0 1px 2px rgb(15 23 42 / 0.04);
+  --dlg-r: 1.25rem;
+  --dlg-close-r: 0.5rem;
+  --dlg-title-font: var(--font-sans);
+  --dlg-title-fs: 1.125rem;
+  --dlg-title-fw: 600;
+  /* One hairline for every border, and a primary blue that white text reads on at 5.2:1. */
+  --color-line: #e8ecf2;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+}
+/* The sidebar keeps its own look. */
+body:has(.admin-ui) [data-sidebar] {
+  --color-line: #e6eaf1;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+}
+/* One dim level behind every dialog and side panel. */
+body:has(.admin-ui) .dialog-overlay { background-color: rgb(15 23 42 / 0.4); }
+/* Thinner icons in the content, menus and dialogs; the sidebar keeps its stroke. */
+body:has(.admin-ui) svg.lucide:not([data-sidebar] svg) { stroke-width: 1.5; }

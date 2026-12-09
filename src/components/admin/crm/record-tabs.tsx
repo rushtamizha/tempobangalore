@@ -53,7 +53,7 @@ export function RecordTabs({ tabs, label }: { tabs: RecordTab[]; label: string }
   return (
     <T.Root value={value} onValueChange={onChange} className="min-w-0">
       <div className="relative -mx-3 sm:mx-0">
-        <T.List aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line/80 px-3 [scrollbar-width:none] sm:px-0 [&::-webkit-scrollbar]:hidden">
+        <T.List aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line px-3 [scrollbar-width:none] sm:px-0 [&::-webkit-scrollbar]:hidden">
           {tabs.map((t) => (
             <T.Trigger
               key={t.id}

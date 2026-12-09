@@ -45,18 +45,17 @@ export async function recordDriverPaymentAction(raw: unknown): Promise<Result> {
   return { ok: true, id: data.id };
 }
 
-/** Payments are never edited or deleted. A wrong entry is voided (kept on record) and entered again. */
-export async function voidDriverPaymentAction(raw: unknown): Promise<Result> {
+/** Delete a payment to a driver entered by mistake. It comes off what they have been paid; the audit log keeps it. */
+export async function deleteDriverPaymentAction(paymentId: string): Promise<Result> {
   const admin = await requireAdmin("vendors");
-  const p = z.object({ id, reason: z.string().trim().min(3, "Say why").max(300) }).strict().safeParse(raw);
-  if (!p.success) return invalid(p.error);
-  const { data, error } = await serviceClient().from("driver_payments")
-    .update({ voided_at: new Date().toISOString(), voided_by: admin.email, void_reason: p.data.reason })
-    .eq("id", p.data.id).is("voided_at", null).select("booking_id").maybeSingle();
-  if (error) return fail(dbError(error.message, "Could not void the payment."));
-  if (!data) return fail("This payment is already voided.");
-  await audit(admin, "void", "driver_payments", p.data.id, { reason: p.data.reason });
-  refreshBooking(data.booking_id);
+  if (!id.safeParse(paymentId).success) return fail("Invalid payment.");
+  const db = serviceClient();
+  const { data: p } = await db.from("driver_payments").select("booking_id, driver_id, amount, paid_on").eq("id", paymentId).maybeSingle();
+  if (!p) return fail("This payment is already deleted.");
+  const { error } = await db.from("driver_payments").delete().eq("id", paymentId);
+  if (error) return fail(dbError(error.message, "Could not delete the payment."));
+  await audit(admin, "delete", "driver_payments", paymentId, { driverId: p.driver_id, amount: p.amount, paidOn: p.paid_on, bookingId: p.booking_id });
+  refreshBooking(p.booking_id);
   revalidatePath("/admin/driver-payments");
   return { ok: true };
 }

@@ -1,6 +1,6 @@
 import {
-  Activity, BadgeIndianRupee, BadgePercent, Building2, Bus, CalendarCheck, CarFront, ChartColumn, ClipboardList, Coins, FilePen, FileText, Globe,
-  Handshake, HelpCircle, Home, IdCard, Image, Images, Landmark, LayoutDashboard, Link2, ListTodo, Mail, MapPinned, Megaphone, Navigation, Newspaper,
+  Activity, BadgeIndianRupee, BadgePercent, Building2, Bus, CalendarCheck, CarFront, ChartColumn, ClipboardList, Coins, FilePen, Globe,
+  Handshake, HelpCircle, IdCard, Images, Landmark, LayoutDashboard, ListTodo, Mail, MapPinned, Navigation,
   PenLine, Plane, Quote, Receipt, Route, ScrollText, Settings, Shield, Tags, UserCog, Users, Wallet, Wrench, type LucideIcon,
 } from "lucide-react";
 import { RESOURCES, resourcePerm } from "@/modules/admin/resources";
@@ -10,15 +10,15 @@ export const ADMIN_ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard, bookings: CalendarCheck, enquiries: ClipboardList, customers: Users,
   "fleet-units": CarFront, categories: Tags, vehicles: Bus, "vehicle-images": Images,
   "fare-rules": Route, "local-packages": MapPinned, airports: Building2, "airport-pricing": Plane, "route-pricing": Navigation,
-  permits: Shield, discounts: BadgePercent, services: Wrench, pages: FileText, redirects: Link2, homepage: Home, faqs: HelpCircle,
-  testimonials: Quote, partners: Globe, navigation: Newspaper, newsletter: Megaphone, "email-logs": Mail, "audit-logs": ScrollText,
-  media: Image, settings: Settings, blog: PenLine,
+  permits: Shield, discounts: BadgePercent, services: Wrench, faqs: HelpCircle,
+  testimonials: Quote, partners: Globe, "email-logs": Mail, "audit-logs": ScrollText,
+  settings: Settings, blog: PenLine,
   tasks: ListTodo, quotations: FilePen, invoices: Receipt, payments: Wallet, vendors: Handshake, drivers: IdCard,
   "vendor-payments": BadgeIndianRupee, reports: ChartColumn, staff: UserCog, billing: Landmark,
   "driver-payments": Coins, "our-vehicles": Bus,
 };
 
-const GROUPS = ["Operations", "Accounts", "Fleet", "Pricing", "Content", "SEO", "Marketing", "System"] as const;
+const GROUPS = ["Operations", "Accounts", "Fleet", "Pricing", "Content", "Marketing", "System"] as const;
 type Extra = NavItem & { perm?: Permission };
 // Pages that aren't generic resources. Each carries the permission needed to open it.
 const EXTRA: Record<string, Extra[]> = {
@@ -36,7 +36,7 @@ const EXTRA: Record<string, Extra[]> = {
     { key: "reports", href: "/admin/reports", label: "Reports", perm: "finance" },
   ],
   Fleet: [{ key: "our-vehicles", href: "/admin/fleet", label: "Our vehicles", perm: "fleet" }],
-  Content: [{ key: "blog", href: "/admin/blog", label: "Blog posts", perm: "content" }, { key: "media", href: "/admin/media", label: "Media Library", perm: "content" }],
+  Content: [{ key: "blog", href: "/admin/blog", label: "Blog posts", perm: "content" }],
   System: [
     { key: "staff", href: "/admin/staff", label: "Staff", perm: "system" },
     { key: "billing", href: "/admin/billing", label: "Billing details", perm: "system" },
@@ -56,6 +56,8 @@ export interface NavGroup { group: string; items: NavItem[] }
 // - Route pricing, permits and coupons aren't used; none of them is active.
 const HIDDEN_FROM_MENU = new Set([
   "enquiries", "invoices", "reports", "fleet-units", "vehicles", "vehicle-images", "route-pricing", "permits", "discounts",
+  // Airport transfers are priced per trip once the drop place is known, so there are no fixed airport prices to manage.
+  "airport-pricing", "airports",
 ]);
 
 // Menu order within a group where it matters; other items keep their natural order after these.

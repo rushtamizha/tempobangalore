@@ -6,7 +6,7 @@ import { getSettings } from "@/modules/content/queries";
 import { bookingStatusEmail } from "@/modules/email/templates";
 
 export const BOOKING_STATUS_LABEL: Record<string, string> = {
-  pending_confirmation: "Waiting for confirmation", confirmed: "Confirmed", assigned: "Vehicle assigned",
+  pending_confirmation: "Quoted", confirmed: "Confirmed", assigned: "Vehicle assigned",
   in_progress: "Trip in progress", completed: "Completed", cancelled: "Cancelled", declined: "Declined",
 };
 

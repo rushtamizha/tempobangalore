@@ -28,7 +28,6 @@ export async function listResource(def: ResourceDef, p: ListParams, opts: { all?
   const page = Math.max(1, Number(p.page) || 1);
 
   let q = db.from(def.table).select("*", { count: "exact" }).order(sort, { ascending, nullsFirst: false });
-  if (def.exclude) q = q.neq(def.exclude.column, def.exclude.value);
   if (def.scope) q = def.scope.is === "null" ? q.is(def.scope.column, null) : q.not(def.scope.column, "is", null);
   const term = p.q ? escapeSearch(p.q) : "";
   if (term && def.searchable.length) q = q.or(def.searchable.map((c) => `${c}.ilike.%${term}%`).join(","));

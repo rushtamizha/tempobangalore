@@ -18,7 +18,7 @@ const EMPTY = "__empty__";
 const toInner = (v: string | undefined) => (v === "" || v === undefined ? EMPTY : v);
 const toOuter = (v: string) => (v === EMPTY ? "" : v);
 
-const triggerSize = { sm: "h-10 rounded-xl px-3 text-sm", md: "h-12 rounded-xl px-3.5 text-[15px]" };
+const triggerSize = { sm: "h-10 rounded-[var(--ctl-r)] px-3 text-sm", md: "h-[var(--ctl-h)] rounded-[var(--ctl-r)] px-3.5 text-[length:var(--ctl-fs)]" };
 
 /**
  * Accessible custom select. Works controlled (`value` + `onValueChange`) or uncontrolled with `name` +
@@ -78,7 +78,7 @@ export function Select({
             sideOffset={6}
             collisionPadding={12}
             data-lenis-prevent
-            className="popover-anim z-[60] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-white p-1 text-ink"
+            className="popover-anim z-[60] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-white p-1 text-ink [box-shadow:var(--pop-shadow)]"
           >
             <S.Viewport>
               {options.map((o) => (

@@ -7,7 +7,7 @@ import { requireAdmin } from "@/modules/auth/guard";
 import { audit } from "@/modules/admin/audit";
 import { documentSeries } from "../documents/model";
 import { getBillingSettings } from "../server/billing";
-import { dbError, fail, invalid, newShareToken, nextNumber, num, refreshBooking, type Result } from "../server/common";
+import { dbError, fail, invalid, newShareToken, nextNumber, num, refreshBooking, releaseNumber, type Result } from "../server/common";
 
 const id = z.string().uuid();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date");
@@ -56,21 +56,37 @@ export async function recordPaymentAction(raw: unknown): Promise<Result> {
   return { ok: true, id: data.id };
 }
 
-const voidSchema = z.object({ id, reason: z.string().trim().min(3, "Say why").max(300) }).strict();
-
-/** Payments are never edited or deleted. A wrong entry is voided (kept on record) and entered again. */
-export async function voidPaymentAction(raw: unknown): Promise<Result> {
-  const admin = await requireAdmin("billing");
-  const p = voidSchema.safeParse(raw);
-  if (!p.success) return invalid(p.error);
+/** Money taken off a settled booking opens it again, so "Settled" never sits beside money still owed. */
+async function reopenIfOwed(bookingId: string | null) {
+  if (!bookingId) return;
   const db = serviceClient();
-  const { data, error } = await db.from("payments")
-    .update({ voided_at: new Date().toISOString(), voided_by: admin.email, void_reason: p.data.reason })
-    .eq("id", p.data.id).is("voided_at", null).select("booking_id").maybeSingle();
-  if (error) return fail(dbError(error.message, "Could not void the payment."));
-  if (!data) return fail("This payment is already voided.");
-  await audit(admin, "void", "payments", p.data.id, { reason: p.data.reason });
-  refreshBooking(data.booking_id);
+  const { data: fin } = await db.from("booking_finance").select("balance_due, vendor_balance").eq("booking_id", bookingId).maybeSingle();
+  if (num(fin?.balance_due) > 0.5 || num(fin?.vendor_balance) > 0.5) {
+    await db.from("bookings").update({ settled_at: null }).eq("id", bookingId).not("settled_at", "is", null);
+  }
+}
+
+/** Until migration 000011 is applied, the database refuses payment deletes on real bookings; say so plainly. */
+const deleteError = (message: string) => message.includes("cannot be deleted")
+  ? "The database still blocks deleting payments on real bookings. It needs the database update that comes with this change."
+  : dbError(message, "Could not delete the payment.");
+
+/**
+ * Delete a customer payment entered by mistake. It comes off the money received (or refunded) and its receipt link
+ * stops working. An invoice that already lists it stays as issued. Every delete is kept in the audit log.
+ */
+export async function deletePaymentAction(paymentId: string): Promise<Result> {
+  const admin = await requireAdmin("billing");
+  if (!id.safeParse(paymentId).success) return fail("Invalid payment.");
+  const db = serviceClient();
+  const { data: p } = await db.from("payments").select("booking_id, kind, amount, paid_on, receipt_number, document_id").eq("id", paymentId).maybeSingle();
+  if (!p) return fail("This payment is already deleted.");
+  const { error } = await db.from("payments").delete().eq("id", paymentId);
+  if (error) return fail(deleteError(error.message));
+  await releaseNumber(p.receipt_number);
+  await reopenIfOwed(p.booking_id);
+  await audit(admin, "delete", "payments", paymentId, { kind: p.kind, amount: p.amount, paidOn: p.paid_on, receipt: p.receipt_number, bookingId: p.booking_id, invoiceId: p.document_id });
+  refreshBooking(p.booking_id);
   revalidatePath("/admin/payments");
   return { ok: true };
 }
@@ -105,17 +121,18 @@ export async function recordVendorPaymentAction(raw: unknown): Promise<Result> {
   return { ok: true, id: data.id };
 }
 
-export async function voidVendorPaymentAction(raw: unknown): Promise<Result> {
+/** Delete a payment to a vendor entered by mistake. It comes off what the vendor has been paid; the audit log keeps it. */
+export async function deleteVendorPaymentAction(paymentId: string): Promise<Result> {
   const admin = await requireAdmin("vendors");
-  const p = voidSchema.safeParse(raw);
-  if (!p.success) return invalid(p.error);
-  const { data, error } = await serviceClient().from("vendor_payments")
-    .update({ voided_at: new Date().toISOString(), voided_by: admin.email, void_reason: p.data.reason })
-    .eq("id", p.data.id).is("voided_at", null).select("booking_id").maybeSingle();
-  if (error) return fail(dbError(error.message, "Could not void the payment."));
-  if (!data) return fail("This payment is already voided.");
-  await audit(admin, "void", "vendor_payments", p.data.id, { reason: p.data.reason });
-  refreshBooking(data.booking_id);
+  if (!id.safeParse(paymentId).success) return fail("Invalid payment.");
+  const db = serviceClient();
+  const { data: p } = await db.from("vendor_payments").select("booking_id, vendor_id, amount, paid_on").eq("id", paymentId).maybeSingle();
+  if (!p) return fail("This payment is already deleted.");
+  const { error } = await db.from("vendor_payments").delete().eq("id", paymentId);
+  if (error) return fail(deleteError(error.message));
+  await reopenIfOwed(p.booking_id);
+  await audit(admin, "delete", "vendor_payments", paymentId, { vendorId: p.vendor_id, amount: p.amount, paidOn: p.paid_on, bookingId: p.booking_id });
+  refreshBooking(p.booking_id);
   revalidatePath("/admin/vendor-payments");
   return { ok: true };
 }

@@ -25,6 +25,17 @@ export async function nextNumber(series: string): Promise<string> {
 }
 
 /**
+ * Hand a document number back when it was the last one issued in its series, so deleting a mistake leaves no gap.
+ * An older number stays used.
+ */
+export async function releaseNumber(number: string | null | undefined) {
+  const m = number?.match(/^(.+)\/(\d+)$/);
+  if (!m) return;
+  const seq = Number(m[2]);
+  await serviceClient().from("document_counters").update({ last_value: seq - 1 }).eq("series", m[1]).eq("last_value", seq);
+}
+
+/**
  * Share links for customers. The prefix says which table the token belongs to:
  * i_ documents, r_ payments (receipts), v_ bookings (vouchers), q_ quotations.
  */

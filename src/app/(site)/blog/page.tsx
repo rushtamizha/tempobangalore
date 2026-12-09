@@ -10,7 +10,11 @@ export const revalidate = 3600;
 const TITLE = "Group Travel Guides from Bangalore";
 const DESCRIPTION = "Route guides, fare explainers and planning checklists for group trips from Bangalore by Tempo Traveller and Force Urbania.";
 
-export const metadata: Metadata = siteMetadata({ title: TITLE, description: DESCRIPTION, path: "/blog" });
+// With no guides published the page is only a heading, so it stays out of search until the first guide goes live.
+export async function generateMetadata(): Promise<Metadata> {
+  const posts = await getPageLinks(["blog"]);
+  return siteMetadata({ title: TITLE, description: DESCRIPTION, path: "/blog", ...(posts.length ? {} : { robots: { index: false, follow: true } }) });
+}
 
 export default async function BlogIndex() {
   const posts = await getPageLinks(["blog"]);
@@ -45,7 +49,7 @@ export default async function BlogIndex() {
           blogPost: posts.map((p) => ({
             "@type": "BlogPosting",
             headline: p.title,
-            url: absoluteUrl(`/blog/${p.slug}`),
+            url: absoluteUrl(`/${p.slug}`),
             datePublished: p.published_at ?? undefined,
             image: p.hero_image_url ? absoluteUrl(p.hero_image_url) : undefined,
           })),

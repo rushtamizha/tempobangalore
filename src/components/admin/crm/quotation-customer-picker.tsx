@@ -46,7 +46,7 @@ export function QuotationCustomerPicker({ items, selectedId, manual }: { items: 
 
   return (
     <Panel title="Who is this quotation for?" description="Pick a customer you're following up, or type the details yourself.">
-      <div role="radiogroup" aria-label="Customer source" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line/80 sm:max-w-md">
+      <div role="radiogroup" aria-label="Customer source" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line sm:max-w-md">
         {([["followups", "From follow-ups"], ["manual", "Enter manually"]] as const).map(([value, label]) => (
           <button key={value} type="button" role="radio" aria-checked={mode === value} disabled={pending}
             onClick={() => (value === "manual" ? goManual() : setMode("followups"))}
@@ -76,13 +76,13 @@ export function QuotationCustomerPicker({ items, selectedId, manual }: { items: 
               className="h-11 w-full rounded-xl border border-line bg-white pr-3 pl-9 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100" />
           </label>
           {shown.length ? (
-            <ul className="max-h-80 divide-y divide-line/70 overflow-y-auto rounded-xl border border-line/80">
+            <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-xl border border-line">
               {shown.map((i) => {
                 const overdue = i.followUpAt && new Date(i.followUpAt).getTime() < now;
                 return (
                   <li key={i.id}>
                     <button type="button" disabled={pending} onClick={() => pick(i.id)}
-                      className={cn("flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition hover:bg-surface/70 disabled:opacity-60", i.id === selectedId && "bg-brand-50/60")}>
+                      className={cn("flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition hover:bg-surface disabled:opacity-60", i.id === selectedId && "bg-brand-50/60")}>
                       <span className="min-w-0 flex-1 basis-48">
                         <span className="block text-sm font-semibold">{i.name} <span className="font-normal text-muted">· {i.phone}</span>{i.isTest && <Badge tone="amber" className="ml-2">Test</Badge>}</span>
                         <span className="block text-xs text-muted">{i.service}{i.tripDate ? ` · trip ${fmtTrip(i.tripDate)}` : ""}</span>

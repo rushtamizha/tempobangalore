@@ -66,14 +66,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   ];
 
   return (
-    <div className="max-w-6xl space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageTitle title="Invoices and notes" count={rows.length} description={`${period}. Totals count issued documents only; proforma invoices are left out.`} />
 
       <Panel title="Ready to invoice" description="Money received that no invoice covers yet, and finished trips waiting for their final invoice."
         action={ready.length ? <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">{ready.length} waiting</span> : undefined}
         bodyClassName={ready.length ? "p-0 sm:p-0" : undefined}>
         {ready.length ? (
-          <ul className="divide-y divide-line/70">
+          <ul className="divide-y divide-line">
             {ready.map((o) => {
               const waiting = o.payments.reduce((sum, p) => sum + p.amount, 0);
               return (
@@ -105,7 +105,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <SegmentedTabs label="Document type" items={[["", "All", all.length] as const, ...KINDS.map(([k, l]) => [k, l, byKind[k] ?? 0] as const)]
         .map(([k, l, n]) => ({ href: qs({ kind: k || undefined }), label: l, count: n, active: (kind ?? "") === k }))} />
 
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-white">
         <PeriodPresets range={range} href={(p) => qs({ from: p.from, to: p.to })} />
         <AdminFilterBar
           id="filters-invoices"
@@ -114,7 +114,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             <label className="relative sm:min-w-56 sm:flex-1">
               <span className="sr-only">Search by number</span>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input name="q" defaultValue={sp.q} placeholder="Number, like TTB/26-27/0001" className="h-10 rounded-xl bg-white pl-9" />
+              <Input name="q" defaultValue={sp.q} placeholder="Number, like TTB/26-27/0001" className="h-10 bg-white pl-9" />
             </label>
           }
           filters={
@@ -126,8 +126,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           }
           actions={
             <>
-              <FilterSubmitButton size="sm" className="h-10 rounded-xl">Apply</FilterSubmitButton>
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted">
+              <FilterSubmitButton size="sm" className="h-10">Apply</FilterSubmitButton>
+              <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted">
                 <Link href={kind ? `/admin/invoices?kind=${kind}` : "/admin/invoices"}><RotateCcw aria-hidden /> Reset</Link>
               </Button>
             </>
@@ -139,9 +139,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         {rows.length ? (
           <>
             {/* Phones: one card per document; the whole card opens it. */}
-            <ul className="divide-y divide-line/70 md:hidden">
+            <ul className="divide-y divide-line md:hidden">
               {rows.map((d) => (
-                <li key={d.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+                <li key={d.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <Link href={`/admin/invoices/${d.id}`} className="block truncate text-sm font-medium text-ink after:absolute after:inset-0">{DOC_KIND_LABEL[d.kind]}{d.kind === "invoice" ? ` · ${PURPOSE_LABEL[(d.purpose ?? "final") as InvoicePurpose]}` : ""}</Link>
@@ -166,7 +166,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 </ListHead>
                 <ul>
                   {rows.map((d) => (
-                    <li key={d.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+                    <li key={d.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                       <div className="min-w-0">
                         <Link href={`/admin/invoices/${d.id}`} className="block truncate font-medium text-ink after:absolute after:inset-0">
                           {DOC_KIND_LABEL[d.kind]}{d.kind === "invoice" ? ` · ${PURPOSE_LABEL[(d.purpose ?? "final") as InvoicePurpose]}` : ""}

@@ -29,7 +29,7 @@ export function Topbar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
     has("/admin/drivers") && { href: "/admin/drivers/new", label: "New driver", icon: IdCard },
     has("/admin/vendors") && { href: "/admin/vendors/new", label: "New vendor", icon: Truck },
     has("/admin/fleet") && { href: "/admin/fleet/new", label: "New vehicle", icon: Bus },
-    has("/admin/pages") && { href: "/admin/pages/new", label: "New website page", icon: FilePlus2 },
+    has("/admin/blog") && { href: "/admin/blog/new", label: "New blog post", icon: FilePlus2 },
   ].filter(Boolean) as { href: string; label: string; icon: typeof Plus }[];
   const [createOpen, setCreateOpen] = useState(false);
   const search = useRef<HTMLInputElement>(null);
@@ -50,7 +50,7 @@ export function Topbar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
   const firstOnPhone = crumbs.findIndex((_, i) => !phoneHidden(i));
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line/80 bg-white">
+    <header className="sticky top-0 z-30 border-b border-line bg-white">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <MobileSidebar nav={nav} user={user} />
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -71,7 +71,7 @@ export function Topbar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
           <form action="/admin/bookings" role="search" className="relative hidden w-full max-w-xs md:block xl:max-w-sm">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
             <input ref={search} name="q" aria-label="Search bookings" placeholder="Search bookings: name, phone, reference"
-              className="h-10 w-full rounded-xl border border-line bg-surface/60 pr-9 pl-9 text-sm text-ink outline-none transition-colors placeholder:text-muted/80 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100" />
+              className="h-10 w-full rounded-[var(--ctl-r)] border border-line bg-surface pr-9 pl-9 text-sm text-ink outline-none transition-colors placeholder:text-muted/80 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100" />
             <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-white px-1.5 text-[11px] leading-5 text-muted">/</kbd>
           </form>
         )}
@@ -81,8 +81,8 @@ export function Topbar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
               <Plus className="size-5" aria-hidden />
             </P.Trigger>
             <P.Portal>
-              <P.Content align="end" sideOffset={8} className="popover-anim z-50 w-56 rounded-xl border border-line bg-white p-1.5 text-sm">
-                <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Create</p>
+              <P.Content align="end" sideOffset={8} className="popover-anim z-50 w-56 rounded-xl border border-line bg-white p-1.5 text-sm [box-shadow:var(--pop-shadow)]">
+                <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-muted">Create</p>
                 {create.map(({ href, label, icon: Icon }) => (
                   <Link key={href} href={href} onClick={() => setCreateOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-ink transition-colors hover:bg-surface">
                     <Icon className="size-4 text-muted" aria-hidden />{label}
@@ -93,8 +93,8 @@ export function Topbar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
           </P.Root>
         )}
         <Link href="/admin/bookings?status=pending_confirmation" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-surface hover:text-ink sm:inline-flex">Pending</Link>
-        <Link href="/" target="_blank" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink hover:bg-surface">
-          <ExternalLink className="size-4 text-brand-500" aria-hidden /> <span className="hidden sm:inline">View site</span>
+        <Link href="/" target="_blank" className="inline-flex h-10 items-center gap-1.5 rounded-[var(--ctl-r)] border border-line bg-white px-3 text-sm font-medium text-ink transition-colors hover:bg-surface">
+          <ExternalLink className="size-4 text-muted" aria-hidden /> <span className="hidden sm:inline">View site</span>
         </Link>
       </div>
     </header>

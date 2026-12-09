@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input, Textarea } from "@/components/ui/input";
+import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
 import { saveBookingAction } from "@/modules/crm/actions/bookings";
 import { MessageCircle } from "lucide-react";
@@ -49,7 +50,7 @@ function SupplierCard({ selected, onSelect, title, sub, price, badge, muted }: {
   return (
     <button type="button" role="radio" aria-checked={selected} onClick={onSelect}
       className={cn("flex min-h-14 w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition",
-        selected ? "border-brand-400 bg-brand-50/60 ring-2 ring-brand-100" : "border-line/80 bg-white hover:border-brand-200",
+        selected ? "border-brand-400 bg-brand-50/60 ring-2 ring-brand-100" : "border-line bg-white hover:border-brand-200",
         muted && !selected && "opacity-75")}>
       <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", selected ? "border-brand-500" : "border-line")} aria-hidden>
         {selected && <span className="size-2 rounded-full bg-brand-600" />}
@@ -139,24 +140,19 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
             help={websiteFare != null ? `Website fare: ${rupees(websiteFare)}` : "This booking has no website fare. Enter the price you agreed."}>
             <Input id={f.fid("customerTotal")} type="number" min={0} step="any" inputMode="decimal" value={v.customerTotal ?? ""} onChange={(x) => set({ customerTotal: numOrNull(x.target.value) })} />
           </FormRow>
-          <FormRow label="Bill to (name on the invoice)" htmlFor={f.fid("billingName")} error={e.billingName} help="Leave empty to use the customer's name.">
+          <FormRow label="Bill to (name on the invoice)" htmlFor={f.fid("billingName")} error={e.billingName} help="Starts as the customer's name. Change it if someone else pays.">
             <Input id={f.fid("billingName")} value={v.billingName} maxLength={120} onChange={(x) => set({ billingName: x.target.value })} />
           </FormRow>
-          <FormRow label="Company name" htmlFor={f.fid("billingCompany")} error={e.billingCompany}>
+          <FormRow label="Company name (for company bookings)" htmlFor={f.fid("billingCompany")} error={e.billingCompany}>
             <Input id={f.fid("billingCompany")} value={v.billingCompany} maxLength={120} onChange={(x) => set({ billingCompany: x.target.value })} />
           </FormRow>
-          <FormRow label="Company GSTIN" htmlFor={f.fid("billingGstin")} error={e.billingGstin}>
+          {/* No state or state code to fill in: a GSTIN starts with its state code, and anyone else is billed in Karnataka. */}
+          <FormRow label="Company GSTIN" htmlFor={f.fid("billingGstin")} error={e.billingGstin} help="Only for companies that want GST credit.">
             <Input id={f.fid("billingGstin")} value={v.billingGstin} maxLength={15} className="uppercase"
-              onChange={(x) => { const g = x.target.value.toUpperCase(); set({ billingGstin: g, ...(g.length >= 2 && !v.billingStateCode ? { billingStateCode: g.slice(0, 2) } : {}) }); }} />
+              onChange={(x) => { const g = x.target.value.toUpperCase(); set({ billingGstin: g, billingStateCode: /^\d{2}/.test(g) ? g.slice(0, 2) : "" }); }} />
           </FormRow>
-          <FormRow label="Billing address" htmlFor={f.fid("billingAddress")} error={e.billingAddress} wide>
+          <FormRow label="Billing address" htmlFor={f.fid("billingAddress")} error={e.billingAddress} help="Leave empty to use the pickup address." wide>
             <Textarea id={f.fid("billingAddress")} rows={2} value={v.billingAddress} maxLength={400} onChange={(x) => set({ billingAddress: x.target.value })} />
-          </FormRow>
-          <FormRow label="State" htmlFor={f.fid("billingState")} error={e.billingState}>
-            <Input id={f.fid("billingState")} value={v.billingState} maxLength={40} placeholder="Karnataka" onChange={(x) => set({ billingState: x.target.value })} />
-          </FormRow>
-          <FormRow label="State code" htmlFor={f.fid("billingStateCode")} error={e.billingStateCode} help="Decides CGST and SGST, or IGST.">
-            <Input id={f.fid("billingStateCode")} value={v.billingStateCode} maxLength={2} inputMode="numeric" onChange={(x) => set({ billingStateCode: x.target.value.replace(/\D/g, "") })} />
           </FormRow>
           <div className="md:col-span-2">
             <Checkbox checked={v.saveToCustomer} onCheckedChange={(c) => set({ saveToCustomer: c })} label="Remember these billing details for this customer's next booking" />
@@ -227,7 +223,7 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
             </>
           )}
         </div>
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line/70 pt-4">
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
           <p className="basis-full text-[13px] font-semibold text-ink/85">{can.vendors ? "3. " : ""}Send the trip details on WhatsApp</p>
           {can.vendors && chosenVendor && (
             vendorPhone
@@ -250,10 +246,10 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
             <Input id={f.fid("endKm")} type="number" min={0} inputMode="numeric" value={v.endKm ?? ""} onChange={(x) => set({ endKm: numOrNull(x.target.value) })} />
           </FormRow>
           <FormRow label="Trip started" htmlFor={f.fid("startedAt")} error={e.startedAt}>
-            <Input id={f.fid("startedAt")} type="datetime-local" value={v.startedAt} onChange={(x) => set({ startedAt: x.target.value })} />
+            <DateTimeField id={f.fid("startedAt")} title="Trip start time" clearable value={v.startedAt} onChange={(startedAt) => set({ startedAt })} />
           </FormRow>
           <FormRow label="Trip ended" htmlFor={f.fid("endedAt")} error={e.endedAt}>
-            <Input id={f.fid("endedAt")} type="datetime-local" value={v.endedAt} onChange={(x) => set({ endedAt: x.target.value })} />
+            <DateTimeField id={f.fid("endedAt")} title="Trip end time" clearable value={v.endedAt} onChange={(endedAt) => set({ endedAt })} />
           </FormRow>
         </div>
       </Panel>

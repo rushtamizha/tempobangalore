@@ -1,16 +1,19 @@
-import Link from "next/link";
+import { RecordHeader } from "@/components/admin/ui";
 import { notFound } from "next/navigation";
 import { MessageCircle, Phone } from "lucide-react";
+import { DeleteRecord } from "@/components/admin/crm/delete-record";
 import { StatStrip } from "@/components/admin/crm/money-bits";
 import { VendorForm, type VendorValue } from "@/components/admin/crm/vendor-form";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/misc";
 import { env } from "@/lib/env";
 import { serviceClient } from "@/lib/supabase/admin";
+import { OWNER_ONLY, vendorHasPayments, vendorImpact } from "@/modules/admin/in-use";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { getSettings } from "@/modules/content/queries";
+import { deleteVendorAction } from "@/modules/crm/actions/vendors";
 import { vendorAccount } from "@/modules/crm/server/lists";
-import { rupees, whatsappLink } from "@/modules/crm/shared";
+import { DELETE_TEXT, rupees, whatsappLink } from "@/modules/crm/shared";
 import { fleetFromRows } from "@/modules/crm/vendor-fleet";
 
 export const metadata = { title: "Vendor" };
@@ -22,7 +25,7 @@ export const metadata = { title: "Vendor" };
  * and payment details at the side. Existing vendors also get a strip with their vehicles, trips and balance.
  */
 export default async function VendorPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin("vendors");
+  const admin = await requireAdmin("vendors");
   const { id } = await params;
   const isNew = id === "new";
   if (!isNew && !/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -69,25 +72,21 @@ export default async function VendorPage({ params }: { params: Promise<{ id: str
   ] : [];
   const about = vendor ? [vendor.contact_person, vendor.city, vendor.phone].filter(Boolean).join(" · ") : "";
   const wa = vendor?.whatsapp || vendor?.phone;
+  // Their payments go with them, so only the owner deletes a vendor who has been paid.
+  const [impact, ownerOnly] = vendor ? await Promise.all([vendorImpact(id), can(admin.role, "system") ? false : vendorHasPayments(id)]) : [null, false];
 
   return (
     <div className="max-w-6xl space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <Link href="/admin/vendors" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">← Vendors</Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{isNew ? "New vendor" : vendor.name}</h1>
-            {vendor && <Badge tone={vendor.is_active ? "green" : "slate"}>{vendor.is_active ? "Active" : "Not active"}</Badge>}
-          </div>
-          <p className="mt-1 text-sm text-muted">{about || "Their details, vehicles, photos and prices, saved together."}</p>
-        </div>
-        {(vendor?.phone || wa) && (
-          <div className="flex flex-wrap gap-2">
-            {vendor?.phone && <Button asChild variant="outline" size="sm"><a href={`tel:${String(vendor.phone).replace(/\s/g, "")}`}><Phone aria-hidden /> Call</a></Button>}
-            {wa && <Button asChild variant="success" size="sm"><a href={whatsappLink(wa, `Hi ${vendor.contact_person || vendor.name}, `)} target="_blank" rel="noopener"><MessageCircle aria-hidden /> WhatsApp</a></Button>}
-          </div>
-        )}
-      </div>
+      <RecordHeader back={{ href: "/admin/vendors", label: "Vendors" }} title={isNew ? "New vendor" : vendor.name}
+        status={vendor ? { tone: vendor.is_active ? "green" : "slate", label: vendor.is_active ? "Active" : "Not active" } : undefined}
+        subtitle={about || "Their details, vehicles, photos and prices, saved together."}
+        actions={vendor ? <>
+          {vendor.phone && <Button asChild variant="outline" size="sm" className="h-10 bg-white max-sm:flex-1"><a href={`tel:${String(vendor.phone).replace(/\s/g, "")}`}><Phone aria-hidden /> Call</a></Button>}
+          {wa && <Button asChild variant="success" size="sm" className="h-10 max-sm:flex-1"><a href={whatsappLink(wa, `Hi ${vendor.contact_person || vendor.name}, `)} target="_blank" rel="noopener"><MessageCircle aria-hidden /> WhatsApp</a></Button>}
+          <DeleteRecord noun="vendor" name={vendor.name} impact={impact} action={deleteVendorAction.bind(null, id)} doneHref="/admin/vendors"
+            blocked={ownerOnly ? `${OWNER_ONLY.vendor} To stop offering this vendor, switch off Active.` : null}
+            description={DELETE_TEXT.vendor} />
+        </> : undefined} />
       {stats.length > 0 && <StatStrip label="Vendor summary" stats={stats} />}
       <VendorForm key={vendor?.updated_at ?? "new"} id={isNew ? null : id} initial={initial} models={models ?? []}
         packages={settings.booking.localPackages} canUpload={canUpload} />

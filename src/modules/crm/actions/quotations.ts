@@ -4,13 +4,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { audit } from "@/modules/admin/audit";
 import { computeTotals, documentSeries } from "../documents/model";
 import { customerSchema, tripFormSchema } from "../schemas";
 import { getBillingSettings } from "../server/billing";
 import { createStaffBooking, normalisePhone, upsertLead } from "../server/bookings";
-import { dbError, fail, invalid, nextNumber, type Result } from "../server/common";
-import { SERVICE_TYPES, emptyTrip, type ServiceType, type TripForm } from "../shared";
+import { dbError, fail, invalid, nextNumber, refreshBooking, releaseNumber, type Result } from "../server/common";
+import { SERVICE_TYPES, isoToIst, tripFromJourney, type ServiceType, type TripForm, tripFormFrom } from "../shared";
+import { shareLinkAction } from "./documents";
 
 const id = z.string().uuid();
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -58,13 +60,25 @@ export async function saveQuotationAction(raw: unknown): Promise<Result> {
     valid_until: v.validUntil, notes: v.notes || null, is_test: v.isTest,
   };
   if (v.id) {
-    const { data: cur } = await db.from("quotations").select("status").eq("id", v.id).maybeSingle();
+    const { data: cur } = await db.from("quotations").select("status, lines, discount, valid_until, notes, trip, model_id, service_type, booking_id").eq("id", v.id).maybeSingle();
     if (!cur) return fail("Quotation not found.");
     if (cur.status === "accepted") return fail("This quotation is accepted and turned into a booking. Make a new quotation for changes.");
-    const { error } = await db.from("quotations").update(fields).eq("id", v.id);
+    // A change the customer hasn't seen puts a sent (or answered) quotation back to Draft until it is sent again.
+    const seen = (q: { lines: unknown; discount: unknown; valid_until: unknown; notes: unknown; trip: unknown; model_id: unknown; service_type: unknown }) => {
+      const tr = tripFormFrom(q.trip);
+      return JSON.stringify([
+        ((q.lines ?? []) as { label: string; detail?: string; amount: number }[]).map((l) => [l.label, l.detail ?? "", Number(l.amount)]),
+        Number(q.discount ?? 0), q.valid_until ?? null, q.notes ?? null, q.model_id ?? null, q.service_type,
+        [tr.pickup, tr.destination, tr.startAt, tr.endAt, tr.passengers],
+      ]);
+    };
+    const backToDraft = seen(cur) !== seen(fields) && ["sent", "rejected", "expired"].includes(cur.status);
+    const { error } = await db.from("quotations").update({ ...fields, ...(backToDraft ? { status: "draft" } : {}) }).eq("id", v.id);
     if (error) return fail("Could not save the quotation.");
-    await audit(admin, "update", "quotations", v.id, { total: t.total });
+    await audit(admin, "update", "quotations", v.id, { total: t.total, backToDraft });
     revalidatePath(`/admin/quotations/${v.id}`);
+    revalidatePath("/admin/quotations");
+    refreshBooking(cur.booking_id);
     return { ok: true, id: v.id };
   }
   let number: string;
@@ -96,6 +110,153 @@ export async function setQuotationStatusAction(raw: unknown): Promise<Result> {
   return { ok: true };
 }
 
+/**
+ * Delete a quotation made by mistake or no longer wanted. Only the owner can delete one the customer accepted, and
+ * the booking keeps its price. A quotation sent from a booking leaves that booking without one, so its Create
+ * quotation step comes back, and an enquiry with no quotation left goes back to Contacted. The number is handed back
+ * when it was the last one issued.
+ */
+export async function deleteQuotationAction(quotationId: string): Promise<Result> {
+  const admin = await requireAdmin("crm");
+  if (!id.safeParse(quotationId).success) return fail("Invalid quotation.");
+  const db = serviceClient();
+  const { data: q } = await db.from("quotations").select("number, status, booking_id, enquiry_id, total").eq("id", quotationId).maybeSingle();
+  if (!q) return fail("This quotation is already deleted.");
+  // An accepted quotation is part of a booking's record. The booking keeps its price without it.
+  if (q.status === "accepted" && !can(admin.role, "system")) return fail("This quotation became a booking. Only the owner can delete it.");
+  const { error } = await db.from("quotations").delete().eq("id", quotationId);
+  if (error) return fail(dbError(error.message, "Could not delete the quotation."));
+  await releaseNumber(q.number);
+  if (q.enquiry_id) {
+    const { count } = await db.from("quotations").select("id", { count: "exact", head: true }).eq("enquiry_id", q.enquiry_id);
+    if (!count) await db.from("enquiries").update({ status: "contacted" }).eq("id", q.enquiry_id).eq("status", "quoted");
+    revalidatePath(`/admin/enquiries/${q.enquiry_id}`);
+  }
+  await audit(admin, "delete", "quotations", quotationId, { number: q.number, total: q.total, bookingId: q.booking_id, enquiryId: q.enquiry_id });
+  refreshBooking(q.booking_id);
+  revalidatePath("/admin/quotations");
+  return { ok: true };
+}
+
+const leadQuoteSchema = z.object({
+  enquiryId: id,
+  modelId: z.string().uuid("Choose the vehicle"),
+  lines: z.array(z.object({
+    label: z.string().trim().min(1, "Add what this is for").max(200),
+    amount: z.coerce.number().min(0, "Can't be negative").max(10_000_000, "Too large"),
+  }).strict()).min(1, "Add the price").max(20),
+  offer: z.coerce.number().min(0, "Can't be negative").max(10_000_000, "Too large").nullable(),
+  validDays: z.coerce.number().int().min(1).max(90),
+  notes: z.string().trim().max(2000).default(""),
+}).strict();
+
+/**
+ * "Create quotation" on a lead. Staff type only the price lines (an amount each, no quantity), an optional offer price
+ * and how long it stays valid; the customer and trip come from the enquiry. It is saved as sent, the lead moves to
+ * Quoted, and the WhatsApp message and PDF link come back for sharing straight away.
+ */
+export async function createLeadQuotationAction(raw: unknown): Promise<Result<{ number: string; total: number; url: string; message: string; phone: string }>> {
+  await requireAdmin("crm");
+  const p = leadQuoteSchema.safeParse(raw);
+  if (!p.success) return invalid(p.error);
+  const v = p.data;
+  const subtotal = v.lines.reduce((s, l) => s + l.amount, 0);
+  if (subtotal <= 0) return fail("Enter the price.", { "lines.0.amount": "Enter the price" });
+  if (v.offer != null && v.offer > subtotal) return fail("The offer price is more than the amount.", { offer: "More than the amount" });
+  const db = serviceClient();
+  const { data: e } = await db.from("enquiries")
+    .select("id, trip_type, service_type, journey, pickup_address, passenger_count, capacity, is_test, lead:guest_leads(full_name, phone, email, company, billing_address, gstin)")
+    .eq("id", v.enquiryId).maybeSingle();
+  if (!e) return fail("Enquiry not found.");
+  const lead = e.lead as unknown as { full_name: string; phone: string; email: string | null; company: string | null; billing_address: string | null; gstin: string | null } | null;
+  if (!lead) return fail("This enquiry has no customer.");
+  const journey = (e.journey ?? null) as Record<string, unknown> | null;
+  const trip: TripForm = {
+    ...tripFromJourney(journey, e.pickup_address ?? ""),
+    passengers: e.passenger_count ?? e.capacity ?? null,
+    extra: (journey?.extra as Record<string, string> | undefined) ?? {},
+  };
+  if (!trip.startAt) return fail("Add the travel date on this enquiry and save it first.");
+  if (trip.pickup.trim().length < 2) return fail("Add the pickup place on this enquiry and save it first.");
+  const validUntil = new Date(Date.parse(`${today()}T00:00:00Z`) + v.validDays * 86_400_000).toISOString().slice(0, 10);
+  const saved = await saveQuotationAction({
+    id: null, enquiryId: e.id,
+    customer: { name: lead.full_name, phone: lead.phone, email: lead.email ?? "", company: lead.company ?? "", address: lead.billing_address ?? "", gstin: lead.gstin ?? "", state: "", stateCode: "" },
+    serviceType: (e.service_type ?? e.trip_type ?? "round_trip") as ServiceType,
+    modelId: v.modelId, trip,
+    lines: v.lines.map((l) => ({ label: l.label, detail: "", amount: l.amount })),
+    discount: v.offer != null ? Math.round((subtotal - v.offer) * 100) / 100 : 0,
+    validUntil, notes: v.notes, isTest: Boolean(e.is_test),
+  });
+  if (!saved.ok) return saved;
+  if (!saved.id) return fail("Could not save the quotation.");
+  await db.from("quotations").update({ status: "sent" }).eq("id", saved.id).eq("status", "draft");
+  const share = await shareLinkAction({ type: "quotation", id: saved.id });
+  if (!share.ok) return fail(`The quotation is saved, but its link couldn't be made: ${share.error}`);
+  const { data: q } = await db.from("quotations").select("number, total").eq("id", saved.id).maybeSingle();
+  revalidatePath(`/admin/enquiries/${e.id}`);
+  revalidatePath("/admin");
+  return { ok: true, id: saved.id, data: { number: q?.number ?? "", total: Number(q?.total ?? 0), url: share.data?.url ?? "", message: share.data?.message ?? "", phone: share.data?.phone ?? lead.phone } };
+}
+
+const bookingQuoteSchema = leadQuoteSchema.omit({ enquiryId: true }).extend({ bookingId: id });
+
+/**
+ * "Create quotation" on a booking that is still a request (Quoted tab). Same form as on a lead; the customer and trip
+ * come from the booking. The quotation is linked to the booking, its total becomes the booking's price (and the
+ * vehicle, if staff changed it), and the WhatsApp message and PDF link come back.
+ */
+export async function createBookingQuotationAction(raw: unknown): Promise<Result<{ number: string; total: number; url: string; message: string; phone: string }>> {
+  await requireAdmin("crm");
+  const p = bookingQuoteSchema.safeParse(raw);
+  if (!p.success) return invalid(p.error);
+  const v = p.data;
+  const subtotal = v.lines.reduce((s, l) => s + l.amount, 0);
+  if (subtotal <= 0) return fail("Enter the price.", { "lines.0.amount": "Enter the price" });
+  if (v.offer != null && v.offer > subtotal) return fail("The offer price is more than the amount.", { offer: "More than the amount" });
+  const db = serviceClient();
+  const { data: b } = await db.from("bookings")
+    .select("id, status, enquiry_id, model_id, service_type, trip_type, journey, pickup_address, passenger_count, start_at, end_at, is_test, guest_name, guest_phone, contact_email, lead:guest_leads(full_name, phone, email, company, billing_address, gstin)")
+    .eq("id", v.bookingId).maybeSingle();
+  if (!b) return fail("Booking not found.");
+  if (b.status !== "pending_confirmation") return fail("This booking has gone past the quotation. Change its price under Details instead.");
+  const lead = b.lead as unknown as { full_name: string; phone: string; email: string | null; company: string | null; billing_address: string | null; gstin: string | null } | null;
+  const journey = (b.journey ?? null) as Record<string, unknown> | null;
+  const trip: TripForm = {
+    ...tripFromJourney(journey, b.pickup_address ?? ""),
+    passengers: b.passenger_count ?? null,
+    extra: (journey?.extra as Record<string, string> | undefined) ?? {},
+  };
+  if (!trip.startAt) trip.startAt = isoToIst(b.start_at);
+  if (!trip.endAt && b.trip_type === "round_trip") trip.endAt = isoToIst(b.end_at);
+  if (trip.pickup.trim().length < 2) trip.pickup = b.pickup_address || "To be confirmed";
+  const validUntil = new Date(Date.parse(`${today()}T00:00:00Z`) + v.validDays * 86_400_000).toISOString().slice(0, 10);
+  const saved = await saveQuotationAction({
+    id: null, enquiryId: b.enquiry_id ?? null,
+    customer: {
+      name: lead?.full_name ?? b.guest_name, phone: lead?.phone ?? b.guest_phone ?? "", email: lead?.email ?? b.contact_email ?? "",
+      company: lead?.company ?? "", address: lead?.billing_address ?? "", gstin: lead?.gstin ?? "", state: "", stateCode: "",
+    },
+    serviceType: (b.service_type ?? b.trip_type ?? "round_trip") as ServiceType,
+    modelId: v.modelId, trip,
+    lines: v.lines.map((l) => ({ label: l.label, detail: "", amount: l.amount })),
+    discount: v.offer != null ? Math.round((subtotal - v.offer) * 100) / 100 : 0,
+    validUntil, notes: v.notes, isTest: Boolean(b.is_test),
+  });
+  if (!saved.ok) return saved;
+  if (!saved.id) return fail("Could not save the quotation.");
+  const { data: q } = await db.from("quotations").update({ status: "sent", booking_id: b.id }).eq("id", saved.id).select("number, total").single();
+  const { error } = await db.from("bookings").update({
+    quotation_id: saved.id, customer_total: q?.total ?? null, ...(v.modelId !== b.model_id ? { model_id: v.modelId } : {}),
+  }).eq("id", b.id);
+  if (error) return fail("The quotation is saved, but the booking couldn't be updated with its price. Set the price under Details.");
+  const share = await shareLinkAction({ type: "quotation", id: saved.id });
+  if (!share.ok) return fail(`The quotation is saved, but its link couldn't be made: ${share.error}`);
+  refreshBooking(b.id);
+  revalidatePath("/admin/bookings");
+  return { ok: true, id: saved.id, data: { number: q?.number ?? "", total: Number(q?.total ?? 0), url: share.data?.url ?? "", message: share.data?.message ?? "", phone: share.data?.phone ?? b.guest_phone ?? "" } };
+}
+
 /** Customer said yes: make the booking at the quoted price and link both ways. */
 export async function convertQuotationAction(raw: unknown): Promise<Result> {
   const admin = await requireAdmin("crm");
@@ -106,7 +267,7 @@ export async function convertQuotationAction(raw: unknown): Promise<Result> {
   if (!q) return fail("Quotation not found.");
   if (q.status === "accepted" || q.booking_id) return fail("This quotation is already a booking.");
   if (!q.model_id) return fail("Choose the vehicle on the quotation first.");
-  const trip: TripForm = { ...emptyTrip(), ...(q.trip ?? {}) };
+  const trip: TripForm = tripFormFrom(q.trip);
   if (!trip.startAt) return fail("Add the trip date and time on the quotation first.");
   try {
     const b = await createStaffBooking({

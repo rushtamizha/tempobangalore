@@ -92,15 +92,15 @@ export function DateTimeInput({ value, onChange, onBlur, min, max, inputProps, t
           type="button"
           {...inputProps}
           className={cn(
-            "@container flex h-12 w-full items-center gap-2.5 rounded-xl border border-line bg-white pr-3 pl-3.5 text-left text-[15px] transition-colors hover:border-brand-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none aria-[invalid=true]:border-red-400 aria-[invalid=true]:bg-red-50/40",
+            "@container flex h-[var(--ctl-h)] w-full items-center gap-2.5 rounded-[var(--ctl-r)] border border-line bg-white pr-3 pl-3.5 text-left text-[length:var(--ctl-fs)] transition-colors hover:border-brand-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 focus:outline-none aria-[invalid=true]:border-red-400 aria-[invalid=true]:bg-red-50/40",
             open && "border-brand-500 ring-4 ring-brand-100",
           )}
         >
-          <CalendarClock className="size-4 shrink-0 text-amber-500" aria-hidden />
+          <CalendarClock className="size-4 shrink-0 text-[color:var(--ctl-icon)]" aria-hidden />
           <span className={cn("truncate", value ? "text-ink" : "text-muted/70")}>{value ? <Label v={value} /> : <><span className="@min-[10rem]:hidden">Date & time</span><span className="hidden @min-[10rem]:inline">Select date & time</span></>}</span>
         </button>
       </DialogTrigger>
-      <DialogContent title={title} description="All times are India Standard Time (IST)." side="bottom" className="dialog-anim md:max-w-2xl">
+      <DialogContent title={title} description="All times are India Standard Time (IST)." side="bottom" className="dialog-anim sm:max-w-2xl">
           {quick.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-1.5">
               {quick.map((q) => (

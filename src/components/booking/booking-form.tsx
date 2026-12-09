@@ -59,6 +59,29 @@ const resolver: Resolver<FormValues> = async (values) => {
   return { values: {}, errors: errors as never };
 };
 
+/** Pill switch above the fields for a tab's two kinds of trip: round trip or one way, airport pickup or drop. */
+function ModeToggle<T extends string>({ label, layoutId, value, onChange, options }: {
+  label: string; layoutId: string; value: T; onChange: (v: T) => void;
+  /** `short` replaces the label on phones so the switch never runs past the card. */
+  options: { value: T; label: string; short?: string; icon: typeof Plane; color: string }[];
+}) {
+  return (
+    <m.div initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }} role="radiogroup" aria-label={label} className="mb-4 inline-flex gap-1 rounded-full border border-line p-1">
+      {options.map(({ value: key, label: text, short, icon: Icon, color }) => {
+        const active = value === key;
+        return (
+          <button key={key} type="button" role="radio" aria-checked={active} onClick={() => onChange(key)}
+            className={cn("relative inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors", active ? "text-brand-700" : "text-muted hover:text-ink")}>
+            {active && <m.span layoutId={layoutId} className="absolute inset-0 -z-0 rounded-full bg-brand-50 ring-1 ring-brand-200" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+            <Icon className={cn("relative size-4", color)} aria-hidden />
+            {short ? <><span className="relative sm:hidden">{short}</span><span className="relative max-sm:hidden">{text}</span></> : <span className="relative">{text}</span>}
+          </button>
+        );
+      })}
+    </m.div>
+  );
+}
+
 export function BookingForm({
   initial, airports, booking, mode = "start", onDone, compact, onJourney, layout = "row",
 }: {
@@ -75,7 +98,6 @@ export function BookingForm({
 }) {
   const { pending, start, push, refresh } = useTransitionRouter();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [locateError, setLocateError] = useState<Partial<Record<"pickup" | "destination" | "location", string>>>({});
   const firstAirport = airports[0];
   const init = initial as FormValues | undefined;
   const stack = layout === "stack";
@@ -118,15 +140,14 @@ export function BookingForm({
     });
   });
 
-  const place = (name: "pickup" | "destination" | "location", label: string, placeholder: string, allowCurrent = false, tone: "pickup" | "drop" = "pickup") => (
+  const place = (name: "pickup" | "destination" | "location", label: string, placeholder: string, tone: "pickup" | "drop" = "pickup") => (
     <Controller
       control={control}
       name={name}
       render={({ field }) => (
-        <Field label={label} error={locateError[name] ?? errors[name]?.message} valid={ok(name)} required className={lay("min-w-0 flex-1", "min-w-0 sm:order-3")}>
+        <Field label={label} error={errors[name]?.message} valid={ok(name)} required className={lay("min-w-0 flex-1", "min-w-0 sm:order-3")}>
           {(a) => (
-            <LocationInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} placeholder={placeholder} allowCurrent={allowCurrent} tone={tone} inputProps={a}
-              onLocateError={(msg) => setLocateError((m) => ({ ...m, [name]: msg ?? undefined }))} />
+            <LocationInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} placeholder={placeholder} tone={tone} inputProps={a} />
           )}
         </Field>
       )}
@@ -178,26 +199,18 @@ export function BookingForm({
         </Tabs.List>
 
         {tabOf(v.tripType) === "outstation" && (
-          <m.div initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }} role="radiogroup" aria-label="Outstation trip" className="mb-4 inline-flex gap-1 rounded-full border border-line p-1">
-            {(["round_trip", "one_way"] as const).map((t) => {
-              const Icon = t === "round_trip" ? Repeat : MoveRight;
-              const color = t === "round_trip" ? "text-emerald-600" : "text-violet-500";
-              const active = v.tripType === t;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setValue("tripType", t)}
-                  className={cn("relative inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors", active ? "text-brand-700" : "text-muted hover:text-ink")}
-                >
-                  {active && <m.span layoutId="outstation-pill" className="absolute inset-0 -z-0 rounded-full bg-brand-50 ring-1 ring-brand-200" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
-                  <Icon className={cn("relative size-4", color)} aria-hidden /> <span className="relative">{TRIP_LABELS[t]}</span>
-                </button>
-              );
-            })}
-          </m.div>
+          <ModeToggle label="Outstation trip" layoutId="outstation-pill" value={v.tripType as "round_trip" | "one_way"} onChange={(t) => setValue("tripType", t)}
+            options={[
+              { value: "round_trip", label: TRIP_LABELS.round_trip, icon: Repeat, color: "text-emerald-600" },
+              { value: "one_way", label: TRIP_LABELS.one_way, icon: MoveRight, color: "text-violet-500" },
+            ]} />
+        )}
+        {v.tripType === "airport" && (
+          <ModeToggle label="Airport transfer" layoutId="airport-pill" value={v.direction ?? "pickup"} onChange={(d) => setValue("direction", d)}
+            options={[
+              { value: "pickup", label: "Airport pickup", short: "Pickup", icon: PlaneLanding, color: "text-sky-500" },
+              { value: "drop", label: "Airport drop", short: "Drop", icon: PlaneTakeoff, color: "text-sky-500" },
+            ]} />
         )}
 
         <AnimatePresence mode="wait" initial={false}>
@@ -211,8 +224,8 @@ export function BookingForm({
         >
           {(v.tripType === "round_trip" || v.tripType === "one_way") && (
             <>
-              {place("pickup", "Pickup", "Search area", true)}
-              {place("destination", "Destination", "Where to?", false, "drop")}
+              {place("pickup", "Pickup", "Search address or area")}
+              {place("destination", "Destination", "Where to?", "drop")}
               {when("pickupAt", "Pickup date & time", v.tripType === "one_way")}
               {v.tripType === "round_trip" && when("returnAt", "Return date & time")}
             </>
@@ -220,7 +233,7 @@ export function BookingForm({
 
           {v.tripType === "local" && (
             <>
-              {place("pickup", "Pickup", "Search area", true)}
+              {place("pickup", "Pickup", "Search address or area")}
               <Controller
                 control={control}
                 name="packageKey"
@@ -240,25 +253,15 @@ export function BookingForm({
 
           {v.tripType === "airport" && (
             <>
-              <fieldset className={lay("flex flex-col gap-1.5 lg:w-48", "flex min-w-0 flex-col gap-1.5 sm:order-1")}>
-                <legend className="mb-1.5 text-[13px] font-semibold text-ink/80">Transfer</legend>
-                <div className="grid h-12 grid-cols-2 gap-1 rounded-xl bg-surface p-1">
-                  {(["pickup", "drop"] as const).map((d) => (
-                    <label key={d} className={cn("flex cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm font-semibold", v.direction === d ? "bg-white text-brand-600" : "text-muted")}>
-                      <input type="radio" className="sr-only" name="direction" value={d} checked={v.direction === d} onChange={() => setValue("direction", d)} />
-                      {d === "pickup" ? <PlaneLanding className="size-4 text-sky-500" aria-hidden /> : <PlaneTakeoff className="size-4 text-sky-500" aria-hidden />}
-                      {d === "pickup" ? "Pickup" : "Drop"}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              {v.direction === "drop" && place("location", "Pickup location", "Search address", true)}
-              <div className={cn("flex gap-3", lay("lg:w-80", "min-w-0 sm:order-2"))}>
+              {v.direction === "drop" && place("location", "Pickup location", "Search address or area")}
+              {/* Airport and terminal stack on phones and share a line on tablets. On wide screens they join the row sized to
+                  their text; in the two-column pop-up each takes a column, so both rows line up. */}
+              <div className={lay("flex flex-col gap-3 sm:flex-row lg:contents", "flex flex-col gap-3 sm:contents")}>
                 <Controller
                   control={control}
                   name="airportCode"
                   render={({ field }) => (
-                    <Field label={v.direction === "pickup" ? "From airport" : "To airport"} error={errors.airportCode?.message} required className="flex-1">
+                    <Field label={v.direction === "pickup" ? "From airport" : "To airport"} error={errors.airportCode?.message} required className={lay("min-w-0 sm:flex-[3_1_0%] lg:w-52 lg:flex-none", "min-w-0 sm:order-2")}>
                       {(a) => (
                         <Select {...a} value={field.value ?? ""} onValueChange={(val) => { field.onChange(val); setValue("terminal", undefined); }}
                           icon={<Plane className="text-sky-500" />}
@@ -271,7 +274,7 @@ export function BookingForm({
                   control={control}
                   name="terminal"
                   render={({ field }) => (
-                    <Field label="Terminal" error={errors.terminal?.message} valid={ok("terminal")} required className="flex-1">
+                    <Field label="Terminal" error={errors.terminal?.message} valid={ok("terminal")} required className={lay("min-w-0 sm:flex-[2_1_0%] lg:w-36 lg:flex-none", "min-w-0 sm:order-2")}>
                       {(a) => (
                         <Select {...a} value={field.value ?? ""} onValueChange={field.onChange} onBlur={field.onBlur} placeholder="Select"
                           options={(airport?.terminals ?? []).map((t) => ({ value: t, label: t }))} />
@@ -280,7 +283,7 @@ export function BookingForm({
                   )}
                 />
               </div>
-              {v.direction === "pickup" && place("location", "Drop location", "Drop address", false, "drop")}
+              {v.direction === "pickup" && place("location", "Drop location", "Search address or area", "drop")}
               {when("pickupAt", v.direction === "pickup" ? "Flight arrival" : "Pickup date & time")}
             </>
           )}

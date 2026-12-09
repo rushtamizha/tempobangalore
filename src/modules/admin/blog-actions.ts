@@ -1,23 +1,33 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
-import { sanitizeRichText } from "@/lib/security/sanitize";
 import { requireAdmin } from "@/modules/auth/guard";
+import { blocksSchema, blocksToHtml, cleanBlocks, type VehicleNames } from "@/modules/cms/blog-blocks";
 import { textExcerpt } from "@/modules/cms/blog-html";
 import { audit } from "./audit";
 import { parseJsonLd } from "./json-ld";
+import { deleteUnusedImages, imagesIn } from "./media-cleanup";
 import { revalidateContent } from "./revalidate";
+
+/**
+ * Posts sit at /<slug>, so a post can't take the address of another part of the site: the top-level routes and
+ * the legal pages (LEGAL_FALLBACK in components/cms/legal-fallback.tsx).
+ */
+const TAKEN = new Set(["admin", "api", "blog", "book", "booking", "contact", "fleet", "services", "vehicles", "privacy-policy", "terms"]);
 
 const optional = (max: number, label: string) => z.string().trim().max(max, `${label} can be at most ${max} characters`);
 
 const postSchema = z.object({
   title: z.string().trim().min(3, "Add a title").max(140, "Keep the title under 140 characters"),
   slug: z.string().trim().min(2, "Add a URL").max(100, "Keep the URL under 100 characters")
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single hyphens"),
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single hyphens")
+    .refine((s) => !TAKEN.has(s), "Another part of the website uses this URL. Add a word or two."),
   status: z.enum(["draft", "published"]),
   hero_image_url: optional(500, "Image link").refine((v) => !v || v.startsWith("/") || v.startsWith("https://"), "Use an https:// link or a /images/ path"),
-  body: z.string().max(200_000, "The post is too long to save"),
+  intro: optional(300, "Summary"),
+  blocks: blocksSchema,
   meta_title: optional(70, "SEO title"),
   meta_description: optional(170, "Description"),
   tags: z.array(z.string().trim().min(1).max(60)).max(20, "Use up to 20 keywords"),
@@ -28,17 +38,20 @@ const postSchema = z.object({
     question: z.string().trim().min(3, "Each FAQ needs a question").max(300),
     answer: z.string().trim().min(2, "Each FAQ needs an answer").max(3000),
   })).max(40),
-  vehicles: z.array(z.string().regex(/^[a-z0-9-]+$/)).max(40),
-  show_fares: z.boolean(),
 });
 
 export type BlogPostInput = z.input<typeof postSchema>;
-/** On a partial failure the post may already exist, so the error can carry its id. */
-export type BlogSaveResult = { ok: true; id: string } | { ok: false; error: string; fieldErrors?: Record<string, string>; id?: string };
+/**
+ * On a partial failure the post may already exist, so the error can carry its id. `block` is the index of the
+ * content block a `blocks` error is about.
+ */
+export type BlogSaveResult = { ok: true; id: string } | { ok: false; error: string; fieldErrors?: Record<string, string>; block?: number; id?: string };
 
 const uuid = z.string().uuid();
+/** Where a post keeps images: thumbnail, share image, blocks, HTML copy, schema, older sections and FAQ answers. */
+const IMAGE_COLS = "hero_image_url, og_image_url, body, blocks, structured_data, sections:page_sections(data), faqs(answer)";
 
-/** Create or update a blog post with its FAQs, vehicle cards and fare table in one save. */
+/** Create or update a blog post with its blocks and FAQs in one save. */
 export async function saveBlogPost(id: string | null, raw: unknown): Promise<BlogSaveResult> {
   const admin = await requireAdmin("content");
   if (id && !uuid.safeParse(id).success) return { ok: false, error: "Invalid post" };
@@ -46,8 +59,15 @@ export async function saveBlogPost(id: string | null, raw: unknown): Promise<Blo
   const parsed = postSchema.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
-    for (const i of parsed.error.issues) fieldErrors[String(i.path[0])] ??= i.message;
-    return { ok: false, error: "Please fix the highlighted fields", fieldErrors };
+    let block: number | undefined;
+    for (const i of parsed.error.issues) {
+      const [field, index] = i.path;
+      if (field === "blocks" && typeof index === "number") {
+        block ??= index;
+        fieldErrors.blocks ??= `Block ${index + 1}: ${i.message}`;
+      } else fieldErrors[String(field)] ??= i.message;
+    }
+    return { ok: false, error: "Please fix the highlighted fields", fieldErrors, block };
   }
   const v = parsed.data;
   const schema = parseJsonLd(v.structured_data);
@@ -56,9 +76,21 @@ export async function saveBlogPost(id: string | null, raw: unknown): Promise<Blo
   const db = serviceClient();
   const before = id ? (await db.from("pages").select("id, slug, type, status, published_at").eq("id", id).maybeSingle()).data : null;
   if (id && (!before || before.type !== "blog")) return { ok: false, error: "Post not found" };
+  // The images the post shows before this save. Any it drops are deleted once the save is done.
+  const shown = id ? imagesIn((await db.from("pages").select(IMAGE_COLS).eq("id", id).maybeSingle()).data) : new Set<string>();
 
-  // Drop the empty paragraphs the editor leaves at the end.
-  const body = sanitizeRichText(v.body).replace(/(<p>(\s|&nbsp;|<br\s*\/?>)*<\/p>\s*)+$/g, "").trim();
+  const blocks = cleanBlocks(v.blocks);
+  // Vehicle names make the HTML copy's links readable; only needed when the post shows vehicles.
+  const names: VehicleNames = { categories: {}, models: {} };
+  if (blocks.some((b) => b.type === "vehicles")) {
+    const [cats, models] = await Promise.all([
+      db.from("vehicle_categories").select("slug, name").then((r) => r.data ?? []),
+      db.from("vehicle_models").select("slug, name").then((r) => r.data ?? []),
+    ]);
+    for (const c of cats) names.categories[c.slug] = c.name;
+    for (const m of models) names.models[m.slug] = m.name;
+  }
+  const body = blocksToHtml(blocks, names);
   const data: Record<string, unknown> = {
     type: "blog",
     title: v.title,
@@ -66,9 +98,10 @@ export async function saveBlogPost(id: string | null, raw: unknown): Promise<Blo
     slug: v.slug,
     status: v.status,
     hero_image_url: v.hero_image_url || null,
+    blocks,
     body,
-    intro: null,
-    excerpt: v.meta_description || textExcerpt(body) || null,
+    intro: v.intro || null,
+    excerpt: v.intro || v.meta_description || textExcerpt(body) || null,
     meta_title: v.meta_title || null,
     meta_description: v.meta_description || null,
     tags: [...new Set(v.tags)],
@@ -95,28 +128,23 @@ export async function saveBlogPost(id: string | null, raw: unknown): Promise<Blo
     : await db.from("faqs").insert(v.faqs.map((f, i) => ({ page_id: pageId, question: f.question, answer: f.answer, sort_order: i, is_published: true })));
   if (faqErr) return { ok: false, id: pageId, error: "The post was saved but the FAQs were not. Save again to retry." };
 
-  // Vehicle cards and the fare table are the only blocks a post keeps; everything else lives in the body.
-  const { data: oldSections } = await db.from("page_sections").select("kind, heading").eq("page_id", pageId);
-  const heading = (kind: string, fallback: string) => oldSections?.find((s) => s.kind === kind)?.heading ?? fallback;
-  const { data: known } = v.vehicles.length ? await db.from("vehicle_models").select("slug").in("slug", v.vehicles) : { data: [] };
-  const modelSlugs = v.vehicles.filter((s) => known?.some((k) => k.slug === s));
-  const sections = [
-    ...(modelSlugs.length ? [{ kind: "vehicle_cards", heading: heading("vehicle_cards", "Vehicles you can book"), data: { modelSlugs } }] : []),
-    ...(v.show_fares ? [{ kind: "pricing_table", heading: heading("pricing_table", "Current tariff"), data: {} }] : []),
-  ].map((s, i) => ({ ...s, page_id: pageId, is_enabled: true, sort_order: i + 1 }));
-  const { error: secDelErr } = await db.from("page_sections").delete().eq("page_id", pageId);
-  if (!secDelErr && sections.length) await db.from("page_sections").insert(sections);
+  // Older posts kept vehicle cards and other parts as page sections. The editor turned them into blocks, so
+  // they go now; leaving them would show those parts twice.
+  await db.from("page_sections").delete().eq("page_id", pageId);
 
   // Renaming a published post: send the old URL to the new one so links and search results keep working.
   const moved = before && before.slug !== v.slug && before.status === "published";
   if (moved) {
-    await db.from("redirects").delete().eq("from_path", `/blog/${v.slug}`);
-    await db.from("redirects").upsert({ from_path: `/blog/${before.slug}`, to_path: `/blog/${v.slug}`, permanent: true, is_active: true }, { onConflict: "from_path" });
-    await db.from("redirects").update({ to_path: `/blog/${v.slug}` }).eq("to_path", `/blog/${before.slug}`);
+    await db.from("redirects").delete().eq("from_path", `/${v.slug}`);
+    await db.from("redirects").upsert({ from_path: `/${before.slug}`, to_path: `/${v.slug}`, permanent: true, is_active: true }, { onConflict: "from_path" });
+    await db.from("redirects").update({ to_path: `/${v.slug}` }).eq("to_path", `/${before.slug}`);
   }
 
-  await audit(admin, id ? "update" : "create", "pages", pageId, { before, after: { ...data, body: `${body.length} chars`, faqs: v.faqs.length, vehicles: modelSlugs, show_fares: v.show_fares } });
-  revalidateContent(["pages", "faqs"], [`/blog/${v.slug}`, moved ? `/blog/${before.slug}` : "", "/blog", "/", "/sitemap.xml"].filter(Boolean));
+  await audit(admin, id ? "update" : "create", "pages", pageId, { before, after: { ...data, blocks: blocks.length, body: `${body.length} chars`, faqs: v.faqs.length } });
+  revalidateContent(["pages", "faqs"], [`/${v.slug}`, moved ? `/${before.slug}` : "", "/blog", "/", "/sitemap.xml"].filter(Boolean));
+  const kept = imagesIn(data, v.faqs);
+  const dropped = [...shown].filter((i) => !kept.has(i));
+  if (dropped.length) after(() => deleteUnusedImages(dropped));
   return { ok: true, id: pageId };
 }
 
@@ -126,9 +154,14 @@ export async function deleteBlogPost(id: string): Promise<{ ok: true } | { ok: f
   const db = serviceClient();
   const { data: before } = await db.from("pages").select("*").eq("id", id).eq("type", "blog").maybeSingle();
   if (!before) return { ok: false, error: "Post not found" };
+  // Its sections and FAQs are deleted with it, so collect their images first.
+  const { data: parts } = await db.from("pages").select("sections:page_sections(data), faqs(answer)").eq("id", id).maybeSingle();
+  const images = imagesIn(before, parts);
   const { error } = await db.from("pages").delete().eq("id", id);
   if (error) return { ok: false, error: "Could not delete the post" };
   await audit(admin, "delete", "pages", id, { before });
-  revalidateContent(["pages", "faqs"], [`/blog/${before.slug}`, "/blog", "/", "/sitemap.xml"]);
+  revalidateContent(["pages", "faqs"], [`/${before.slug}`, "/blog", "/", "/sitemap.xml"]);
+  // Its images go too, unless other content still shows them.
+  if (images.size) after(() => deleteUnusedImages(images));
   return { ok: true };
 }

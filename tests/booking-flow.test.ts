@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn, revalidateTag: vi.fn(), revalidatePath: vi.fn() }));
-vi.mock("@/lib/env", () => ({ env: { ADMIN_NOTIFY_EMAIL: "ops@ttbooking.in" }, isSupabaseConfigured: true, adminEmailAllowList: [] }));
+vi.mock("@/lib/env", () => ({ env: { ADMIN_NOTIFY_EMAIL: "ops@ttbooking.in" }, isSupabaseConfigured: true }));
 vi.mock("@/lib/security/rate-limit", () => ({ rateLimit: vi.fn(async () => true) }));
 vi.mock("@/modules/email/outbox", () => ({ processOutbox: vi.fn() }));
 vi.mock("@/modules/fares/distance", () => ({ roadDistanceKm: async () => null }));
@@ -80,6 +80,16 @@ describe("enquiry step", () => {
     expect(token).toBeTruthy();
     expect(args.p.access_token_hash).toBe(hashToken(token));
     expect(JSON.stringify(args)).not.toContain(token); // raw token never stored
+  });
+
+  it("takes the pickup address from the place picked in the search", async () => {
+    rpc.mockResolvedValue({ data: [{ enquiry_id: "e2", created: true }], error: null });
+    const base = { categorySlug: "tempo-traveller", fullName: "Asha Rao", phone: "9876543210", email: "asha@example.com", website: "", startedAt: Date.now() - 10_000 };
+    expect(await actions.submitEnquiry({ ...base, idempotencyKey: crypto.randomUUID(), journey })).toMatchObject({ ok: true });
+    expect(rpc.mock.calls[0]![1].p.pickup_address).toBe("Koramangala, Bengaluru");
+    const airport = { tripType: "airport", direction: "pickup", airportCode: "BLR", terminal: "Terminal 1", location: { label: "Whitefield, Bengaluru" }, pickupAt: day(10, 9) };
+    expect(await actions.submitEnquiry({ ...base, idempotencyKey: crypto.randomUUID(), journey: airport })).toMatchObject({ ok: true });
+    expect(rpc.mock.calls[1]![1].p.pickup_address).toBe("Whitefield, Bengaluru");
   });
 
   it("rejects bots via honeypot", async () => {

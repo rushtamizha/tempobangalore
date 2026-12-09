@@ -30,12 +30,12 @@ function useSaver(key: "site" | "booking", initial: unknown, current: unknown) {
 }
 
 // Settings fields share the admin FormRow layout.
-const L = ({ label, children, wide, err }: { label: string; children: React.ReactNode; wide?: boolean; err?: string }) => (
-  <FormRow label={label} wide={wide} error={err}>{children}</FormRow>
+const L = ({ label, children, wide, err, help }: { label: string; children: React.ReactNode; wide?: boolean; err?: string; help?: string }) => (
+  <FormRow label={label} wide={wide} error={err} help={help}>{children}</FormRow>
 );
 const Group = ({ title, children, cols = 2 }: { title: string; children: React.ReactNode; cols?: 2 | 3 }) => (
-  <div className="border-t border-line/70 pt-5 first:border-0 first:pt-0">
-    <h3 className="mb-4 text-xs font-semibold tracking-[0.08em] text-muted uppercase">{title}</h3>
+  <div className="border-t border-line pt-5 first:border-0 first:pt-0">
+    <h3 className="mb-4 text-xs font-medium text-muted">{title}</h3>
     <div className={`grid grid-cols-1 gap-4 ${cols === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>{children}</div>
   </div>
 );
@@ -76,8 +76,11 @@ export function SiteSettingsForm({ initial }: { initial: SiteSettings }) {
         {(["instagram", "facebook", "youtube", "x"] as const).map((k) => (
           <L key={k} label={k} err={e[`socials.${k}`]}><Input value={s.socials[k] ?? ""} placeholder="https://" onChange={(x) => set("socials", { ...s.socials, [k]: x.target.value })} /></L>
         ))}
-        <L label="Google reviews link (optional)" wide err={e.googleReviewsUrl}><Input value={s.googleReviewsUrl} placeholder="https://g.page/…" onChange={(x) => set("googleReviewsUrl", x.target.value)} /></L>
-        <div className="rounded-xl border border-line/80 bg-surface/40 px-3.5 py-3 md:col-span-2">
+        <L label="Google review link" wide err={e.googleReviewsUrl}
+          help={`Copy it from "Ask for reviews" in your Google Business Profile. The home page's "Review us on Google" button opens it.`}>
+          <Input value={s.googleReviewsUrl} placeholder="https://g.page/r/…/review" onChange={(x) => set("googleReviewsUrl", x.target.value)} />
+        </L>
+        <div className="rounded-xl border border-line bg-surface/40 px-3.5 py-3 md:col-span-2">
           <Switch checked={rating} onCheckedChange={setRating} label="Show Google rating" description="Only enter your genuine, current rating from your Google Business profile." />
         </div>
         {rating && (

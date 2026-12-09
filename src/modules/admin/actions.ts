@@ -1,12 +1,19 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
 import { sanitizeRichText } from "@/lib/security/sanitize";
 import { requireAdmin } from "@/modules/auth/guard";
 import { processOutbox, requeueEmail } from "@/modules/email/outbox";
+import { deleteCustomerAction } from "@/modules/crm/actions/customers";
+import { deleteVendorAction } from "@/modules/crm/actions/vendors";
+import { can } from "@/modules/auth/permissions";
 import { audit } from "./audit";
+import { driverHasPayments, OWNER_ONLY } from "./in-use";
+import { deleteUnusedImages, droppedImages, imagesIn } from "./media-cleanup";
+import { purgeCategory, purgeDriver, purgeVehicleType, type PurgedContent } from "./purge";
 import { getResource, inScope, resourcePerm, resourceSchema } from "./resources";
 import { revalidateContent } from "./revalidate";
 
@@ -16,7 +23,7 @@ const uuid = z.string().uuid();
 
 function pgError(message: string) {
   if (message.includes("duplicate key")) return "A record with this value already exists (check slug / code).";
-  if (message.includes("violates foreign key")) return "This record is referenced elsewhere and can't be removed.";
+  if (message.includes("violates foreign key")) return "Other records still use this one, so it can't be deleted.";
   if (message.includes("violates check constraint")) return "Some values are out of the allowed range.";
   return "Save failed. Please check the values and try again.";
 }
@@ -43,7 +50,6 @@ export async function saveRecord(resourceKey: string, id: string | null, values:
   const before = id ? (await db.from(def.table).select("*").eq("id", id).maybeSingle()).data : null;
   if (id && !inScope(def, before)) return { ok: false, error: "Record not found" };
   if (def.table === "vehicles" && typeof data.registration_no === "string") data.registration_no = data.registration_no.trim().toUpperCase().replace(/\s+/g, " ");
-  if (def.table === "pages" && before?.published_at && data.status === "published") data.published_at = before.published_at;
 
   const res = id
     ? await db.from(def.table).update(data).eq("id", id).select("id").single()
@@ -51,24 +57,84 @@ export async function saveRecord(resourceKey: string, id: string | null, values:
   if (res.error) return { ok: false, error: pgError(res.error.message) };
 
   await audit(admin, id ? "update" : "create", def.table, res.data.id, { before, after: data });
-  const paths = def.table === "pages" ? [before?.slug ? `/${before.slug}` : "", `/${data.slug}`, `/blog/${data.slug}`, "/sitemap.xml"].filter(Boolean) : [];
-  revalidateContent(def.tags, paths);
+  revalidateContent(def.tags);
+  // A removed or replaced image goes from Cloudinary and the media list, unless other content still shows it.
+  const dropped = before ? droppedImages(before, { ...before, ...data }) : [];
+  if (dropped.length) after(() => deleteUnusedImages(dropped));
   return { ok: true, id: res.data.id };
 }
+
+/**
+ * Records that take website content with them when deleted (purge.ts): a category its vehicles, a vehicle its
+ * photos, prices, page and bookings. A driver takes the payments made to them. Everything else is one row, and the
+ * database clears links to it.
+ */
+const PURGE: Record<string, (id: string) => Promise<PurgedContent>> = {
+  vehicle_categories: purgeCategory,
+  vehicle_models: purgeVehicleType,
+};
+
+/** A deleted log entry is noted in brief. Copying it whole into the audit log would keep the space it took. */
+const LOG_SUMMARY: Record<string, string[]> = {
+  audit_logs: ["created_at", "actor_email", "action", "entity", "entity_id"],
+  email_outbox: ["created_at", "to_email", "subject", "status"],
+};
 
 export async function deleteRecord(resourceKey: string, id: string): Promise<AdminResult> {
   const def = getResource(resourceKey);
   if (!def?.canDelete) return { ok: false, error: "Not allowed" };
-  const admin = await requireAdmin(resourcePerm(def));
+  const admin = await requireAdmin(def.deletePerm ?? resourcePerm(def));
   if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid id" };
+  // Vendors and customers have their own delete, shared with their pages.
+  if (def.table === "vendors") return deleteVendorAction(id);
+  if (def.table === "guest_leads") return deleteCustomerAction(id);
   const db = serviceClient();
   const { data: before } = await db.from(def.table).select("*").eq("id", id).maybeSingle();
   if (!inScope(def, before)) return { ok: false, error: "Record not found" };
-  const { error } = await db.from(def.table).delete().eq("id", id);
-  if (error) return { ok: false, error: pgError(error.message) };
-  await audit(admin, "delete", def.table, id, { before });
-  revalidateContent(def.tags);
+
+  const purge = PURGE[def.table];
+  let purged: PurgedContent | null = null;
+  if (def.table === "drivers") {
+    // Payment history goes only on the owner's say.
+    if (!can(admin.role, "system") && (await driverHasPayments(id))) return { ok: false, error: OWNER_ONLY.driver };
+    const failed = await purgeDriver(id);
+    if (failed) return { ok: false, error: failed };
+  } else if (purge) {
+    const result = await purge(id);
+    if (result.error) {
+      // Part of it may be gone already. The images of what's gone still leave Cloudinary.
+      if (result.images.size) after(() => deleteUnusedImages(result.images));
+      return { ok: false, error: result.error };
+    }
+    purged = result;
+  } else {
+    const { error } = await db.from(def.table).delete().eq("id", id);
+    if (error) return { ok: false, error: pgError(error.message) };
+  }
+
+  const summary = LOG_SUMMARY[def.table];
+  await audit(admin, "delete", def.table, id, { before: summary && before ? Object.fromEntries(summary.map((k) => [k, before[k]])) : before });
+  revalidateContent(purged ? [...def.tags, "fleet", "pricing", "home", ...(purged.pages ? ["pages"] : [])] : def.tags);
+  // Its images go from Cloudinary and the media list too, unless other content still shows them.
+  const images = new Set([...imagesIn(before), ...(purged?.images ?? [])]);
+  if (images.size) after(() => deleteUnusedImages(images));
   return { ok: true };
+}
+
+/** Owner only: clear Email logs or Audit logs older than three months, to free space. Queued emails are kept. */
+export async function clearOldLogs(resourceKey: "email-logs" | "audit-logs"): Promise<AdminResult & { removed?: number }> {
+  const admin = await requireAdmin("system");
+  const def = getResource(resourceKey);
+  if (!def || (def.table !== "email_outbox" && def.table !== "audit_logs")) return { ok: false, error: "Not allowed" };
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - 3);
+  let q = serviceClient().from(def.table).delete({ count: "exact" }).lt("created_at", cutoff.toISOString());
+  if (def.table === "email_outbox") q = q.in("status", ["sent", "failed", "dead"]);
+  const { error, count } = await q;
+  if (error) return { ok: false, error: "Could not clear the old entries. Try again." };
+  await audit(admin, "clear_old", def.table, null, { olderThan: cutoff.toISOString().slice(0, 10), removed: count ?? 0 });
+  revalidatePath(`/admin/${resourceKey}`);
+  return { ok: true, removed: count ?? 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -116,6 +182,9 @@ export async function saveSettings(key: "site" | "booking", raw: unknown): Promi
   if (error) return { ok: false, error: "Could not save settings" };
   await audit(admin, "update", "settings", key, { before: before?.value, after: parsed.data });
   revalidateContent(["settings"], ["/"]);
+  // A logo or hero image that was removed or replaced.
+  const dropped = droppedImages(before?.value, parsed.data);
+  if (dropped.length) after(() => deleteUnusedImages(dropped));
   return { ok: true };
 }
 
@@ -132,13 +201,6 @@ export async function resendEmailAction(emailId: string): Promise<AdminResult> {
   after(() => processOutbox(5).catch((e) => console.error(e)));
   return { ok: true };
 }
-
-export async function runOutboxNow(): Promise<AdminResult> {
-  await requireAdmin("system");
-  await processOutbox(25);
-  return { ok: true };
-}
-
 // ---------------------------------------------------------------------------
 // Media
 // ---------------------------------------------------------------------------
@@ -147,16 +209,10 @@ export async function registerMedia(raw: unknown): Promise<AdminResult> {
   const { verifyUploadResult } = await import("@/modules/admin/cloudinary");
   const media = verifyUploadResult(raw);
   if (!media) return { ok: false, error: "Upload could not be verified" };
-  const { data, error } = await serviceClient().from("media_assets").upsert({ ...media, uploaded_by: admin.id }, { onConflict: "public_id" }).select("id").single();
+  // uploaded_by points at the old admin_profiles table, which staff logins aren't in; the audit log names the uploader.
+  const { data, error } = await serviceClient().from("media_assets").upsert(media, { onConflict: "public_id" }).select("id").single();
   if (error) return { ok: false, error: "Could not save media" };
   await audit(admin, "upload", "media_assets", data.id, { public_id: media.public_id });
   return { ok: true, id: data.id };
 }
 
-export async function updateMediaAlt(id: string, alt: string): Promise<AdminResult> {
-  const admin = await requireAdmin("content");
-  if (!uuid.safeParse(id).success) return { ok: false, error: "Invalid id" };
-  await serviceClient().from("media_assets").update({ alt: alt.slice(0, 200) }).eq("id", id);
-  await audit(admin, "update", "media_assets", id, { alt });
-  return { ok: true };
-}

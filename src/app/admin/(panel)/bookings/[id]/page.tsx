@@ -1,23 +1,34 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BadgeIndianRupee, CalendarCheck, CalendarClock, CarFront, MessageCircle, Phone, Route, Wallet } from "lucide-react";
+import { BadgeIndianRupee, CalendarCheck, CalendarClock, CarFront, MessageCircle, Phone, Route, Wallet } from "lucide-react";
 import { ResendButton } from "@/components/admin/booking-actions";
 import { BookingForm, type BookingFormValue } from "@/components/admin/crm/booking-form";
 import { ProgressCard, PropertyGrid, SummaryStrip } from "@/components/admin/crm/booking-overview";
 import { ChargesPanel, DocumentsPanel, MoneyPanel, PaymentsPanel, VendorPaymentsPanel } from "@/components/admin/crm/booking-panels";
 import { BookingStatusActions } from "@/components/admin/crm/booking-status-actions";
+import { routeOf as listRoute, whenLabel } from "@/components/admin/crm/list-bits";
+import { QuotationButton, type QuickQuotationProps } from "@/components/admin/crm/quick-quotation";
+import { BookingFlow, type FlowContext, type FlowStep } from "@/components/admin/crm/booking-flow";
 import { RecordProvider, RecordTabs } from "@/components/admin/crm/record-tabs";
 import { TasksPanel } from "@/components/admin/crm/tasks-panel";
 import { statusTone } from "@/components/admin/status-tone";
-import { Panel } from "@/components/admin/ui";
+import { Panel, Plate, RecordHeader } from "@/components/admin/ui";
 import { FareBreakdown } from "@/components/booking/fare-breakdown";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/misc";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { serviceClient } from "@/lib/supabase/admin";
+import { bookingImpact } from "@/modules/admin/in-use";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { describeJourney } from "@/modules/bookings/describe";
-import type { Journey } from "@/modules/bookings/schemas";
+import { journeySchema, type Journey } from "@/modules/bookings/schemas";
+import { quoteAll } from "@/modules/bookings/service";
+import { getFleet, getSettings } from "@/modules/content/queries";
+import { getBillingSettings } from "@/modules/crm/server/billing";
 import { tripDays } from "@/modules/crm/documents/model";
+import { FLOW_NEXT } from "@/modules/crm/stages";
 import { getBookingWorkspace } from "@/modules/crm/server/bookings";
 import { invoiceOptionsFor } from "@/modules/crm/server/invoicing";
 import {
@@ -45,6 +56,20 @@ function routeOf(j: any, pickupAddress: string): { value: string; sub?: string }
   const to = place(j.destination);
   return to ? { value: to, sub: `from ${place(j.pickup) || pickupAddress}` } : { value: place(j.pickup) || pickupAddress };
 }
+/**
+ * Trip details the customer already gave on the website, shown in the Details form until the team saves its own.
+ * The same fallbacks the printed documents use, so the form shows what the invoice and voucher print.
+ */
+function detailsFromJourney(service: ServiceType, j: any): Record<string, string> {
+  if (!j || typeof j !== "object") return {};
+  if (service === "round_trip") return place(j.destination) ? { route: place(j.destination) } : {};
+  if (service === "local") {
+    const [h, k] = String(j.packageKey ?? "").split("-");
+    return h && k ? { packageName: `${h} hrs / ${k} km` } : {};
+  }
+  if (service === "airport" && j.direction !== "drop") return place(j.location) ? { dropAddress: place(j.location) } : {};
+  return {};
+}
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -54,7 +79,13 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   const w = await getBookingWorkspace(id, admin.role);
   if (!w) notFound();
-  const invoiceOptions = w.can.billing ? (await invoiceOptionsFor([id])).get(id) : undefined;
+  const canDelete = can(admin.role, "system");
+  const [invoiceOptions, { site }, billing, deleteImpact] = await Promise.all([
+    w.can.billing ? invoiceOptionsFor([id]).then((o) => o.get(id)) : Promise.resolve(undefined),
+    getSettings(),
+    getBillingSettings(),
+    canDelete ? bookingImpact(id) : Promise.resolve(null),
+  ]);
   const b = w.booking;
   const lead = b.lead as { id: string; full_name: string; phone: string; email: string | null; booking_count: number; company: string | null; gstin: string | null };
   const model = b.model as { name: string; seats: number };
@@ -68,11 +99,21 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     hasVoucher: Boolean(b.voucher_token), hasVendor: Boolean(b.vendor_id), hasVehicleAndDriver: Boolean((b.vehicle_id || b.vehicle_reg) && b.driver_name),
     balanceDue: w.money.balanceDue, vendorBalance: w.money.vendorBalance ?? 0, settled: Boolean(b.settled_at),
   });
+  // What the customer already gave us fills the Details form until a saved value replaces it: how many travel (the
+  // website's passenger list, else their enquiry), their name for the invoice and the trip details documents print.
+  const passengerList = (b.passengers as { full_name: string }[] | null) ?? [];
+  let enquiryPassengers: number | null = null;
+  if (b.passenger_count == null && !passengerList.length && b.enquiry_id) {
+    const { data: enq } = await serviceClient().from("enquiries").select("passenger_count").eq("id", b.enquiry_id).maybeSingle();
+    enquiryPassengers = (enq?.passenger_count as number | null | undefined) ?? null;
+  }
+  const savedDetails = Object.fromEntries(Object.entries((b.trip_details ?? {}) as Record<string, unknown>)
+    .filter(([, val]) => String(val ?? "").trim() !== "").map(([k, val]) => [k, String(val)]));
   const initial: BookingFormValue = {
-    serviceType: service, passengerCount: b.passenger_count ?? null, customerTotal: b.customer_total != null ? Number(b.customer_total) : null,
-    billingName: b.billing_name ?? "", billingCompany: b.billing_company ?? (lead.company ?? ""), billingAddress: b.billing_address ?? (b.lead?.billing_address ?? ""),
+    serviceType: service, passengerCount: b.passenger_count ?? (passengerList.length || enquiryPassengers || null), customerTotal: b.customer_total != null ? Number(b.customer_total) : null,
+    billingName: b.billing_name ?? lead.full_name ?? "", billingCompany: b.billing_company ?? (lead.company ?? ""), billingAddress: b.billing_address ?? (b.lead?.billing_address ?? ""),
     billingGstin: b.billing_gstin ?? (lead.gstin ?? ""), billingState: b.billing_state ?? (b.lead?.state ?? ""), billingStateCode: b.billing_state_code ?? (b.lead?.state_code ?? ""),
-    saveToCustomer: true, tripDetails: Object.fromEntries(Object.entries((b.trip_details ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")])),
+    saveToCustomer: true, tripDetails: { ...detailsFromJourney(service, b.journey), ...savedDetails },
     vendorId: b.vendor_id ?? null, vendorCost: b.vendor_cost != null ? Number(b.vendor_cost) : null,
     vehicleId: b.vehicle_id ?? null, vehicleReg: b.vehicle_reg ?? "", driverId: b.driver_id ?? null, driverName: b.driver_name ?? "", driverPhone: b.driver_phone ?? "",
     startKm: b.start_km ?? null, endKm: b.end_km ?? null, startedAt: isoToIst(b.trip_started_at), endedAt: isoToIst(b.trip_ended_at), internalNotes: b.internal_notes ?? "",
@@ -104,6 +145,104 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     ],
   };
   const route = routeOf(b.journey, b.pickup_address);
+
+  // The booking's next step, in the order of the 13 steps. One blue button at the top runs it the way Create quotation
+  // does: a dialog for the step, then a "done" panel with what goes to the customer. Money steps need billing rights,
+  // paying out needs vendor rights and closing needs finance rights; the trip steps are for everyone.
+  const m = w.money;
+  const paidIn = m.received - m.refunded;
+  const billable = w.can.billing;
+  const uninvoiced = invoiceOptions?.payments.length ?? 0;
+  const finalInvoiced = w.documents.some((d) => d.kind === "invoice" && d.status === "issued" && (d.purpose ?? "final") === "final");
+  // No final invoice is needed when earlier invoices already cover the whole price.
+  const finalNeeded = !finalInvoiced && (invoiceOptions?.final.total ?? 1) > 0.5;
+  const st = b.status as string;
+  const assignStep: FlowStep = {
+    key: "assign",
+    current: {
+      vendorId: initial.vendorId, vendorCost: initial.vendorCost, vehicleId: initial.vehicleId, vehicleReg: initial.vehicleReg,
+      driverId: initial.driverId, driverName: initial.driverName, driverPhone: initial.driverPhone,
+    },
+  };
+  const advanceStep: FlowStep | null = !billable ? null
+    : uninvoiced > 0 && !finalInvoiced ? { key: "advance_invoice" }
+    : paidIn <= 0.5 ? { key: "advance", total: m.expectedTotal }
+    : null;
+  let main: FlowStep | null = null;
+  let side: FlowStep | null = null;
+  if (b.settled_at) {
+    // Settled: nothing left to do.
+  } else if (st === "pending_confirmation") {
+    if (b.quotation) main = advanceStep;
+  } else if (st === "confirmed") {
+    // The advance comes first. For a customer who pays nothing up front, Assign vehicle waits beside it.
+    if (advanceStep) { main = advanceStep; side = assignStep; } else main = assignStep;
+  } else if (st === "assigned") {
+    main = { key: "start", startKm: b.start_km ?? null };
+  } else if (st === "in_progress") {
+    main = {
+      key: "complete", startKm: b.start_km ?? null, hasVendor: Boolean(b.vendor_id), local: service === "local",
+      extraKmRate: fare?.kind === "priced" ? fare.extraKmRate : null, extraHourRate: fare?.kind === "priced" ? fare.extraHourRate : null,
+    };
+  } else if (st === "completed") {
+    const vendorOwed = (m.vendorBalance ?? 0) > 0.5;
+    if (billable && finalNeeded) main = { key: "final_invoice" };
+    else if (billable && m.balanceDue > 0.5) main = { key: "balance", due: m.balanceDue };
+    else if (w.can.vendors && b.vendor && vendorOwed) main = { key: "pay_vendor", vendorId: b.vendor.id, vendorName: b.vendor.name, owed: m.vendorPayable ?? 0, paid: m.vendorPaid ?? 0 };
+    else if (w.can.finance && m.balanceDue <= 0.5 && !vendorOwed) {
+      main = { key: "close", profit: m.profit ?? null, revenue: m.revenue ?? null, costs: m.revenue != null && m.profit != null ? m.revenue - m.profit : null };
+    }
+    // Our own driver's pay is optional (some are on a salary), so it waits beside the main step until something is paid.
+    if (w.can.vendors && !b.vendor_id && b.driver_id && !m.driverPaid) side = { key: "pay_driver", driverId: b.driver_id, driverName: b.driver_name || "Driver" };
+  }
+
+  // While the booking is a request: Create quotation, then Send quotation, plain once the advance step takes over.
+  let quotationButton: ReactNode = null;
+  if (b.status === "pending_confirmation") {
+    const fleet = await getFleet();
+    const fares = new Map<string, number>();
+    const parsed = journeySchema.safeParse(b.journey);
+    if (parsed.success) {
+      try {
+        const { results } = await quoteAll(parsed.data);
+        for (const r of results) if (r.fare.kind === "priced") fares.set(r.model.id, billing.gstRegistered ? r.fare.taxableAmount : r.fare.total);
+      } catch (err) {
+        console.error("Website fares unavailable", err instanceof Error ? err.message : err);
+      }
+    }
+    const quotation = b.quotation as { id: string; number: string | null } | null;
+    const quote: QuickQuotationProps = {
+      target: { kind: "booking", id: b.id },
+      vehicles: fleet.models.filter((vm) => vm.availability !== "hidden").map((vm) => ({ id: vm.id, name: vm.name, seats: vm.seats, fare: fares.get(vm.id) ?? null })),
+      defaultVehicleId: b.model_id,
+      serviceLabel: SERVICE_LABEL[service],
+      trip: [
+        [SERVICE_LABEL[service], listRoute(b.journey)].filter(Boolean).join(" · "),
+        `${whenLabel(b.start_at)}${b.trip_type === "round_trip" ? ` to ${whenLabel(b.end_at)}` : ""}`,
+        b.passenger_count ? `${b.passenger_count} people` : "",
+      ].filter(Boolean),
+      gst: { registered: billing.gstRegistered, rate: billing.gstRate },
+      validDays: billing.quoteValidDays || 7,
+    };
+    quotationButton = <QuotationButton quotation={quotation ? { id: quotation.id, number: quotation.number ?? "draft" } : null} quote={quote} secondary={Boolean(quotation) && main !== null} />;
+  }
+
+  const flowCtx: FlowContext = {
+    bookingId: b.id, reference: b.reference, customer: { name: lead.full_name, phone: b.guest_phone }, siteName: site.name,
+    upi: { id: billing.bank?.upiId ?? "", name: billing.bank?.accountName || site.name },
+    canVendors: w.can.vendors, vehicles: w.vehicles, drivers: w.drivers, vendors: w.vendors, vendorPrices: w.vendorPrices,
+  };
+  // Always rendered in the same places, so a step's dialog stays open on its "done" panel while the page refreshes.
+  const next = (
+    <>
+      {quotationButton}
+      <BookingFlow step={side} ctx={flowCtx} secondary />
+      <BookingFlow step={main} ctx={flowCtx} />
+    </>
+  );
+  // Status changes the steps make themselves get no status button of their own.
+  const flowMoves = st === "confirmed" ? ["assigned"] : st === "assigned" ? ["in_progress", "completed"] : st === "in_progress" ? ["completed"] : [];
+  const flowNext = main ? FLOW_NEXT[main.key] : st === "pending_confirmation" && !b.quotation ? FLOW_NEXT.quotation : undefined;
 
   const overview = (
     <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -149,7 +288,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
   const money = (
     <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-2">
-      <PaymentsPanel bookingId={b.id} payments={w.payments} canBilling={w.can.billing} balanceDue={w.money.balanceDue} />
+      <PaymentsPanel bookingId={b.id} payments={w.payments} canBilling={w.can.billing} balanceDue={w.money.balanceDue} documents={w.documents} />
       {w.can.vendors && (b.vendor
         ? <VendorPaymentsPanel bookingId={b.id} vendorId={b.vendor.id} vendorName={b.vendor.name} payments={w.vendorPayments} balance={w.money.vendorBalance ?? 0} />
         : <Panel title="Vendor payments"><p className="text-sm text-muted">No vendor on this booking. Choose one under Details to track what we owe them.</p></Panel>)}
@@ -175,7 +314,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
       </Panel>
       <Panel title="Emails" description="Sent to the customer about this booking.">
         {w.emails.length ? (
-          <ul className="divide-y divide-line/70 text-sm">
+          <ul className="divide-y divide-line text-sm">
             {w.emails.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1 basis-56">
@@ -197,37 +336,25 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   return (
     <RecordProvider tabs={TABS} initialTab={tab}>
       <div className="max-w-6xl space-y-4 sm:space-y-5">
-        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <Link href="/admin/bookings" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">
-              <ArrowLeft className="size-3.5" aria-hidden /> Bookings
-            </Link>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:gap-2.5">
-              <h1 className="font-mono text-xl font-bold tracking-tight text-ink sm:text-2xl">{b.reference}</h1>
-              <Badge tone={statusTone(b.status)}><span className="size-1.5 rounded-full bg-current" aria-hidden />{BOOKING_STATUS_LABEL[b.status]}</Badge>
-              {b.is_test && <Badge tone="amber">Test booking</Badge>}
-              {b.settled_at && <Badge tone="green">Settled</Badge>}
-            </div>
-            <p className="mt-1 text-sm text-muted">
-              {SERVICE_LABEL[service]} · {model.name} · {lead.full_name}
-              <span className="hidden sm:inline"> · Booked {formatDate(b.created_at)}{b.source ? ` via ${(SOURCE_LABEL[b.source] ?? b.source).toLowerCase()}` : ""}</span>
-            </p>
-          </div>
-          <BookingStatusActions bookingId={b.id} reference={b.reference} status={b.status} hasEmail={Boolean(b.contact_email)} links={links} />
-        </header>
+        <RecordHeader back={{ href: "/admin/bookings", label: "Bookings" }} title={b.reference} mono
+          status={{ tone: statusTone(b.status), label: b.status === "pending_confirmation" && !b.quotation_id ? "New" : BOOKING_STATUS_LABEL[b.status] }}
+          badges={<>{b.is_test && <Badge tone="amber">Test booking</Badge>}{b.settled_at && <Badge tone="green">Settled</Badge>}</>}
+          subtitle={<>{SERVICE_LABEL[service]} · {model.name} · {lead.full_name}<span className="hidden sm:inline"> · Booked {formatDate(b.created_at)}{b.source ? ` via ${(SOURCE_LABEL[b.source] ?? b.source).toLowerCase()}` : ""}</span></>}
+          actions={<BookingStatusActions bookingId={b.id} reference={b.reference} status={b.status} hasEmail={Boolean(b.contact_email)} links={links}
+            next={next} lead={Boolean(quotationButton || main)} hide={flowMoves} canDelete={canDelete} deleteImpact={deleteImpact} />} />
 
         <SummaryStrip items={[
           { icon: CalendarClock, label: b.trip_type === "airport" && (b.journey as { direction?: string })?.direction === "pickup" ? "Flight arrival" : "Pickup", value: day(b.start_at), sub: time(b.start_at) },
           { icon: CalendarCheck, label: b.trip_type === "round_trip" ? "Return" : "Ends", value: day(b.end_at), sub: `${time(b.end_at)}${b.trip_type === "round_trip" ? ` · ${days} day${days > 1 ? "s" : ""}` : ""}` },
           { icon: Route, label: "Route", ...route },
-          { icon: CarFront, label: "Vehicle and driver", value: reg || "Not assigned", sub: b.driver_name || model.name, tone: reg ? undefined : "warn" },
+          { icon: CarFront, label: "Vehicle and driver", value: reg ? <Plate>{reg}</Plate> : "Not assigned", sub: b.driver_name || model.name, tone: reg ? undefined : "warn" },
           { icon: Wallet, label: "Customer pays", value: priceSet ? rupees(w.money.expectedTotal) : "Price not set", sub: `Received ${rupees(w.money.received - w.money.refunded)}`, tone: priceSet ? undefined : "warn" },
           w.money.profit !== undefined && (b.status === "completed" || b.settled_at)
             ? { icon: BadgeIndianRupee, label: "Profit", value: rupees(w.money.profit), sub: `Balance ${rupees(w.money.balanceDue)}`, tone: w.money.profit < 0 ? "bad" : "good" }
             : { icon: BadgeIndianRupee, label: "Balance due", value: rupees(w.money.balanceDue), sub: w.money.balanceDue > 0.5 ? "Still to collect" : "Nothing due", tone: w.money.balanceDue > 0.5 ? "warn" : "good" },
         ]} />
 
-        <ProgressCard stages={stages} closedNote={closedNote} />
+        <ProgressCard stages={stages} closedNote={closedNote} flowNext={flowNext} />
 
         <RecordTabs label="Booking sections" tabs={[
           { id: "overview", label: "Overview", count: w.tasks.filter((t) => t.status === "open").length, content: overview },

@@ -38,8 +38,6 @@ function checkPickup(pickupAt: string, ctx: z.RefinementCtx, now = Date.now()) {
   }
 }
 
-export const LOCAL_PACKAGE_KEYS = ["4-40", "8-80", "12-120"] as const;
-
 const roundTrip = z.object({
   tripType: z.literal("round_trip"),
   pickup: placeSchema,
@@ -93,7 +91,8 @@ export const indianMobile = z
   .refine((s) => /^(?:\+91|91|0)?[6-9]\d{9}$/.test(s), "Enter a valid 10-digit Indian mobile number")
   .transform((s) => `+91${s.slice(-10)}`);
 
-export const antiBotFields = {
+// Spam checks every public form carries: an empty hidden field, the time the form opened and the Turnstile token.
+const antiBotFields = {
   website: z.string().max(0).optional().or(z.literal("")),
   startedAt: z.coerce.number().optional(),
   turnstileToken: z.string().max(4000).optional(),
@@ -107,7 +106,9 @@ export const enquirySchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name").max(80).regex(/^[\p{L} .'-]+$/u, "Use letters only"),
   phone: indianMobile,
   email: z.string().trim().toLowerCase().email("Enter a valid email").max(120),
-  pickupAddress: z.string().trim().min(5, "Enter the full pickup address").max(300),
+  // The form no longer asks for it (the search already has the place). Still accepted, so a booking page opened
+  // before this change can be submitted; the server falls back to the place from the search.
+  pickupAddress: z.string().trim().max(300).optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal("")),
   ...antiBotFields,
 }).strict();
@@ -128,11 +129,6 @@ export const bookingRequestSchema = z.object({
   ...antiBotFields,
 }).strict();
 export type BookingRequestInput = z.input<typeof bookingRequestSchema>;
-
-export const newsletterSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email").max(120),
-  ...antiBotFields,
-}).strict();
 
 export function parseLocalPackageKey(key: string) {
   const [h, k] = key.split("-").map(Number);

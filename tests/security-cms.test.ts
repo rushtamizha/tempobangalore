@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeRichText } from "@/lib/security/sanitize";
 import { escapeSearch, toCsv } from "@/modules/admin/data";
+import { parseJsonLd } from "@/modules/admin/json-ld";
 import { getResource, resourceSchema, RESOURCES } from "@/modules/admin/resources";
 import { pageMetadata } from "@/modules/cms/seo";
 import type { CmsPage } from "@/modules/content/types";
@@ -19,22 +20,26 @@ describe("rich text sanitisation", () => {
 });
 
 describe("admin resource schemas", () => {
-  const pages = getResource("pages")!;
-  const valid = { type: "route", status: "draft", title: "Bangalore to Coorg", slug: "bangalore-to-coorg-tempo-traveller", h1: "Bangalore to Coorg Tempo Traveller", robots_index: true, robots_follow: true, show_in_directory: true, featured: false, route_verified: false, tags: [] };
+  const services = resourceSchema(getResource("services")!);
+  const valid = { title: "Outstation trips", slug: "outstation-trips", description: "Trips from Bangalore.", is_published: true, sort_order: 1 };
 
-  it("accepts a valid page and rejects unknown fields (mass assignment)", () => {
-    expect(resourceSchema(pages).safeParse(valid).success).toBe(true);
-    expect(resourceSchema(pages).safeParse({ ...valid, preview_token: "x" }).success).toBe(false);
-    expect(resourceSchema(pages).safeParse({ ...valid, id: "x" }).success).toBe(false);
+  it("accepts a valid record and rejects unknown fields (mass assignment)", () => {
+    expect(services.safeParse(valid).success).toBe(true);
+    expect(services.safeParse({ ...valid, created_at: "2026-01-01" }).success).toBe(false);
+    expect(services.safeParse({ ...valid, id: "x" }).success).toBe(false);
   });
 
-  it("validates slugs, URLs and JSON", () => {
-    for (const slug of ["Bad Slug", "a--b", "-x", "x/", "../etc"]) expect(resourceSchema(pages).safeParse({ ...valid, slug }).success).toBe(false);
-    expect(resourceSchema(pages).safeParse({ ...valid, slug: "locations/whitefield" }).success).toBe(true);
-    expect(resourceSchema(pages).safeParse({ ...valid, canonical_url: "javascript:alert(1)" }).success).toBe(false);
-    expect(resourceSchema(pages).safeParse({ ...valid, canonical_url: "//evil.com" }).success).toBe(false);
-    expect(resourceSchema(pages).safeParse({ ...valid, structured_data: "{bad" }).success).toBe(false);
-    expect(resourceSchema(pages).safeParse({ ...valid, structured_data: '{"@type":"Service"}' }).success).toBe(true);
+  it("validates slugs, links and post schema JSON", () => {
+    for (const slug of ["Bad Slug", "a--b", "-x", "x/", "../etc"]) expect(services.safeParse({ ...valid, slug }).success).toBe(false);
+    expect(services.safeParse({ ...valid, slug: "locations/whitefield" }).success).toBe(true);
+    for (const link of ["javascript:alert(1)", "//evil.com"]) {
+      expect(services.safeParse({ ...valid, link_href: link }).success).toBe(false);
+      expect(services.safeParse({ ...valid, image_url: link }).success).toBe(false);
+    }
+    expect(services.safeParse({ ...valid, link_href: "/book?trip=round_trip" }).success).toBe(true);
+    expect(parseJsonLd("{bad").ok).toBe(false);
+    expect(parseJsonLd('{"name":"no type"}').ok).toBe(false);
+    expect(parseJsonLd('<script type="application/ld+json">{"@type":"Service"}</script>').ok).toBe(true);
   });
 
   it("never lets read-only fields be written", () => {
@@ -68,7 +73,7 @@ describe("search & export hardening", () => {
     expect(escapeSearch("a%b_c,(d).e")).toBe("a\\%b\\_c  d  e");
   });
   it("neutralises CSV formula injection", () => {
-    const csv = toCsv(getResource("newsletter")!, [{ id: "1", email: "=HYPERLINK(\"x\")", status: "subscribed", created_at: "t" }]);
+    const csv = toCsv(getResource("customers")!, [{ id: "1", full_name: "Asha", email: "=HYPERLINK(\"x\")", created_at: "t" }]);
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
   });
 });

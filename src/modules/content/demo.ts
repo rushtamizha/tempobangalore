@@ -37,17 +37,17 @@ export const demoBookingSettings: BookingSettings = {
 
 export const demoCategories: Category[] = [
   { id: "c-tt", slug: "tempo-traveller", name: "Tempo Traveller", short_description: "Spacious, comfortable group travel for 12 to 26 passengers.", description: "Force Tempo Travellers suit family trips, weddings, pilgrimages and corporate outings from Bangalore. They come with pushback seats, generous luggage space and a professional driver.", seat_range: "12 – 26 seats", image_url: "/images/hero/tempo/tempo.webp", sort_order: 1 },
-  { id: "c-ur", slug: "urbania", name: "Force Urbania", short_description: "Premium monocoque van with car-like comfort for 10 to 17 guests.", description: "Force Urbania has a premium cabin, individual AC vents, wide windows and a smooth ride. It suits executive groups, airport transfers and weekend getaways.", seat_range: "10 – 17 seats", image_url: "/images/hero/Urbania Minibus Fleet Showroom.png", sort_order: 2 },
+  { id: "c-ur", slug: "urbania", name: "Force Urbania", short_description: "Premium monocoque van with car-like comfort for 10 to 17 guests.", description: "Force Urbania has a premium cabin, individual AC vents, wide windows and a smooth ride. It suits executive groups, airport transfers and weekend getaways.", seat_range: "10 – 17 seats", image_url: "/images/hero/urbania-minibus-fleet-showroom.webp", sort_order: 2 },
 ];
 
 const m = (id: string, cat: string, slug: string, name: string, seats: number, layout: string, lux: boolean, amenities: string[], avail: VehicleModel["availability"] = "available"): VehicleModel => ({
   id, category_id: cat, slug, name, seats, seating_layout: layout, is_ac: true, is_luxury: lux, amenities,
   inclusions: ["Fuel", "Driver"], exclusions: ["Tolls", "Parking", "Permits"], description: null, availability: avail, sort_order: seats,
   images: cat === "c-ur"
-    ? [{ url: "/images/hero/Urbania Minibus Fleet Showroom.png", alt: "Force Urbania fleet", width: 1672, height: 941, view: "exterior" }]
+    ? [{ url: "/images/hero/urbania-minibus-fleet-showroom.webp", alt: "Force Urbania fleet", width: 1672, height: 941, view: "exterior" }]
     : [
       { url: "/images/hero/tempo/tempo.webp", alt: name, width: 2048, height: 1367, view: "exterior" },
-      { url: "/images/hero/Urbania Minibus Fleet Showroom.png", alt: "Our fleet line-up", width: 1672, height: 941, view: "other" },
+      { url: "/images/hero/urbania-minibus-fleet-showroom.webp", alt: "Our fleet line-up", width: 1672, height: 941, view: "other" },
     ],
 });
 
@@ -88,7 +88,6 @@ export const demoHomeSections: HomeSection[] = [
   hs("testimonials", 5, "What our travellers say"),
   hs("faqs", 8, "Frequently asked questions"),
   hs("seo_directory", 9, "Popular routes & services"),
-  hs("newsletter", 10, "Get travel ideas & seasonal offers", { is_enabled: false, subheading: "One email a month at most. Unsubscribe anytime." }),
   hs("contact_cta", 11, "Planning a group trip?", { is_enabled: false, subheading: "Tell us where you are going and we will suggest the right vehicle.", cta_label: "Start booking", cta_href: "/book" }),
 ];
 

@@ -1,9 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Tag, Trash2 } from "lucide-react";
+import { Tag } from "lucide-react";
 import { useMemo, useRef, useState, useTransition } from "react";
-import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
@@ -15,8 +15,8 @@ import type { FareResult } from "@/modules/fares/engine";
 import { FareBreakdown } from "./fare-breakdown";
 import { useTransitionRouter } from "@/lib/use-transition-router";
 
-export function ReviewForm({ modelSlug, defaultEmail, initialFare, cancellationTerms, maxPassengers }: {
-  modelSlug: string; defaultEmail: string; initialFare: FareResult; cancellationTerms: string; maxPassengers: number;
+export function ReviewForm({ modelSlug, defaultEmail, initialFare, cancellationTerms }: {
+  modelSlug: string; defaultEmail: string; initialFare: FareResult; cancellationTerms: string;
 }) {
   const [fare, setFare] = useState(initialFare);
   const [error, setError] = useState<string | null>(null);
@@ -29,9 +29,8 @@ export function ReviewForm({ modelSlug, defaultEmail, initialFare, cancellationT
 
   const { register, control, handleSubmit, getValues, setValue, setError: setFieldError, formState: { errors } } = useForm<BookingRequestInput>({
     resolver: zodResolver(bookingRequestSchema),
-    defaultValues: { idempotencyKey, modelSlug, contactEmail: defaultEmail, couponCode: "", passengers: [], consent: undefined as unknown as true, website: "" },
+    defaultValues: { idempotencyKey, modelSlug, contactEmail: defaultEmail, couponCode: "", consent: undefined as unknown as true, website: "" },
   });
-  const pax = useFieldArray({ control, name: "passengers" });
 
   const applyCoupon = () => {
     const code = (getValues("couponCode") ?? "").trim();
@@ -66,33 +65,6 @@ export function ReviewForm({ modelSlug, defaultEmail, initialFare, cancellationT
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-6">
-      <section className="card p-5 sm:p-6" aria-labelledby="pax-h">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 id="pax-h" className="text-lg font-bold">Co-passengers <span className="text-sm font-normal text-muted">(optional)</span></h2>
-            <p className="text-sm text-muted">Helpful for permits and hotel check-ins.</p>
-          </div>
-          <Button type="button" variant="secondary" size="sm" disabled={pax.fields.length >= maxPassengers - 1} onClick={() => pax.append({ fullName: "", age: undefined })}>
-            <Plus aria-hidden /> Add
-          </Button>
-        </div>
-        {pax.fields.length > 0 && (
-          <ul className="mt-4 space-y-3">
-            {pax.fields.map((p, i) => (
-              <li key={p.id} className="grid grid-cols-[1fr_90px_auto] items-end gap-2">
-                <Field label={`Passenger ${i + 2} name`} error={errors.passengers?.[i]?.fullName?.message}>
-                  {(a) => <Input {...a} {...register(`passengers.${i}.fullName`)} autoComplete="off" />}
-                </Field>
-                <Field label="Age" error={errors.passengers?.[i]?.age?.message}>
-                  {(a) => <Input {...a} {...register(`passengers.${i}.age`)} inputMode="numeric" />}
-                </Field>
-                <Button type="button" variant="ghost" size="icon" className="mb-1" aria-label={`Remove passenger ${i + 2}`} onClick={() => pax.remove(i)}><Trash2 aria-hidden /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <section className="card space-y-4 p-5 sm:p-6" aria-labelledby="contact-h">
         <h2 id="contact-h" className="text-lg font-bold">Contact & coupon</h2>
         <Field label="Booking confirmation email" error={errors.contactEmail?.message} required>

@@ -66,10 +66,10 @@ export default async function DriverPaymentsPage({ searchParams }: { searchParam
   const filtered = Boolean(driverId || term);
 
   return (
-    <div className="max-w-6xl space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageTitle title="Driver payments" description="Pay your own drivers, for one trip or for a period. Vendors pay their own drivers."
         actions={<>
-          <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><Link href="/admin/drivers/new"><Plus aria-hidden /> Add driver</Link></Button>
+          <Button asChild variant="outline" size="sm" className="h-10 bg-white"><Link href="/admin/drivers/new"><Plus aria-hidden /> Add driver</Link></Button>
           <RecordDriverPayment drivers={options} />
         </>} />
 
@@ -96,7 +96,7 @@ export default async function DriverPaymentsPage({ searchParams }: { searchParam
             <label className="relative sm:min-w-56 sm:flex-1">
               <span className="sr-only">Search driver payments</span>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input name="q" defaultValue={sp.q} placeholder="Driver, booking, reference or note" className="h-10 rounded-xl bg-white pl-9" />
+              <Input name="q" defaultValue={sp.q} placeholder="Driver, booking, reference or note" className="h-10 bg-white pl-9" />
             </label>
           }
           filters={
@@ -108,8 +108,8 @@ export default async function DriverPaymentsPage({ searchParams }: { searchParam
           }
           actions={
             <>
-              <FilterSubmitButton size="sm" className="h-10 rounded-xl">Apply</FilterSubmitButton>
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted"><Link href="/admin/driver-payments"><RotateCcw aria-hidden /> Reset</Link></Button>
+              <FilterSubmitButton size="sm" className="h-10">Apply</FilterSubmitButton>
+              <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted"><Link href="/admin/driver-payments"><RotateCcw aria-hidden /> Reset</Link></Button>
             </>
           }
         />

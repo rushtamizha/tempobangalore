@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/admin/confirm";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,15 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { addChargeAction, deleteChargeAction } from "@/modules/crm/actions/bookings";
-import { createDocumentAction } from "@/modules/crm/actions/documents";
 import { PURPOSE_LABEL, type InvoicePurpose } from "@/modules/crm/documents/model";
 import type { InvoiceOptions } from "@/modules/crm/server/invoicing";
-import { markSettledAction, recordPaymentAction, recordVendorPaymentAction, voidPaymentAction, voidVendorPaymentAction } from "@/modules/crm/actions/money";
+import { deletePaymentAction, deleteVendorPaymentAction, markSettledAction, recordPaymentAction, recordVendorPaymentAction } from "@/modules/crm/actions/money";
+import type { Result } from "@/modules/crm/server/common";
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import {
   CHARGE_KINDS, CHARGE_KIND_LABEL, COST_TO, DOC_KIND_LABEL, PAYMENT_KINDS, PAYMENT_KIND_LABEL, PAYMENT_MODES, PAYMENT_MODE_LABEL, rupees, todayIST,
 } from "@/modules/crm/shared";
 import { cn } from "@/lib/utils";
 import { FormRow, Panel } from "../ui";
+import { DateField } from "../date-fields";
 import { InvoiceChooser } from "./invoice-chooser";
 import { ShareMenu } from "./share-menu";
 import { useCrmAction, useCrmForm, type Msg } from "./use-crm-form";
@@ -77,7 +80,7 @@ export function MoneyPanel({ bookingId, money, status, settledAt, canFinance, pr
         <p className="mt-4 text-xs text-muted">Profit shows here once the invoice is issued.</p>
       )}
       {canFinance && (status === "completed" || status === "cancelled") && (
-        <div className="mt-4 border-t border-line/70 pt-3">
+        <div className="mt-4 border-t border-line pt-3">
           {settledAt ? <Badge tone="green">Settled</Badge> : <Button size="sm" variant="secondary" loading={pending} onClick={() => run(() => markSettledAction(bookingId), "Booking settled")}>Mark settled</Button>}
         </div>
       )}
@@ -90,13 +93,14 @@ export function ChargesPanel({ bookingId, charges, canVendors, closed }: { booki
   const blank = { kind: "toll", description: "", qty: "1", rate: "", billCustomer: true, costTo: "none" };
   const f = useCrmForm(blank, "ch", false);
   const { run, msg, pending } = useCrmAction();
+  const ask = useConfirm();
   const [open, setOpen] = useState(false);
   const add = () => f.save(() => addChargeAction({ bookingId, ...f.v, qty: Number(f.v.qty || 0), rate: Number(f.v.rate || 0) }), "Charge added", () => { f.reset(blank); setOpen(false); f.router.refresh(); });
   return (
     <Panel title="Extra charges" description="Tolls, parking, extra km and similar. Billed ones go on the invoice."
       action={!closed && !open ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Add charge</Button> : undefined}>
       {charges.length > 0 ? (
-        <ul className="divide-y divide-line/70 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {charges.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <div className="min-w-0 flex-1 basis-40">
@@ -104,13 +108,13 @@ export function ChargesPanel({ bookingId, charges, canVendors, closed }: { booki
                 <p className="text-xs text-muted">{Number(c.qty)} × {rupees(c.rate)}{c.bill_customer ? " · on invoice" : " · not billed"}{canVendors && c.cost_to !== "none" ? ` · ${c.cost_to === "vendor" ? "owed to vendor" : "our cost"}` : ""}</p>
               </div>
               <span className="font-medium tabular-nums">{rupees(c.amount)}</span>
-              <Button size="sm" variant="danger-ghost" loading={pending} onClick={() => confirm("Remove this charge?") && run(() => deleteChargeAction(c.id), "Charge removed")}>Remove</Button>
+              <Button size="sm" variant="danger-ghost" loading={pending} onClick={async () => { if (await ask({ title: "Remove this charge?", description: `${CHARGE_KIND_LABEL[c.kind]}${c.description ? ` · ${c.description}` : ""} · ${rupees(c.amount)}`, confirmLabel: "Remove charge", danger: true })) run(() => deleteChargeAction(c.id), "Charge removed"); }}>Remove</Button>
             </li>
           ))}
         </ul>
       ) : !open && <p className="text-sm text-muted">No extra charges.</p>}
       {open && (
-        <div className="mt-3 space-y-3 rounded-xl border border-line/80 bg-surface/30 p-3">
+        <div className="mt-3 space-y-3 rounded-xl border border-line bg-surface/30 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormRow label="Charge" htmlFor="ch-kind"><Select id="ch-kind" size="sm" value={f.v.kind} onValueChange={(k) => f.set({ kind: k })} options={CHARGE_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></FormRow>
             <FormRow label="Description" htmlFor="ch-description" error={f.errors.description}><Input id="ch-description" value={f.v.description} maxLength={200} onChange={(e) => f.set({ description: e.target.value })} /></FormRow>
@@ -133,30 +137,38 @@ export function ChargesPanel({ bookingId, charges, canVendors, closed }: { booki
   );
 }
 
-function VoidButton({ onVoid, pending }: { onVoid: (reason: string) => void; pending: boolean }) {
+/** Delete a payment entered by mistake, after a confirmation in a pop-up (a sheet on phones). */
+function DeletePayment({ what, warning, action }: { what: string; warning?: string; action: () => Promise<Result> }) {
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
-  if (!open) return <Button size="sm" variant="danger-ghost" onClick={() => setOpen(true)}>Void</Button>;
+  const { run, msg, setMsg, pending, router } = useCrmAction();
   return (
-    <div className="flex basis-full flex-wrap items-center gap-2">
-      <Input aria-label="Reason for voiding" placeholder="Why is this entry wrong?" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} className="h-9 min-w-0 flex-1 basis-48" />
-      <Button size="sm" variant="danger" loading={pending} disabled={reason.trim().length < 3} onClick={() => onVoid(reason)}>Void entry</Button>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Keep</Button>
-    </div>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setMsg(null); }}>
+      <DialogTrigger asChild><Button size="sm" variant="danger-ghost">Delete</Button></DialogTrigger>
+      <DialogContent side="bottom" title="Delete this payment?" description={what}>
+        <div className="space-y-4">
+          {warning && <Alert tone="warn">{warning}</Alert>}
+          {msg && !msg.ok && <Alert tone="error">{msg.text}</Alert>}
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <DialogClose asChild><Button variant="ghost">Keep it</Button></DialogClose>
+            <Button variant="danger" loading={pending} onClick={() => run(action, "Payment deleted", () => { setOpen(false); router.refresh(); })}>Delete payment</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-export function PaymentsPanel({ bookingId, payments, canBilling, balanceDue }: { bookingId: string; payments: any[]; canBilling: boolean; balanceDue: number }) {
+export function PaymentsPanel({ bookingId, payments, canBilling, balanceDue, documents = [] }: { bookingId: string; payments: any[]; canBilling: boolean; balanceDue: number; documents?: any[] }) {
   const blank = { kind: payments.some((p) => !p.voided_at) ? "balance" : "advance", amount: "", paidOn: todayIST(), mode: "upi", reference: "", notes: "" };
   const f = useCrmForm(blank, "pay", false);
-  const { run, msg, pending } = useCrmAction();
   const [open, setOpen] = useState(false);
+  const invoiceOf = (docId: string | null) => (docId ? (documents.find((d) => d.id === docId && d.status === "issued")?.number as string | undefined) : undefined);
   const record = () => f.save(() => recordPaymentAction({ bookingId, ...f.v, amount: Number(f.v.amount || 0) }), "Payment recorded. Receipt number issued.", () => { f.reset(blank); setOpen(false); f.router.refresh(); });
   return (
     <Panel title="Customer payments" description={balanceDue > 0.5 ? `${rupees(balanceDue)} still to collect` : "Nothing left to collect."}
       action={canBilling && !open ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Record payment</Button> : undefined}>
       {payments.length > 0 ? (
-        <ul className="divide-y divide-line/70 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {payments.map((p) => (
             <li key={p.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5", p.voided_at && "opacity-60")}>
               <div className="min-w-0 flex-1 basis-44">
@@ -165,17 +177,21 @@ export function PaymentsPanel({ bookingId, payments, canBilling, balanceDue }: {
               </div>
               <span className={cn("font-medium tabular-nums", p.kind === "refund" && "text-red-600")}>{p.kind === "refund" ? "− " : ""}{rupees(p.amount)}</span>
               {!p.voided_at && <ShareMenu type="receipt" id={p.id} className="basis-full" />}
-              {canBilling && !p.voided_at && <VoidButton pending={pending} onVoid={(reason) => run(() => voidPaymentAction({ id: p.id, reason }), "Payment voided")} />}
+              {canBilling && (
+                <DeletePayment action={() => deletePaymentAction(p.id)}
+                  what={`${PAYMENT_KIND_LABEL[p.kind]} of ${rupees(p.amount)} on ${p.paid_on}, receipt ${p.receipt_number}. ${p.voided_at ? "It was voided earlier, and deleting takes it off the list." : `It comes off the money ${p.kind === "refund" ? "refunded" : "received"} and its receipt link stops working.`} This can't be undone.`}
+                  warning={invoiceOf(p.document_id) ? `It is on invoice ${invoiceOf(p.document_id)}, which stays as issued. If that invoice is wrong, raise a credit note for it.` : undefined} />
+              )}
             </li>
           ))}
         </ul>
       ) : !open && <p className="text-sm text-muted">No payments yet.</p>}
       {open && (
-        <div className="mt-3 space-y-3 rounded-xl border border-line/80 bg-surface/30 p-3">
+        <div className="mt-3 space-y-3 rounded-xl border border-line bg-surface/30 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormRow label="Type" htmlFor="pay-kind"><Select id="pay-kind" size="sm" value={f.v.kind} onValueChange={(k) => f.set({ kind: k })} options={PAYMENT_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></FormRow>
             <FormRow label="Amount (₹)" htmlFor="pay-amount" required error={f.errors.amount}><Input id="pay-amount" type="number" min={0} step="any" inputMode="decimal" value={f.v.amount} onChange={(e) => f.set({ amount: e.target.value })} /></FormRow>
-            <FormRow label="Date" htmlFor="pay-paidOn" error={f.errors.paidOn}><Input id="pay-paidOn" type="date" value={f.v.paidOn} max={todayIST()} onChange={(e) => f.set({ paidOn: e.target.value })} /></FormRow>
+            <FormRow label="Date" htmlFor="pay-paidOn" error={f.errors.paidOn}><DateField id="pay-paidOn" value={f.v.paidOn} max={todayIST()} onChange={(paidOn) => f.set({ paidOn })} /></FormRow>
             <FormRow label="Paid by" htmlFor="pay-mode"><Select id="pay-mode" size="sm" value={f.v.mode} onValueChange={(m) => f.set({ mode: m })} options={PAYMENT_MODES.map((m) => ({ value: m.value, label: m.label }))} /></FormRow>
             <FormRow label="Transaction reference" htmlFor="pay-reference" help="UPI or bank reference, cheque number."><Input id="pay-reference" value={f.v.reference} maxLength={120} onChange={(e) => f.set({ reference: e.target.value })} /></FormRow>
             <FormRow label="Note" htmlFor="pay-notes"><Input id="pay-notes" value={f.v.notes} maxLength={500} onChange={(e) => f.set({ notes: e.target.value })} /></FormRow>
@@ -187,7 +203,6 @@ export function PaymentsPanel({ bookingId, payments, canBilling, balanceDue }: {
           <Note msg={f.msg} />
         </div>
       )}
-      <Note msg={msg} />
     </Panel>
   );
 }
@@ -195,13 +210,12 @@ export function PaymentsPanel({ bookingId, payments, canBilling, balanceDue }: {
 export function VendorPaymentsPanel({ bookingId, vendorId, vendorName, payments, balance }: { bookingId: string; vendorId: string; vendorName: string; payments: any[]; balance: number }) {
   const blank = { amount: "", paidOn: todayIST(), mode: "upi", reference: "", notes: "" };
   const f = useCrmForm(blank, "vp", false);
-  const { run, msg, pending } = useCrmAction();
   const [open, setOpen] = useState(false);
   return (
     <Panel title={`Payments to ${vendorName}`} description={balance > 0.5 ? `${rupees(balance)} still owed` : "Vendor paid in full."}
       action={!open ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Record payment</Button> : undefined}>
       {payments.length > 0 ? (
-        <ul className="divide-y divide-line/70 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {payments.map((p) => (
             <li key={p.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 py-2", p.voided_at && "opacity-60")}>
               <div className="min-w-0 flex-1 basis-40">
@@ -209,16 +223,17 @@ export function VendorPaymentsPanel({ bookingId, vendorId, vendorName, payments,
                 <p className="text-xs text-muted">{p.paid_on}{p.reference ? ` · ${p.reference}` : ""}</p>
               </div>
               <span className="font-medium tabular-nums">{rupees(p.amount)}</span>
-              {!p.voided_at && <VoidButton pending={pending} onVoid={(reason) => run(() => voidVendorPaymentAction({ id: p.id, reason }), "Payment voided")} />}
+              <DeletePayment action={() => deleteVendorPaymentAction(p.id)}
+                what={`${rupees(p.amount)} paid to ${vendorName} on ${p.paid_on}. ${p.voided_at ? "It was voided earlier, and deleting takes it off the list." : "It comes off what the vendor has been paid."} This can't be undone.`} />
             </li>
           ))}
         </ul>
       ) : !open && <p className="text-sm text-muted">Nothing paid to the vendor yet.</p>}
       {open && (
-        <div className="mt-3 space-y-3 rounded-xl border border-line/80 bg-surface/30 p-3">
+        <div className="mt-3 space-y-3 rounded-xl border border-line bg-surface/30 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormRow label="Amount (₹)" htmlFor="vp-amount" required error={f.errors.amount}><Input id="vp-amount" type="number" min={0} step="any" inputMode="decimal" value={f.v.amount} onChange={(e) => f.set({ amount: e.target.value })} /></FormRow>
-            <FormRow label="Date" htmlFor="vp-paidOn"><Input id="vp-paidOn" type="date" value={f.v.paidOn} max={todayIST()} onChange={(e) => f.set({ paidOn: e.target.value })} /></FormRow>
+            <FormRow label="Date" htmlFor="vp-paidOn"><DateField id="vp-paidOn" value={f.v.paidOn} max={todayIST()} onChange={(paidOn) => f.set({ paidOn })} /></FormRow>
             <FormRow label="Paid by" htmlFor="vp-mode"><Select id="vp-mode" size="sm" value={f.v.mode} onValueChange={(m) => f.set({ mode: m })} options={PAYMENT_MODES.map((m) => ({ value: m.value, label: m.label }))} /></FormRow>
             <FormRow label="Reference" htmlFor="vp-reference"><Input id="vp-reference" value={f.v.reference} maxLength={120} onChange={(e) => f.set({ reference: e.target.value })} /></FormRow>
           </div>
@@ -229,7 +244,6 @@ export function VendorPaymentsPanel({ bookingId, vendorId, vendorName, payments,
           <Note msg={f.msg} />
         </div>
       )}
-      <Note msg={msg} />
     </Panel>
   );
 }
@@ -237,12 +251,10 @@ export function VendorPaymentsPanel({ bookingId, vendorId, vendorName, payments,
 const DOC_TONE: Record<string, "slate" | "green" | "red"> = { draft: "slate", issued: "green", cancelled: "red" };
 
 export function DocumentsPanel({ bookingId, documents, status, canBilling, invoiceOptions }: { bookingId: string; documents: any[]; status: string; canBilling: boolean; invoiceOptions?: InvoiceOptions }) {
-  const { run, msg, pending, router } = useCrmAction();
-  const open = (kind: "proforma" | "invoice") => run(() => createDocumentAction({ bookingId, kind }), "Draft created", (r) => router.push(`/admin/invoices/${r.id}`));
   const voucherReady = ["confirmed", "assigned", "in_progress", "completed"].includes(status);
   return (
     <Panel title="Documents" description="Drafts can be edited. Issued documents are locked and numbered.">
-      <ul className="divide-y divide-line/70 text-sm">
+      <ul className="divide-y divide-line text-sm">
         {documents.map((d) => (
           <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
             <div className="min-w-0 flex-1 basis-44">
@@ -263,12 +275,10 @@ export function DocumentsPanel({ bookingId, documents, status, canBilling, invoi
         </li>
       </ul>
       {canBilling && (
-        <div className="mt-3 flex flex-wrap gap-2 border-t border-line/70 pt-3">
-          {["pending_confirmation", "confirmed", "assigned"].includes(status) && <Button size="sm" variant="outline" loading={pending} onClick={() => open("proforma")}>New proforma (advance)</Button>}
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
           {invoiceOptions && <InvoiceChooser options={invoiceOptions} />}
         </div>
       )}
-      <div className="mt-2"><Note msg={msg} /></div>
     </Panel>
   );
 }

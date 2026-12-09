@@ -46,7 +46,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const overdue = followRows.filter((r) => r.overdue).length;
 
   return (
-    <div className="max-w-5xl space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageTitle title="Tasks and follow-ups" description="Calls to return, payments to collect and documents to send." actions={<AddTaskButton staff={staff} />} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

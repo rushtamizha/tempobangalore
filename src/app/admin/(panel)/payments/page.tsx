@@ -80,7 +80,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   );
 
   return (
-    <div className="max-w-6xl space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageTitle title="Payments" description="Who has paid an advance, who still owes, and who has paid in full. Payments are recorded on each booking." />
       {tabs}
       {view === "all" ? <AllPayments sp={sp} /> : (
@@ -110,20 +110,20 @@ function CustomerView({ view, sp, rows: all }: { view: Group; sp: Search; rows: 
     paid: "No booking is fully paid yet.",
   }[view];
   return (
-    <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
+    <div className="overflow-hidden rounded-2xl border border-line bg-white">
       <AdminFilterBar
         id={`filters-payments-${view}`}
         search={
           <label className="relative sm:min-w-56 sm:flex-1">
             <span className="sr-only">Search customers</span>
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-            <Input name="q" defaultValue={sp.q} placeholder="Name, mobile or booking reference" className="h-10 rounded-xl bg-white pl-9" />
+            <Input name="q" defaultValue={sp.q} placeholder="Name, mobile or booking reference" className="h-10 bg-white pl-9" />
           </label>
         }
         actions={
           <>
-            <FilterSubmitButton size="sm" className="h-10 rounded-xl">Search</FilterSubmitButton>
-            <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted"><Link href={reset}><RotateCcw aria-hidden /> Reset</Link></Button>
+            <FilterSubmitButton size="sm" className="h-10">Search</FilterSubmitButton>
+            <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted"><Link href={reset}><RotateCcw aria-hidden /> Reset</Link></Button>
           </>
         }
       >
@@ -187,7 +187,7 @@ async function AllPayments({ sp }: { sp: Search }) {
       <SegmentedTabs label="Payment type" items={[["", "All types", all.length] as const, ...PAYMENT_KINDS.map((k) => [k.value, k.label, byKind[k.value] ?? 0] as const)]
         .map(([v, l, n]) => ({ href: qs({ kind: v || undefined, page: undefined }), label: l, count: n, active: (kind ?? "") === v }))} />
 
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-white">
         <PeriodPresets range={range} href={(p) => qs({ from: p.from, to: p.to, page: undefined })} />
         <AdminFilterBar
           id="filters-payments"
@@ -196,7 +196,7 @@ async function AllPayments({ sp }: { sp: Search }) {
             <label className="relative sm:min-w-56 sm:flex-1">
               <span className="sr-only">Search payments</span>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input name="q" defaultValue={sp.q} placeholder="Receipt, booking, name or UTR" className="h-10 rounded-xl bg-white pl-9" />
+              <Input name="q" defaultValue={sp.q} placeholder="Receipt, booking, name or UTR" className="h-10 bg-white pl-9" />
             </label>
           }
           filters={
@@ -208,8 +208,8 @@ async function AllPayments({ sp }: { sp: Search }) {
           }
           actions={
             <>
-              <FilterSubmitButton size="sm" className="h-10 rounded-xl">Apply</FilterSubmitButton>
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted">
+              <FilterSubmitButton size="sm" className="h-10">Apply</FilterSubmitButton>
+              <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted">
                 <Link href={kind ? `/admin/payments?view=all&kind=${kind}` : "/admin/payments?view=all"}><RotateCcw aria-hidden /> Reset</Link>
               </Button>
             </>

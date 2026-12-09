@@ -49,20 +49,20 @@ export default async function FleetPage() {
   });
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <PageTitle title="Our vehicles" count={rows.length} description="Each vehicle type on the website: details, photos, your number plates and the prices for every kind of trip."
-        actions={<Button asChild size="sm" className="h-10 rounded-xl"><Link href="/admin/fleet/new"><Plus aria-hidden /> Add vehicle</Link></Button>} />
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
+        actions={<Button asChild size="sm" className="h-10"><Link href="/admin/fleet/new"><Plus aria-hidden /> Add vehicle</Link></Button>} />
+      <div className="overflow-hidden rounded-2xl border border-line bg-white">
         {rows.length ? (
           <div className="md:px-3 md:pt-3 md:pb-2">
             <div className="hidden md:block"><ListHead cols={COLS}><span>Vehicle</span><span>On the website</span><span className="text-right">Our plates</span><span>Prices</span></ListHead></div>
-            <ul className="divide-y divide-line/70 md:divide-y-0">
+            <ul className="divide-y divide-line md:divide-y-0">
               {rows.map((r) => {
                 const a = AVAILABILITY[r.availability] ?? { label: r.availability, tone: "slate" as const };
                 return (
-                  <li key={r.id} className={`relative grid grid-cols-1 gap-2 px-4 py-3.5 text-sm transition-colors hover:bg-surface/50 md:grid ${COLS} md:items-center md:gap-x-4 md:border-b md:border-line/60 md:px-3 md:py-3 md:last:border-0`}>
+                  <li key={r.id} className={`relative grid grid-cols-1 gap-2 px-4 py-3.5 text-sm transition-colors hover:bg-surface md:grid ${COLS} md:items-center md:gap-x-4 md:border-b md:border-line md:px-3 md:py-3 md:last:border-0`}>
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface text-muted ring-1 ring-line/70">
+                      <span className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface text-muted ring-1 ring-line">
                         {r.cover ? <img src={thumb(r.cover)} alt="" className="size-full object-cover" /> : <Bus className="size-5" aria-hidden />}
                       </span>
                       <div className="min-w-0">

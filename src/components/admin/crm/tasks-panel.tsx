@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "../date-fields";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { saveTaskAction, setTaskDoneAction } from "@/modules/crm/actions/tasks";
@@ -39,7 +40,7 @@ export function TasksPanel({ tasks, staff, bookingId = null, enquiryId = null, t
   return (
     <Panel title={title} action={!open ? <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Add task</Button> : undefined}>
       {sorted.length > 0 ? (
-        <ul className="divide-y divide-line/70 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {sorted.map((t) => {
             const overdue = t.status === "open" && t.due_at && new Date(t.due_at).getTime() < now;
             return (
@@ -61,13 +62,13 @@ export function TasksPanel({ tasks, staff, bookingId = null, enquiryId = null, t
         </ul>
       ) : !open && <p className="text-sm text-muted">No tasks.</p>}
       {open && (
-        <div className="mt-3 space-y-3 rounded-xl border border-line/80 bg-surface/30 p-3">
+        <div className="mt-3 space-y-3 rounded-xl border border-line bg-surface/30 p-3">
           <FormRow label="What needs doing" htmlFor="task-title" required error={f.errors.title}>
             <Input id="task-title" value={f.v.title} maxLength={200} placeholder="Call back with the price" onChange={(e) => f.set({ title: e.target.value })} />
           </FormRow>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormRow label="Type" htmlFor="task-kind"><Select id="task-kind" size="sm" value={f.v.kind} onValueChange={(k) => f.set({ kind: k })} options={TASK_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></FormRow>
-            <FormRow label="Due" htmlFor="task-dueAt" error={f.errors.dueAt}><Input id="task-dueAt" type="datetime-local" value={f.v.dueAt} onChange={(e) => f.set({ dueAt: e.target.value })} /></FormRow>
+            <FormRow label="Due" htmlFor="task-dueAt" error={f.errors.dueAt}><DateTimeField id="task-dueAt" title="Due" clearable value={f.v.dueAt} onChange={(dueAt) => f.set({ dueAt })} /></FormRow>
             <FormRow label="For" htmlFor="task-assignedTo">
               <Select id="task-assignedTo" size="sm" value={f.v.assignedTo} onValueChange={(a) => f.set({ assignedTo: a })} options={[{ value: ME, label: "Me" }, ...staff.map((s) => ({ value: s.id, label: s.full_name }))]} />
             </FormRow>

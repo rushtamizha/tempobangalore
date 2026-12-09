@@ -34,10 +34,10 @@ describe("email outbox delivery", () => {
   });
 
   it("escapes user content in templates", () => {
-    const m = enquiryAdminEmail({ name: "<script>x</script>", phone: "+919876543210", email: "a@b.co", journey: { tripType: "local", pickup: { label: "<img src=x>" }, packageKey: "8-80", pickupAt: "2026-12-01T09:00" }, pickupAddress: "x", adminUrl: "https://ttbooking.in/admin" });
+    const m = enquiryAdminEmail({ name: "<script>x</script>", phone: "+919876543210", email: "a@b.co", journey: { tripType: "local", pickup: { label: "<img src=x>" }, packageKey: "8-80", pickupAt: "2026-12-01T09:00" }, adminUrl: "https://ttbooking.in/admin" });
     expect(m.html).not.toContain("<script>");
     expect(m.html).not.toContain("<img src=x>");
-    const b = bookingCustomerEmail({ siteName: "T", guestName: "A", phone: "p", contactEmail: "a@b.co", vehicleName: "V", journey: { tripType: "local", pickup: { label: "x y z" }, packageKey: "8-80", pickupAt: "2026-12-01T09:00" }, fare: { kind: "quote", reason: "r", couponError: null, calculatedAt: "" }, pickupAddress: "x", passengers: 1, viewUrl: "https://x/booking/{{REFERENCE}}?t=1", cancellationTerms: "c", supportPhone: "1" });
+    const b = bookingCustomerEmail({ siteName: "T", guestName: "A", phone: "p", contactEmail: "a@b.co", vehicleName: "V", journey: { tripType: "local", pickup: { label: "x y z" }, packageKey: "8-80", pickupAt: "2026-12-01T09:00" }, fare: { kind: "quote", reason: "r", couponError: null, calculatedAt: "" }, viewUrl: "https://x/booking/{{REFERENCE}}?t=1", cancellationTerms: "c", supportPhone: "1" });
     expect(b.subject).toContain("{{REFERENCE}}");
     expect(b.html).toContain("/booking/{{REFERENCE}}");
   });

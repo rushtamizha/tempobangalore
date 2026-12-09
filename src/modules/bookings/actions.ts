@@ -14,8 +14,8 @@ import { absoluteUrl } from "@/lib/utils";
 import { getFleet, getSettings } from "@/modules/content/queries";
 import { bookingAdminEmail, bookingCustomerEmail, enquiryAdminEmail } from "@/modules/email/templates";
 import { processOutbox } from "@/modules/email/outbox";
-import { journeyWindow } from "./describe";
-import { bookingRequestSchema, enquirySchema, journeySchema, newsletterSchema } from "./schemas";
+import { journeyWindow, pickupAddressOf } from "./describe";
+import { bookingRequestSchema, enquirySchema, journeySchema } from "./schemas";
 import { ENQUIRY_COOKIE, getEnquirySession, quoteModel } from "./service";
 
 export type ActionResult<T = undefined> =
@@ -56,9 +56,10 @@ export async function submitEnquiry(raw: unknown): Promise<ActionResult> {
   const { categories } = await getFleet();
   const category = input.categorySlug ? categories.find((c) => c.slug === input.categorySlug) : undefined;
   const token = newToken();
+  const pickupAddress = input.pickupAddress || pickupAddressOf(input.journey);
   const mail = enquiryAdminEmail({
     name: input.fullName, phone: input.phone, email: input.email, journey: input.journey, category: category?.name,
-    capacity: input.capacity, pickupAddress: input.pickupAddress, notes: input.notes || undefined,
+    capacity: input.capacity, notes: input.notes || undefined,
     adminUrl: absoluteUrl("/admin/enquiries"),
   });
 
@@ -73,7 +74,7 @@ export async function submitEnquiry(raw: unknown): Promise<ActionResult> {
       journey: input.journey,
       category_id: category?.id ?? null,
       capacity: input.capacity ?? null,
-      pickup_address: input.pickupAddress,
+      pickup_address: pickupAddress,
       notes: input.notes ?? null,
       ip,
       user_agent: userAgent,
@@ -145,8 +146,8 @@ export async function submitBooking(raw: unknown): Promise<ActionResult> {
   const window = journeyWindow(journey.data);
   const emailData = {
     siteName: site.name, guestName: session.guest.fullName, phone: session.guest.phone, contactEmail: input.contactEmail,
-    vehicleName: model.name, journey: journey.data, fare, pickupAddress: session.pickupAddress,
-    passengers: input.passengers.length + 1, viewUrl: "", cancellationTerms: site.cancellationTerms, supportPhone: site.phone,
+    vehicleName: model.name, journey: journey.data, fare,
+    viewUrl: "", cancellationTerms: site.cancellationTerms, supportPhone: site.phone,
   };
   // Reference is generated in the DB, so the view URL is built with a placeholder the DB replaces.
   const viewUrl = `${absoluteUrl("/booking/")}{{REFERENCE}}?t=${viewToken}`;
@@ -195,19 +196,6 @@ export async function submitBooking(raw: unknown): Promise<ActionResult> {
   }
   flushEmails();
   return { ok: true, redirectTo: `/booking/${row.reference}?t=${viewToken}&new=1` };
-}
-
-export async function subscribeNewsletter(raw: unknown): Promise<ActionResult> {
-  const parsed = newsletterSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid email" };
-  if (!isSupabaseConfigured) return notConfigured;
-  const { ip } = await requestMeta();
-  if (await checkBot(parsed.data, ip)) return { ok: false, error: "Submission rejected" };
-  if (!(await rateLimit(`newsletter:${ip ?? "unknown"}`, 5, 3600))) return { ok: false, error: "Please try again later" };
-  await serviceClient().from("newsletter_subscribers")
-    .upsert({ email: parsed.data.email, status: "subscribed", ip }, { onConflict: "email" });
-  // Same response whether or not the address already existed (no account enumeration).
-  return { ok: true };
 }
 
 /** Re-price on the server with a coupon so the review page can show the discounted breakdown. */

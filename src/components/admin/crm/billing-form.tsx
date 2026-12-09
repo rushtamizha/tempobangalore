@@ -53,7 +53,7 @@ export function BillingForm({ initial }: { initial: BillingSettings }) {
           {text("email", "Email")}
         </div>
       </Panel>
-      <Panel title="GST">
+      <Panel title="GST" description="Whether invoices add GST, and the tax details they print.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="md:col-span-2"><Switch checked={v.gstRegistered} onCheckedChange={(c) => set({ gstRegistered: c })} label="Registered under GST" description="When on, invoices show GSTIN and add GST. When off, documents say no GST is charged." /></div>
           {text("gstin", "GSTIN", { max: 15, upper: true, placeholder: "29ABCDE1234F1Z5" })}
@@ -67,7 +67,7 @@ export function BillingForm({ initial }: { initial: BillingSettings }) {
       </Panel>
       <Panel title="Document numbers" description="Numbers run per financial year, e.g. TTB/26-27/0001. Change a prefix only at the start of a year.">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-          {prefix("invoice", "Invoices")}{prefix("proforma", "Proforma invoices")}{prefix("credit", "Credit notes")}
+          {prefix("invoice", "Invoices")}{prefix("credit", "Credit notes")}
           {prefix("debit", "Debit notes")}{prefix("receipt", "Receipts")}{prefix("quotation", "Quotations")}
         </div>
       </Panel>
@@ -76,7 +76,7 @@ export function BillingForm({ initial }: { initial: BillingSettings }) {
           {bank("accountName", "Account name")}{bank("bankName", "Bank")}{bank("accountNumber", "Account number")}{bank("ifsc", "IFSC", true)}{bank("upiId", "UPI ID")}
         </div>
       </Panel>
-      <Panel title="Wording">
+      <Panel title="Wording" description="The signature name, terms and notes printed on quotations, invoices and vouchers.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {text("signatoryName", "Signatory name")}
           {text("signatoryTitle", "Signatory title", { max: 60 })}

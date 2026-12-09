@@ -62,13 +62,23 @@ select pg_temp.expect_error($$delete from documents where id = '5e0c0e00-0000-40
 insert into documents (kind, booking_id, parent_id, status, number, data, taxable, cgst, sgst, total, issued_at)
 values ('credit_note', '5e0c0e00-0000-4000-8000-0000000000b1', '5e0c0e00-0000-4000-8000-0000000000c1', 'issued', 'TEST-SMOKE-CN/0001', '{}', 1000, 25, 25, 1050, now());
 
--- Payments: never edited or deleted, only voided
+-- Payments: never edited. A wrong entry is deleted and recorded again; older ones may still be voided.
 insert into payments (id, booking_id, kind, amount, mode, receipt_number) values
   ('5e0c0e00-0000-4000-8000-0000000000e1', '5e0c0e00-0000-4000-8000-0000000000b1', 'advance', 7560, 'upi', 'TEST-SMOKE-RC/0001'),
   ('5e0c0e00-0000-4000-8000-0000000000e2', '5e0c0e00-0000-4000-8000-0000000000b1', 'balance', 20000, 'cash', 'TEST-SMOKE-RC/0002'),
   ('5e0c0e00-0000-4000-8000-0000000000e3', '5e0c0e00-0000-4000-8000-0000000000b1', 'refund', 2360, 'upi', 'TEST-SMOKE-RC/0003');
 select pg_temp.expect_error($$update payments set amount = 1 where id = '5e0c0e00-0000-4000-8000-0000000000e1'$$, 'PAYMENT_LOCKED%');
-select pg_temp.expect_error($$delete from payments where id = '5e0c0e00-0000-4000-8000-0000000000e1'$$, 'PAYMENT_LOCKED%');
+-- Deleting works. It runs in a block that undoes it, so the totals below still count this payment.
+do $$
+begin
+  begin
+    delete from payments where id = '5e0c0e00-0000-4000-8000-0000000000e1';
+    if not found then raise exception 'payment delete removed nothing'; end if;
+    raise exception 'undo';
+  exception when raise_exception then
+    if sqlerrm <> 'undo' then raise; end if;
+  end;
+end $$;
 update payments set voided_at = now(), voided_by = 'accounts@ttbooking.in', void_reason = 'typo' where id = '5e0c0e00-0000-4000-8000-0000000000e2';
 select pg_temp.expect_error($$update payments set voided_at = null where id = '5e0c0e00-0000-4000-8000-0000000000e2'$$, 'PAYMENT_LOCKED%');
 insert into payments (booking_id, kind, amount, mode, receipt_number) values ('5e0c0e00-0000-4000-8000-0000000000b1', 'balance', 18640, 'cash', 'TEST-SMOKE-RC/0004');

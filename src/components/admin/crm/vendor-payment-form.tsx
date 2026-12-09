@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Sheet } from "@/components/admin/list-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { recordVendorPaymentAction } from "@/modules/crm/actions/money";
@@ -59,7 +60,7 @@ export function VendorPaymentSheet({ vendors, vendorId = "", onClose }: { vendor
               <Input id="vpf-amount" type="number" min={0} step="any" inputMode="decimal" value={f.v.amount} onChange={(e) => f.set({ amount: e.target.value })} />
             </FormRow>
             <FormRow label="Date" htmlFor="vpf-paidOn" error={f.errors.paidOn}>
-              <Input id="vpf-paidOn" type="date" value={f.v.paidOn} max={todayIST()} onChange={(e) => f.set({ paidOn: e.target.value })} />
+              <DateField id="vpf-paidOn" value={f.v.paidOn} max={todayIST()} onChange={(paidOn) => f.set({ paidOn })} />
             </FormRow>
           </div>
           <FormRow label="Paid by" htmlFor="vpf-mode">
@@ -81,7 +82,7 @@ export function RecordVendorPayment({ vendors }: { vendors: VendorOption[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" className="h-10 rounded-xl" disabled={!vendors.length} onClick={() => setOpen(true)}><Plus aria-hidden /> Record payment</Button>
+      <Button size="sm" className="h-10" disabled={!vendors.length} onClick={() => setOpen(true)}><Plus aria-hidden /> Record payment</Button>
       {open && <VendorPaymentSheet vendors={vendors} onClose={() => setOpen(false)} />}
     </>
   );

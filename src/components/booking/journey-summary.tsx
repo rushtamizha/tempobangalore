@@ -27,7 +27,7 @@ export function JourneySummary({ journey, airports, booking, mode }: { journey: 
         <DialogTrigger asChild>
           <Button variant="secondary" size="sm" className="shrink-0"><Pencil aria-hidden /> Update search</Button>
         </DialogTrigger>
-        <DialogContent title="Update your search" description="Change trip type, locations or dates." side="bottom" className="dialog-anim md:max-w-3xl md:p-7 lg:max-w-4xl">
+        <DialogContent title="Update your search" description="Change trip type, locations or dates." side="bottom" className="dialog-anim sm:max-w-3xl md:p-7 lg:max-w-4xl">
           <BookingForm initial={journey} airports={airports} booking={booking} mode={mode} compact layout="stack" onDone={() => setOpen(false)} />
         </DialogContent>
       </Dialog>

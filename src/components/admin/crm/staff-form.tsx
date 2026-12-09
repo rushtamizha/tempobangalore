@@ -42,7 +42,7 @@ export function StaffForm({ id, initial }: { id: string | null; initial: StaffIn
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4 sm:space-y-6">
-      <Panel bodyClassName="space-y-4">
+      <Panel title="Login details" description="How this person signs in, and what their role lets them see." bodyClassName="space-y-4">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Name" htmlFor="staff-full_name" required error={errors.full_name}>
             <Input id="staff-full_name" value={v.full_name} maxLength={80} autoComplete="off" onChange={(e) => set("full_name", e.target.value)} />
@@ -61,7 +61,7 @@ export function StaffForm({ id, initial }: { id: string | null; initial: StaffIn
             help={id ? "Fill this in only to reset their password. At least 10 characters." : "At least 10 characters. Share it with them privately; they can change it under My account."}>
             <Input id="staff-password" type="password" value={v.password} autoComplete="new-password" onChange={(e) => set("password", e.target.value)} />
           </FormRow>
-          <div className="flex min-h-12 items-center rounded-xl border border-line/80 bg-surface/40 px-3.5 py-2.5 md:self-end">
+          <div className="flex min-h-12 items-center rounded-xl border border-line bg-surface/40 px-3.5 py-2.5 md:self-end">
             <Switch checked={v.is_active} onCheckedChange={(c) => set("is_active", c)} label="Can sign in" description="Switch off when someone leaves. Their history stays." />
           </div>
         </div>

@@ -1,8 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { serviceClient } from "@/lib/supabase/admin";
 import { audit } from "@/modules/admin/audit";
+import { deleteUnusedImages, imagesIn } from "@/modules/admin/media-cleanup";
+import { purgeVehicleType } from "@/modules/admin/purge";
 import { revalidateContent } from "@/modules/admin/revalidate";
 import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
@@ -69,10 +72,14 @@ export async function saveFleetVehicleAction(raw: unknown): Promise<Result> {
   const modelId: string = saved;
 
   // 2. Photos, in the order shown; the first one is the cover.
-  const { data: oldPhotos } = await db.from("vehicle_images").select("id").eq("model_id", modelId);
+  const { data: oldPhotos } = await db.from("vehicle_images").select("id, url").eq("model_id", modelId);
   const keepPhotos = new Set(v.photos.map((x) => x.id).filter(Boolean));
-  const gonePhotos = ((oldPhotos ?? []) as any[]).map((x) => x.id as string).filter((x) => !keepPhotos.has(x));
-  if (gonePhotos.length) await db.from("vehicle_images").delete().in("id", gonePhotos);
+  const gone = ((oldPhotos ?? []) as any[]).filter((x) => !keepPhotos.has(x.id));
+  if (gone.length) {
+    const { error } = await db.from("vehicle_images").delete().in("id", gone.map((x) => x.id as string));
+    // Removed photos go from Cloudinary too, once the response is sent.
+    if (!error) after(() => deleteUnusedImages(imagesIn(gone.map((x) => x.url))));
+  }
   for (const [i, x] of v.photos.entries()) {
     const row = { view: x.view, alt: x.alt, sort_order: i };
     const res = x.id
@@ -145,6 +152,25 @@ export async function saveFleetVehicleAction(raw: unknown): Promise<Result> {
   revalidatePath("/admin/fleet");
   revalidatePath(`/admin/fleet/${modelId}`);
   return { ok: true, id: modelId };
+}
+
+/**
+ * Delete a vehicle type nothing uses yet: no booking, quotation or enquiry names it and no vendor has one. Its photos,
+ * prices, our own number plates and its website page go with it, and the photos leave Cloudinary.
+ */
+export async function deleteFleetVehicleAction(modelId: string): Promise<Result> {
+  const admin = await requireAdmin("fleet");
+  if (!/^[0-9a-f-]{36}$/i.test(modelId)) return fail("Invalid vehicle.");
+  const { data: model } = await serviceClient().from("vehicle_models").select("name, slug").eq("id", modelId).maybeSingle();
+  if (!model) return fail("This vehicle is already deleted.");
+  // Its bookings (with their invoices and payments), number plates, photos, prices and website page go with it.
+  const purged = await purgeVehicleType(modelId);
+  if (purged.error) return fail(purged.error);
+  await audit(admin, "delete", "vehicle_models", modelId, { name: model.name, slug: model.slug });
+  revalidateContent(["fleet", "pricing", "home", ...(purged.pages ? ["pages"] : [])], [`/vehicles/${model.slug}`, "/fleet", "/sitemap.xml"]);
+  revalidatePath("/admin", "layout");
+  if (purged.images.size) after(() => deleteUnusedImages(purged.images));
+  return { ok: true };
 }
 
 /**

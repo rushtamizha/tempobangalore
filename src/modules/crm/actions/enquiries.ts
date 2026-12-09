@@ -76,6 +76,42 @@ export async function saveEnquiryAction(raw: unknown): Promise<Result> {
   return { ok: true, id: data.id };
 }
 
+/**
+ * Delete a lead for good (owner only): the enquiry, its follow-up tasks and any quotation not yet booked. A lead that
+ * became a booking stays; cancel the booking instead. The customer goes too when nothing else of theirs is left.
+ */
+export async function deleteEnquiryAction(enquiryId: string): Promise<Result> {
+  const admin = await requireAdmin("system");
+  if (!id.safeParse(enquiryId).success) return fail("Invalid lead.");
+  const db = serviceClient();
+  const { data: e } = await db.from("enquiries").select("id, lead_id, status").eq("id", enquiryId).maybeSingle();
+  if (!e) return fail("This lead is already deleted.");
+  // What belongs only to this lead goes first. A booking made from it stays, with its quotation, and the notification
+  // emails stay in the email log.
+  for (const step of [
+    () => db.from("tasks").delete().eq("enquiry_id", enquiryId),
+    () => db.from("quotations").delete().eq("enquiry_id", enquiryId).is("booking_id", null),
+    () => db.from("email_outbox").update({ enquiry_id: null }).eq("enquiry_id", enquiryId),
+    () => db.from("enquiries").delete().eq("id", enquiryId),
+  ]) {
+    const { error } = await step();
+    if (error) return fail(dbError(error.message, "Could not delete the lead."));
+  }
+  if (e.lead_id) {
+    const [{ count: enquiries }, { count: bookings }, { count: quotations }] = await Promise.all([
+      db.from("enquiries").select("id", { count: "exact", head: true }).eq("lead_id", e.lead_id),
+      db.from("bookings").select("id", { count: "exact", head: true }).eq("lead_id", e.lead_id),
+      db.from("quotations").select("id", { count: "exact", head: true }).eq("lead_id", e.lead_id),
+    ]);
+    if (!enquiries && !bookings && !quotations) await db.from("guest_leads").delete().eq("id", e.lead_id);
+    else await db.from("guest_leads").update({ enquiry_count: enquiries ?? 0 }).eq("id", e.lead_id);
+  }
+  await audit(admin, "delete", "enquiries", enquiryId, { status: e.status });
+  revalidatePath("/admin");
+  revalidatePath("/admin/enquiries");
+  return { ok: true };
+}
+
 /** Book straight from an enquiry when the price is agreed on the call (no quotation needed). */
 export async function convertEnquiryAction(raw: unknown): Promise<Result> {
   const admin = await requireAdmin("crm");

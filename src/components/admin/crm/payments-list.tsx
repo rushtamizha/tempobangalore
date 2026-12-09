@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Copy, ExternalLink, FileDown, Phone } from "lucide-react";
+import { ArrowRight, Copy, ExternalLink, FileDown, Phone, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ListDeleteDialog, type DeleteTarget } from "@/components/admin/list-delete";
 import { Avatar, ListHead, RowMenu, Sheet, SheetSection, type MenuItem } from "@/components/admin/list-ui";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
+import { deletePaymentAction } from "@/modules/crm/actions/money";
 import { rupees } from "@/modules/crm/shared";
 import { ShareMenu } from "./share-menu";
 
@@ -40,19 +42,30 @@ function Flags({ r }: { r: PaymentRow }) {
 /** Customer payments as rows; a row opens the receipt on the right, ready to share, with a link to the booking. */
 export function PaymentsList({ rows }: { rows: PaymentRow[] }) {
   const [open, setOpen] = useState<PaymentRow | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const shareable = (r: PaymentRow) => !r.voided && Boolean(r.receipt);
+  const remove = (r: PaymentRow) => {
+    setOpen(null);
+    setDeleting({
+      id: r.id, name: "this payment",
+      description: `${r.kindLabel} of ${rupees(r.amount)} on ${r.dateFull}${r.receipt ? `, receipt ${r.receipt}` : ""}. ${r.voided
+        ? "It was voided earlier, and deleting takes it off the list."
+        : `It comes off the money ${r.refund ? "refunded" : "received"} and its receipt link stops working.`}`,
+    });
+  };
   const menu = (r: PaymentRow): MenuItem[] => [
     { label: "Open booking", href: r.bookingHref, icon: <ExternalLink /> },
     ...(shareable(r) ? [{ label: "Open receipt PDF", href: `/api/admin/documents/receipt/${r.id}`, external: true, icon: <FileDown /> }] : []),
     ...(r.receipt ? [{ label: "Copy receipt number", onSelect: () => navigator.clipboard?.writeText(r.receipt!).catch(() => {}), icon: <Copy /> }] : []),
+    { label: "Delete payment", tone: "danger", onSelect: () => remove(r), icon: <Trash2 /> },
   ];
 
   return (
     <>
       {/* Phones: one card per payment; tapping it opens the quick view. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -77,7 +90,7 @@ export function PaymentsList({ rows }: { rows: PaymentRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -104,7 +117,7 @@ export function PaymentsList({ rows }: { rows: PaymentRow[] }) {
         </div>
       </div>
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+      <Sheet open={Boolean(open)} onDelete={open ? () => remove(open) : undefined} deleteLabel="Delete this payment" onOpenChange={(o) => { if (!o) setOpen(null); }}
         title={open?.name ?? ""} header={open ? <Avatar name={open.name} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span className="font-mono">{open.receipt ?? "No receipt number"}</span>{open.voided && <Badge tone="red">Voided</Badge>}{open.test && <Badge tone="slate">Test</Badge>}</span> : undefined}
         footer={open ? (
@@ -115,7 +128,7 @@ export function PaymentsList({ rows }: { rows: PaymentRow[] }) {
         ) : undefined}>
         {open && (
           <>
-            <div className="mb-5 rounded-xl border border-line/80 px-4 py-3">
+            <div className="mb-5 rounded-xl border border-line px-4 py-3">
               <p className="text-xs text-muted">{open.refund ? "Refunded to the customer" : "Received from the customer"}</p>
               <p className="mt-0.5 text-2xl font-semibold"><Amount r={open} /></p>
               <p className="mt-0.5 text-xs text-muted">{open.kindLabel} · {open.mode} · {open.dateFull}</p>
@@ -142,6 +155,7 @@ export function PaymentsList({ rows }: { rows: PaymentRow[] }) {
           </>
         )}
       </Sheet>
+      <ListDeleteDialog target={deleting} noun="payment" check="payments" action={deletePaymentAction} onClose={() => setDeleting(null)} />
     </>
   );
 }

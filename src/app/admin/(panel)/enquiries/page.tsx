@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Download, Inbox, Plus, RotateCcw, Search } from "lucide-react";
-import { routeOf, whenLabel } from "@/components/admin/crm/list-bits";
+import { routeOf, tripRoute, whenLabel } from "@/components/admin/crm/list-bits";
 import { EnquiriesList } from "@/components/admin/crm/enquiries-list";
 import { Pager, SegmentedTabs } from "@/components/admin/list-ui";
 import { AdminFilterBar } from "@/components/admin/filter-bar";
@@ -14,6 +14,7 @@ import { serviceClient } from "@/lib/supabase/admin";
 import { formatDateTime, istLocalToISO } from "@/lib/utils";
 import { escapeSearch, PAGE_SIZE } from "@/modules/admin/data";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { TRIP_LABELS, type TripType } from "@/modules/bookings/schemas";
 import { ENQUIRY_STATUS_LABEL } from "@/modules/crm/shared";
 
@@ -30,7 +31,7 @@ const DAY = 86_400_000;
  * match the generic list, so Export downloads what is on screen.
  */
 export default async function EnquiriesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireAdmin("crm");
+  const admin = await requireAdmin("crm");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const status = sp.f_status && STATUSES.includes(sp.f_status) ? sp.f_status : "";
@@ -73,6 +74,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
     return {
       id: e.id as string, href: `/admin/enquiries/${e.id}`, name, phone: e.lead?.phone as string | undefined, status: e.status as string, statusLabel: ENQUIRY_STATUS_LABEL[e.status] ?? e.status, test: Boolean(e.is_test),
       trip: [TRIP_LABELS[e.trip_type as TripType], routeOf(e.journey) || String(e.pickup_address ?? "").split(",")[0], pax ? `${pax} people` : ""].filter(Boolean).join(" · "),
+      route: tripRoute(e.journey, TRIP_LABELS[e.trip_type as TripType] ?? "Trip"), people: pax ? String(pax) : null,
       travel: travel ? whenLabel(travel) : null,
       follow: follow ? whenLabel(follow) : null, open: OPEN.has(e.status),
       overdue: Boolean(follow) && OPEN.has(e.status) && new Date(follow!).getTime() < now,
@@ -87,8 +89,8 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
         count={count ?? 0}
         description="Trip requests from the website and phone. Reply, follow up and turn them into bookings."
         actions={<>
-          <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><a href={`/api/admin/export/enquiries${qs({ page: undefined })}`}><Download aria-hidden /> Export</a></Button>
-          <Button asChild size="sm" className="h-10 rounded-xl"><Link href="/admin/enquiries/new"><Plus aria-hidden /> New enquiry</Link></Button>
+          <Button asChild variant="outline" size="sm" className="h-10 bg-white"><a href={`/api/admin/export/enquiries${qs({ page: undefined })}`}><Download aria-hidden /> Export</a></Button>
+          <Button asChild size="sm" className="h-10"><Link href="/admin/enquiries/new"><Plus aria-hidden /> New enquiry</Link></Button>
         </>}
       />
       <div className="mb-4">
@@ -96,7 +98,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
           .map(([v, l, n]) => ({ href: qs({ f_status: v || undefined, page: undefined }), label: l, count: n, active: status === v }))} />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-line/80 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-line bg-white">
         <AdminFilterBar
           id="filters-enquiries"
           activeCount={[trip, sp.from, sp.to, sp.dir === "asc"].filter(Boolean).length}
@@ -104,7 +106,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
             <label className="relative sm:min-w-56 sm:flex-1">
               <span className="sr-only">Search enquiries</span>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input name="q" defaultValue={sp.q} placeholder="Name, phone, pickup or notes" className="h-10 rounded-xl bg-white pl-9" />
+              <Input name="q" defaultValue={sp.q} placeholder="Name, phone, pickup or notes" className="h-10 bg-white pl-9" />
             </label>
           }
           filters={
@@ -117,8 +119,8 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
           }
           actions={
             <>
-              <FilterSubmitButton size="sm" className="h-10 rounded-xl">Apply</FilterSubmitButton>
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted">
+              <FilterSubmitButton size="sm" className="h-10">Apply</FilterSubmitButton>
+              <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted">
                 <Link href={status ? `/admin/enquiries?f_status=${status}` : "/admin/enquiries"}><RotateCcw aria-hidden /> Reset</Link>
               </Button>
             </>
@@ -131,7 +133,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
         {loadError ? (
           <p role="alert" className="px-4 py-14 text-center text-sm text-red-700">The enquiries couldn&apos;t load. Refresh the page to try again.</p>
         ) : rows.length ? (
-          <EnquiriesList rows={rows} />
+          <EnquiriesList rows={rows} canDelete={can(admin.role, "system")} />
         ) : (
           <div className="flex flex-col items-center px-4 py-14 text-center">
             <span className="mb-3 grid size-11 place-items-center rounded-full bg-surface ring-1 ring-line"><Inbox className="size-5 text-muted" aria-hidden /></span>

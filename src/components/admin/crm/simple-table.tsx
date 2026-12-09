@@ -21,13 +21,13 @@ export function SimpleTable<T>({ rows, columns, rowKey, rowHref, empty, footer }
     <>
       <table className="hidden w-full text-sm md:table">
         <thead>
-          <tr className="border-b border-line/80 text-left text-xs text-muted">
+          <tr className="border-b border-line text-left text-xs text-muted">
             {columns.map((c) => <th key={c.label} scope="col" className={cn("px-4 py-2.5 font-semibold", c.align === "right" && "text-right")}>{c.label}</th>)}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line/70">
+        <tbody className="divide-y divide-line">
           {rows.map((r) => (
-            <tr key={rowKey(r)} className="hover:bg-surface/50">
+            <tr key={rowKey(r)} className="hover:bg-surface">
               {columns.map((c) => <td key={c.label} className={cn("px-4 py-2.5 align-top", c.align === "right" && "text-right tabular-nums")}>{cell(c, r)}</td>)}
             </tr>
           ))}
@@ -40,7 +40,7 @@ export function SimpleTable<T>({ rows, columns, rowKey, rowHref, empty, footer }
           </tfoot>
         )}
       </table>
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
           <li key={rowKey(r)} className="space-y-1 px-4 py-3 text-sm">
             <div className="[overflow-wrap:anywhere]">{cell(primary, r)}</div>

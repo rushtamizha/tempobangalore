@@ -58,9 +58,9 @@ export function CustomerPaymentsList({ rows }: { rows: CustomerMoneyRow[] }) {
   return (
     <>
       {/* Phones: one card per customer booking. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -93,7 +93,7 @@ export function CustomerPaymentsList({ rows }: { rows: CustomerMoneyRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -135,7 +135,7 @@ export function CustomerPaymentsList({ rows }: { rows: CustomerMoneyRow[] }) {
         ) : undefined}>
         {open && (
           <>
-            <div className="mb-5 grid grid-cols-3 divide-x divide-line/70 rounded-xl border border-line/80 text-center">
+            <div className="mb-5 grid grid-cols-3 divide-x divide-line rounded-xl border border-line text-center">
               <div className="px-2 py-3"><p className="text-xs text-muted">Total</p><p className="mt-0.5 font-semibold tabular-nums">{open.priceSet ? rupees(open.total) : "Not set"}</p></div>
               <div className="px-2 py-3"><p className="text-xs text-muted">Paid</p><p className="mt-0.5 font-semibold text-emerald-700 tabular-nums">{rupees(open.paid)}</p></div>
               <div className="px-2 py-3"><p className="text-xs text-muted">Balance</p><p className="mt-0.5 font-semibold"><Balance r={open} /></p></div>
@@ -145,9 +145,9 @@ export function CustomerPaymentsList({ rows }: { rows: CustomerMoneyRow[] }) {
               <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">The trip is done. Collect the balance and issue the final invoice.</p>
             )}
             <section>
-              <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-muted uppercase">Payment history</h3>
+              <h3 className="mb-2 text-xs font-medium text-muted">Payment history</h3>
               {open.history.length ? (
-                <ul className="divide-y divide-line/70 rounded-xl border border-line/80">
+                <ul className="divide-y divide-line rounded-xl border border-line">
                   {open.history.map((p) => (
                     <li key={p.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-sm">
                       <div className="min-w-0">

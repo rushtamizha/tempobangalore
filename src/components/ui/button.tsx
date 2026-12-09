@@ -4,7 +4,7 @@ import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold transition-[background-color,box-shadow,transform,color] duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--ctl-r)] [font-weight:var(--btn-fw)] transition-[background-color,border-color,box-shadow,transform,color] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -20,7 +20,7 @@ export const buttonVariants = cva(
         success: "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100",
         link: "text-brand-600 underline-offset-4 hover:underline px-0",
       },
-      size: { sm: "h-9 px-3 text-sm", md: "h-11 px-5 text-sm", lg: "h-13 px-6 text-base", icon: "size-10" },
+      size: { sm: "h-9 px-3 text-sm", md: "h-[var(--btn-h)] px-5 text-sm", lg: "h-13 px-6 text-base", icon: "size-10" },
     },
     defaultVariants: { variant: "primary", size: "md" },
   },

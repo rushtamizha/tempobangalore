@@ -54,8 +54,8 @@ export function TasksBoard({ groups, open }: { groups: TaskGroup[]; open: number
   };
 
   return (
-    <section aria-labelledby="tasks-h" className="overflow-hidden rounded-2xl border border-line/80 bg-white">
-      <header className="flex items-center justify-between gap-3 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-4">
+    <section aria-labelledby="tasks-h" className="overflow-hidden rounded-2xl border border-line bg-white">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-4">
         <div className="min-w-0">
           <h2 id="tasks-h" className="text-sm font-semibold text-ink sm:text-[15px]">Tasks to complete</h2>
           <p className="mt-0.5 text-xs text-muted">{open ? `${open} open` : "Nothing waiting"}</p>
@@ -63,14 +63,14 @@ export function TasksBoard({ groups, open }: { groups: TaskGroup[]; open: number
         <Link href="/admin/tasks" className="shrink-0 text-xs font-semibold text-brand-600 hover:text-brand-700">All tasks</Link>
       </header>
 
-      <div role="tablist" aria-label="Kinds of work" className="grid grid-cols-2 gap-2 border-b border-line/80 p-3">
+      <div role="tablist" aria-label="Kinds of work" className="grid grid-cols-2 gap-2 border-b border-line p-3">
         {groups.map((g) => {
           const Icon = ICONS[g.key];
           const on = g.key === group.key;
           return (
             <button key={g.key} type="button" role="tab" aria-selected={on} aria-controls="tasks-list" onClick={() => setActive(g.key)}
               className={cn("flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
-                on ? "border-brand-600 bg-brand-50/60" : "border-line hover:border-ink/20 hover:bg-surface/60")}>
+                on ? "border-brand-600 bg-brand-50/60" : "border-line hover:border-ink/20 hover:bg-surface")}>
               <Icon className={cn("size-4 shrink-0", on ? "text-brand-600" : "text-muted")} aria-hidden />
               <span className={cn("min-w-0 flex-1 truncate text-xs", on ? "font-medium text-ink" : "text-muted")}>{g.label}</span>
               <span className={cn("text-base font-semibold tabular-nums", g.count ? "text-ink" : "text-muted/60")}>{g.count}</span>
@@ -81,7 +81,7 @@ export function TasksBoard({ groups, open }: { groups: TaskGroup[]; open: number
 
       <div id="tasks-list" role="tabpanel" aria-label={group.label}>
         {items.length ? (
-          <ul className="divide-y divide-line/70">
+          <ul className="divide-y divide-line">
             {items.map((i) => (
               <li key={i.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                 {i.taskId && (
@@ -129,7 +129,7 @@ export function TasksBoard({ groups, open }: { groups: TaskGroup[]; open: number
         )}
         {error && <p role="alert" className="px-4 pb-3 text-xs text-red-600 sm:px-5">{error}</p>}
         {group.count > items.length && items.length > 0 && (
-          <Link href={group.href} className="flex items-center justify-center gap-1 border-t border-line/70 px-4 py-2.5 text-xs font-medium text-brand-600 transition-colors hover:bg-surface/60 hover:text-brand-700">
+          <Link href={group.href} className="flex items-center justify-center gap-1 border-t border-line px-4 py-2.5 text-xs font-medium text-brand-600 transition-colors hover:bg-surface hover:text-brand-700">
             View all {group.count}<ChevronRight className="size-3.5" aria-hidden />
           </Link>
         )}

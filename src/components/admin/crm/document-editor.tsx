@@ -1,14 +1,16 @@
 "use client";
 
+import { useConfirm } from "@/components/admin/confirm";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { DateField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cancelDocumentAction, createNoteAction, deleteDraftAction, issueDocumentAction, saveDraftAction } from "@/modules/crm/actions/documents";
 import { todayIST } from "@/modules/crm/shared";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
-import { LinesEditor, TotalsPreview, type LineValue } from "./lines-editor";
+import { LinesEditor, OfferPriceField, TotalsPreview, offerDiscount, offerFor, type LineValue } from "./lines-editor";
 import { ShareMenu } from "./share-menu";
 import { useCrmAction, useCrmForm } from "./use-crm-form";
 
@@ -20,10 +22,12 @@ export function DraftEditor({ id, bookingId, kindLabel, initial, tax, canBilling
 }) {
   const f = useCrmForm(initial, "doc");
   const act = useCrmAction();
+  const ask = useConfirm();
+  const [offer, setOffer] = useState(() => offerFor(initial.lines, initial.discount));
   const payload = () => ({ id, docDate: f.v.docDate, lines: f.v.lines, discount: f.v.discount, notes: f.v.notes.split("\n").map((x) => x.trim()).filter(Boolean) });
-  const issue = () => {
+  const issue = async () => {
     if (f.dirty) { f.setMsg({ ok: false, text: "Save your changes before issuing." }); return; }
-    if (!confirm(`Issue this ${kindLabel.toLowerCase()}? It gets the next number and can't be edited afterwards.`)) return;
+    if (!(await ask({ title: `Issue this ${kindLabel.toLowerCase()}?`, description: "It gets the next number and can't be edited afterwards.", confirmLabel: `Issue ${kindLabel.toLowerCase()}` }))) return;
     act.run(() => issueDocumentAction(id), `${kindLabel} issued`);
   };
   return (
@@ -31,13 +35,12 @@ export function DraftEditor({ id, bookingId, kindLabel, initial, tax, canBilling
       <Panel title="Draft" description="Amounts are before GST. Change anything, save, then issue.">
         <div className="space-y-4">
           <FormRow label="Document date" htmlFor={f.fid("docDate")} error={f.errors.docDate} help="Decides the financial year in the number.">
-            <Input id={f.fid("docDate")} type="date" value={f.v.docDate} max={todayIST()} className="sm:max-w-56" onChange={(e) => f.set({ docDate: e.target.value })} disabled={!canBilling} />
+            <div className="sm:max-w-56"><DateField id={f.fid("docDate")} value={f.v.docDate} max={todayIST()} onChange={(docDate) => f.set({ docDate })} disabled={!canBilling} /></div>
           </FormRow>
-          <LinesEditor lines={f.v.lines} onChange={(lines) => f.set({ lines })} errors={f.errors} prefix="doc" />
+          <LinesEditor lines={f.v.lines} onChange={(lines) => f.set({ lines, discount: offerDiscount(lines, offer) })} errors={f.errors} prefix="doc" />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FormRow label="Discount before GST (₹)" htmlFor={f.fid("discount")} error={f.errors.discount}>
-              <Input id={f.fid("discount")} type="number" min={0} step="any" inputMode="decimal" value={f.v.discount} onChange={(e) => f.set({ discount: Number(e.target.value || 0) })} />
-            </FormRow>
+            <OfferPriceField id={f.fid("discount")} value={offer} error={f.errors.discount} beforeGst={tax.registered}
+              onChange={(o) => { setOffer(o); f.set({ discount: offerDiscount(f.v.lines, o) }); }} />
             <TotalsPreview lines={f.v.lines} discount={f.v.discount} {...tax} />
           </div>
           <FormRow label="Notes on the document (one per line)" htmlFor={f.fid("notes")}>
@@ -52,7 +55,7 @@ export function DraftEditor({ id, bookingId, kindLabel, initial, tax, canBilling
           <Button type="button" variant="secondary" loading={act.pending} onClick={issue}>Issue {kindLabel.toLowerCase()}</Button>
           <Button asChild variant="ghost" size="sm"><a href={`/api/admin/documents/document/${id}`} target="_blank" rel="noopener">Preview PDF</a></Button>
           <Button type="button" variant="danger-ghost" size="sm" loading={act.pending}
-            onClick={() => confirm("Delete this draft?") && act.run(() => deleteDraftAction(id), "Draft deleted", () => act.router.replace(`/admin/bookings/${bookingId}`))}>Delete draft</Button>
+            onClick={async () => { if (await ask({ title: "Delete this draft?", description: "This can't be undone.", confirmLabel: "Delete draft", danger: true })) act.run(() => deleteDraftAction(id), "Draft deleted", () => act.router.replace(`/admin/bookings/${bookingId}`)); }}>Delete draft</Button>
           <SaveStatus dirty={f.dirty} msg={f.msg} />
         </ActionBar>
       )}
@@ -76,7 +79,7 @@ export function IssuedActions({ id, kind, status, canBilling }: { id: string; ki
         <Button size="sm" variant="danger-soft" onClick={() => setMode("cancel")}>Cancel this proforma</Button>
       )}
       {mode === "note" && (
-        <div className="space-y-3 rounded-xl border border-line/80 bg-surface/30 p-3">
+        <div className="space-y-3 rounded-xl border border-line bg-surface/30 p-3">
           <FormRow label="Type" htmlFor="note-kind">
             <Select id="note-kind" size="sm" value={note.kind} onValueChange={(k) => setNote({ ...note, kind: k })}
               options={[{ value: "credit_note", label: "Credit note (reduce the bill, e.g. refund or discount)" }, { value: "debit_note", label: "Debit note (bill more, e.g. extra km found later)" }]} />
