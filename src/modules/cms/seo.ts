@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { absoluteUrl } from "@/lib/utils";
+import { isPlaceholderPhone, isPlaceholderText } from "@/modules/content/placeholders";
 import type { CmsPage, Faq, SiteSettings } from "@/modules/content/types";
 import { createElement } from "react";
 
@@ -14,6 +15,11 @@ export function JsonLd({ data }: { data: unknown }) {
 /** The share picture used when a page has none of its own: the fleet parked in a row, 1200 × 630. */
 export const DEFAULT_OG_IMAGE = { url: "/images/og-default.jpg", width: 1200, height: 630, alt: "Tempo Travellers and Force Urbanias parked in a row" };
 
+/** WhatsApp, Facebook and X can't show an SVG drawing in a link preview, so those use the site's share photo instead. */
+function sharePhoto(url: string | null | undefined) {
+  return url && !/\.svg([?#]|$)/i.test(url) ? url : undefined;
+}
+
 /**
  * Title, description, canonical address and the Open Graph and X (Twitter) tags for a public page, in one place, so
  * every page shares the same tags. Pass `absoluteTitle` when the title already names the site. Titles past about
@@ -25,7 +31,8 @@ export function siteMetadata(m: {
   const branded = `${m.title} | TTBooking.in`;
   const absolute = m.absoluteTitle || branded.length > 60;
   const shown = absolute ? m.title : branded;
-  const images = m.image ? [{ url: m.image, alt: m.imageAlt ?? m.title }] : [DEFAULT_OG_IMAGE];
+  const image = sharePhoto(m.image);
+  const images = image ? [{ url: image, alt: m.imageAlt ?? m.title }] : [DEFAULT_OG_IMAGE];
   return {
     title: absolute ? { absolute: m.title } : m.title,
     description: m.description,
@@ -36,9 +43,6 @@ export function siteMetadata(m: {
   };
 }
 
-/** Starter values in Settings ("+91 00000 00000", "Update your street address…") are not facts: leave them out of search data. */
-const isPlaceholderPhone = (v: string) => !v || /^0+$/.test(v.replace(/\D/g, "").slice(-10));
-const isPlaceholderText = (v: string) => !v.trim() || /update your|admin\s*→|lorem ipsum/i.test(v);
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** "Mon–Sun, 6:00 AM – 11:00 PM" as opening hours for search engines; anything written differently is left out. */
@@ -154,15 +158,16 @@ export function serviceJsonLd(page: CmsPage, site: SiteSettings) {
 /** Page types that add content to a fleet or vehicle page instead of having an address of their own. */
 export const ATTACHED_PAGE_TYPES: readonly string[] = ["vehicle_category", "vehicle"];
 
-export function pagePath(p: Pick<CmsPage, "type" | "slug">) {
-  return p.type === "blog" ? `/blog/${p.slug}` : `/${p.slug}`;
+/** Every page, blog posts included, sits at /<slug>. */
+export function pagePath(p: Pick<CmsPage, "slug">) {
+  return `/${p.slug}`;
 }
 
 export function pageMetadata(page: CmsPage, opts: { preview?: boolean } = {}): Metadata {
   const title = page.meta_title || page.title;
   const description = page.meta_description || page.excerpt || undefined;
   const canonical = page.canonical_url || absoluteUrl(pagePath(page));
-  const image = page.og_image_url || page.hero_image_url || undefined;
+  const image = sharePhoto(page.og_image_url) ?? sharePhoto(page.hero_image_url);
   const images = image ? [{ url: image, alt: page.h1 }] : [DEFAULT_OG_IMAGE];
   const shared = { title, description, url: canonical, siteName: "TTBooking.in", locale: "en_IN", images };
   // Blog posts are Open Graph articles with their dates, author and tags.

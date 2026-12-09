@@ -1,7 +1,15 @@
 import Link from "next/link";
-import { ArrowUpRight, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, type LucideIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+import { Badge } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
+
+type BadgeTone = NonNullable<ComponentProps<typeof Badge>["tone"]>;
+
+/** A record's name for use mid-sentence ("New FAQ", "Delete this vendor?"): lower case, except short capital words like FAQ or SEO. */
+export function lowerNoun(name: string) {
+  return name.split(" ").map((w) => (/^[A-Z0-9]{2,}$/.test(w) ? w : w.toLowerCase())).join(" ");
+}
 
 /*
  * Admin design primitives. Every admin screen is composed from these so spacing, type scale and
@@ -13,14 +21,43 @@ export function PageTitle({ title, description, count, actions }: { title: React
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
       <div className="min-w-0">
-        <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-ink sm:gap-2.5 sm:text-2xl">
+        <h1 className="flex items-baseline gap-2 text-xl font-semibold text-ink sm:gap-2.5 sm:text-2xl">
           {title}
-          {count !== undefined && <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-line tabular-nums sm:text-xs">{count.toLocaleString("en-IN")}</span>}
+          {count !== undefined && <span className="text-base font-normal text-muted tabular-nums sm:text-lg">{count.toLocaleString("en-IN")}</span>}
         </h1>
         {description && <p className="mt-0.5 text-xs text-muted sm:mt-1 sm:text-sm">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/**
+ * Header for one record (a booking, customer, vendor, post…), the same on every record page: a back link, the
+ * title with its status badges, a one-line summary and the record's actions on the right (full width on phones).
+ */
+export function RecordHeader({ back, title, status, badges, subtitle, actions, mono }: {
+  back: { href: string; label: string }; title: ReactNode;
+  /** The record's main state, shown first with a dot, e.g. Confirmed or Active. */
+  status?: { label: ReactNode; tone: BadgeTone };
+  /** Extra badges after the status, e.g. Test or Settled. */
+  badges?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; mono?: boolean;
+}) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <Link href={back.href} className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">
+          <ArrowLeft className="size-3.5" aria-hidden /> {back.label}
+        </Link>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <h1 className={cn("text-xl font-semibold text-balance text-ink sm:text-2xl", mono && "font-mono")}>{title}</h1>
+          {status && <Badge tone={status.tone}><span className="size-1.5 rounded-full bg-current" aria-hidden />{status.label}</Badge>}
+          {badges}
+        </div>
+        {subtitle && <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">{actions}</div>}
+    </header>
   );
 }
 
@@ -31,9 +68,9 @@ export function Panel({ title, description, action, children, className, bodyCla
 }) {
   const head = tone ? { brand: "bg-brand-50/50", amber: "bg-amber-50/60", emerald: "bg-emerald-50/50" }[tone] : "";
   return (
-    <section className={cn("overflow-hidden rounded-2xl border border-line/80 bg-white", className)}>
+    <section className={cn("overflow-hidden rounded-2xl border border-line bg-white", className)}>
       {title && (
-        <header className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-4", head)}>
+        <header className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-4 py-3 sm:px-5 sm:py-4", head)}>
           {/* The title keeps at least 10rem; on narrow screens the action wraps below it instead of squeezing it. */}
           <div className="min-w-0 flex-1 basis-40">
             <h2 className="text-sm font-semibold text-ink sm:text-[15px]">{title}</h2>
@@ -51,47 +88,19 @@ export function PanelLink({ href, children }: { href: string; children: ReactNod
   return <Link href={href} className="shrink-0 text-xs font-semibold text-brand-600 hover:text-brand-700">{children}</Link>;
 }
 
-const TONES = {
-  brand: { chip: "bg-brand-50 text-brand-600 ring-brand-100", wash: "from-brand-50/70" },
-  violet: { chip: "bg-violet-50 text-violet-600 ring-violet-100", wash: "from-violet-50/70" },
-  amber: { chip: "bg-amber-50 text-amber-600 ring-amber-100", wash: "from-amber-50/80" },
-  emerald: { chip: "bg-emerald-50 text-emerald-600 ring-emerald-100", wash: "from-emerald-50/70" },
-} as const;
-export type Tone = keyof typeof TONES;
-
-/** KPI tile: tinted wash + icon chip. Two per row on phones with a tighter type scale. */
-export function StatCard({ href, label, value, sub, icon: Icon, tone, alert }: {
-  href: string; label: string; value: number; sub?: string; icon: LucideIcon; tone: Tone; alert?: boolean;
-}) {
-  const t = TONES[tone];
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "group relative overflow-hidden rounded-2xl border border-line/80 bg-gradient-to-br to-white to-60% p-3.5 transition hover:-translate-y-0.5 sm:p-5",
-        t.wash, alert && "border-amber-300",
-      )}
-    >
-      <ArrowUpRight className="absolute top-3.5 right-3.5 size-4 text-muted/40 transition group-hover:text-ink" aria-hidden />
-      {/* Phones: icon beside the numbers to keep the card short. From sm: icon on top. */}
-      <div className="flex items-center gap-3 pr-6 sm:block sm:pr-0">
-        <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl ring-1", t.chip)}><Icon className="size-5" aria-hidden /></span>
-        <div className="min-w-0 flex-1 sm:mt-4">
-          <p className="truncate text-xs font-medium text-muted sm:text-sm">{label}</p>
-          <p className="font-display text-2xl leading-tight font-bold tracking-tight text-ink tabular-nums sm:mt-1 sm:text-3xl">{value.toLocaleString("en-IN")}</p>
-          {sub && <p className={cn("mt-0.5 truncate text-xs", alert ? "font-semibold text-amber-700" : "text-muted")}>{sub}</p>}
-        </div>
-      </div>
-    </Link>
-  );
+/** A number plate or trip reference in mono on a small plate, the way it is painted on the vehicle. */
+export function Plate({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cn("inline-flex items-center rounded-[4px] border border-line bg-white px-1.5 font-mono text-xs leading-5 text-ink tabular-nums", className)}>{children}</span>;
 }
 
-export function EmptyState({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text?: string }) {
+/** The empty list message, as on Bookings: an icon in a ring, a title, one line of help and an optional link. */
+export function EmptyState({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-4 py-10 text-center sm:py-12">
       <span className="mb-3 grid size-11 place-items-center rounded-full bg-surface ring-1 ring-line"><Icon className="size-5 text-muted" aria-hidden /></span>
       <p className="text-sm font-semibold text-ink">{title}</p>
       {text && <p className="mt-1 max-w-xs text-xs text-muted">{text}</p>}
+      {action}
     </div>
   );
 }

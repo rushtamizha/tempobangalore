@@ -53,11 +53,11 @@ const LG_COLS: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-
 /** A row of totals in one card. Two to a row on phones; a tile with `href` opens that view. */
 export function StatStrip({ label, stats }: { label: string; stats: Stat[] }) {
   return (
-    <section aria-label={label} className="overflow-hidden rounded-2xl border border-line/80 bg-white">
-      <dl className={cn("grid grid-cols-2 gap-px bg-line/70", LG_COLS[stats.length])}>
+    <section aria-label={label} className="overflow-hidden rounded-2xl border border-line bg-white">
+      <dl className={cn("grid grid-cols-2 gap-px bg-line", LG_COLS[stats.length])}>
         {stats.map((s) => (
           <div key={s.label} className={cn("relative bg-white px-4 py-3.5 sm:px-5 [&:last-child:nth-child(odd)]:col-span-2 lg:[&:last-child:nth-child(odd)]:col-span-1",
-            s.href && "transition-colors hover:bg-surface/60")}>
+            s.href && "transition-colors hover:bg-surface")}>
             <dt className="text-xs text-muted">{s.href ? <Link href={s.href} className="after:absolute after:inset-0">{s.label}</Link> : s.label}</dt>
             <dd className={cn("mt-1 text-lg font-semibold tabular-nums sm:text-xl", s.warn ? "text-amber-700" : "text-ink")}>{s.value}</dd>
             {s.sub && <dd className="mt-0.5 text-xs text-muted">{s.sub}</dd>}

@@ -1,3 +1,4 @@
+import { DatePicker } from "@/components/ui/calendar";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { SimpleTable } from "@/components/admin/crm/simple-table";
@@ -13,9 +14,9 @@ export const metadata = { title: "Reports" };
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
   return (
-    <div className="rounded-2xl border border-line/80 bg-white p-4">
+    <div className="rounded-2xl border border-line bg-white p-4">
       <p className="text-xs font-medium text-muted">{label}</p>
-      <p className={cn("mt-1 text-xl font-bold tabular-nums sm:text-2xl", tone)}>{value}</p>
+      <p className={cn("mt-1 text-xl font-semibold tabular-nums sm:text-2xl", tone)}>{value}</p>
       {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
     </div>
   );
@@ -37,13 +38,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const totalRevenue = done.reduce((a, p) => a + p.revenue, 0);
   const conversion = s.funnel.total ? Math.round((s.funnel.booked / s.funnel.total) * 100) : 0;
   return (
-    <div className="max-w-6xl space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageTitle title="Reports" description={`${from} to ${to}. Test bookings are left out.`}
-        actions={<Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><a href={`/api/admin/reports/profit?from=${from}&to=${to}`} download><Download aria-hidden /> Profit by booking (CSV)</a></Button>} />
+        actions={<Button asChild variant="outline" size="sm" className="h-10 bg-white"><a href={`/api/admin/reports/profit?from=${from}&to=${to}`} download><Download aria-hidden /> Profit by booking (CSV)</a></Button>} />
       <form className="flex flex-wrap items-end gap-2 text-sm" action="/admin/reports">
-        <label className="grid gap-1"><span className="text-xs font-medium text-muted">From</span><input type="date" name="from" defaultValue={from} className="h-10 rounded-xl border border-line bg-white px-3" /></label>
-        <label className="grid gap-1"><span className="text-xs font-medium text-muted">To</span><input type="date" name="to" defaultValue={to} className="h-10 rounded-xl border border-line bg-white px-3" /></label>
-        <button className="h-10 rounded-xl bg-brand-500 px-4 font-semibold text-white">Show</button>
+        <label className="grid gap-1"><span className="text-xs font-medium text-muted">From</span><DatePicker name="from" defaultValue={from} aria-label="From" /></label>
+        <label className="grid gap-1"><span className="text-xs font-medium text-muted">To</span><DatePicker name="to" defaultValue={to} aria-label="To" /></label>
+        <button className="h-10 bg-brand-500 px-4 font-semibold text-white">Show</button>
       </form>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -59,7 +60,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             {([["Received", s.funnel.total], ["Got a quotation", s.funnel.quoted], ["Booked", s.funnel.booked], ["Lost", s.funnel.lost]] as const).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>
             ))}
-            <div className="flex justify-between gap-3 border-t border-line pt-1.5"><dt className="text-muted">Booked out of received</dt><dd className="font-bold">{conversion}%</dd></div>
+            <div className="flex justify-between gap-3 border-t border-line pt-1.5"><dt className="text-muted">Booked out of received</dt><dd className="font-semibold">{conversion}%</dd></div>
           </dl>
         </Panel>
         <Panel title="Bookings by service"><Counts data={s.bookings.byService} labels={SERVICE_LABEL as Record<string, string>} /></Panel>

@@ -19,6 +19,13 @@ function heroImages(): string[] {
 
 const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : "";
 
+/** What the PDF renderer reads from disk (src/modules/crm/pdf/render.ts): the font weights it registers and the logo. */
+const PDF_FILES = [
+  "./node_modules/@expo-google-fonts/space-grotesk/{400Regular,500Medium,600SemiBold,700Bold}/*.ttf",
+  "./node_modules/@expo-google-fonts/bricolage-grotesque/{600SemiBold,700Bold,800ExtraBold}/*.ttf",
+  "./public/images/logo.png",
+];
+
 // Static CSP (no per-request nonce) so published SEO pages stay statically renderable / ISR-cacheable.
 // Next.js hydration requires inline scripts, hence 'unsafe-inline' for script-src; object/base/frame
 // restrictions and the strict connect/img allow-lists still provide meaningful protection.
@@ -62,25 +69,25 @@ const config: NextConfig = {
   poweredByHeader: false,
   htmlLimitedBots,
   env: { HERO_IMAGES: JSON.stringify(heroImages()) },
+  // No image goes through Vercel's optimiser (it has a monthly limit): Cloudinary resizes its own photos
+  // (src/lib/image-loader.ts) and local files are served as they are. Fewer widths means fewer resized copies.
   images: {
-    formats: ["image/avif", "image/webp"],
-    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
-    dangerouslyAllowSVG: true,
-    contentDispositionType: "attachment",
-    contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; sandbox;",
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
+    deviceSizes: [640, 828, 1080, 1280, 1920],
   },
   experimental: {
     serverActions: { bodySizeLimit: "1mb" },
     optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   // PDF documents (invoices, quotations, receipts, vouchers) render on the server with react-pdf, which reads
-  // the Inter font files and the logo from disk. Keep react-pdf out of the bundle and ship those files with the
-  // routes that render PDFs.
+  // the website's font files (Space Grotesk, Bricolage Grotesque) and the logo from disk. Keep react-pdf out of
+  // the bundle and ship those files with the routes that render PDFs.
   serverExternalPackages: ["@react-pdf/renderer"],
   outputFileTracingIncludes: {
-    "/api/admin/documents/**": ["./node_modules/@expo-google-fonts/inter/{400Regular,600SemiBold,700Bold}/*.ttf", "./public/images/logo.png"],
-    "/api/d/**": ["./node_modules/@expo-google-fonts/inter/{400Regular,600SemiBold,700Bold}/*.ttf", "./public/images/logo.png"],
-    "/admin/**": ["./node_modules/@expo-google-fonts/inter/{400Regular,600SemiBold,700Bold}/*.ttf", "./public/images/logo.png"],
+    "/api/admin/documents/**": PDF_FILES,
+    "/api/d/**": PDF_FILES,
+    "/admin/**": PDF_FILES,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

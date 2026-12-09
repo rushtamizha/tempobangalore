@@ -12,7 +12,6 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("TTBooking.in <bookings@ttbooking.in>"),
   ADMIN_NOTIFY_EMAIL: z.string().email().optional(),
-  ADMIN_EMAILS: z.string().default(""),
   // Admin login (server-only; never NEXT_PUBLIC). See src/modules/auth/credentials.ts
   ADMIN_EMAIL: z.string().email().optional().or(z.literal("").transform(() => undefined)),
   ADMIN_PASSWORD: z.string().optional().transform((v) => v || undefined),
@@ -25,9 +24,4 @@ const schema = z.object({
 
 // Empty values in .env (e.g. `KEY=`) count as "not set" rather than failing validation.
 export const env = schema.parse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== "")));
-
-export const adminEmailAllowList = env.ADMIN_EMAILS.split(",")
-  .map((e) => e.trim().toLowerCase())
-  .filter(Boolean);
-
 export const isSupabaseConfigured = Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY);

@@ -8,8 +8,9 @@ export { SERVICE_LABEL } from "./documents/model";
 
 export const SERVICE_TYPES: ServiceType[] = ["airport", "local", "round_trip", "one_way", "package", "custom"];
 
+// A booking waiting for the customer's go-ahead is "Quoted" in the team's words.
 export const BOOKING_STATUS_LABEL: Record<string, string> = {
-  pending_confirmation: "Waiting for confirmation",
+  pending_confirmation: "Quoted",
   confirmed: "Confirmed",
   assigned: "Vehicle assigned",
   in_progress: "Trip in progress",
@@ -74,10 +75,9 @@ export const TRIP_EXTRA_FIELDS: Record<ServiceType, { key: string; label: string
     { key: "dropAddress", label: "Drop address" },
     { key: "waiting", label: "Waiting time", placeholder: "45 minutes" },
   ],
+  // Extra km and extra hours are only known once the trip ends, so Complete trip asks for them and bills them.
   local: [
     { key: "packageName", label: "Package name", placeholder: "8 hrs / 80 km" },
-    { key: "extraKm", label: "Extra kilometres", type: "number" },
-    { key: "extraHours", label: "Extra hours", type: "number" },
   ],
   round_trip: [
     { key: "route", label: "Destination and route", placeholder: "Bengaluru → Mysuru → Bengaluru" },
@@ -121,6 +121,7 @@ export function stageProgress(f: StageFacts): ("done" | "skipped" | "current" | 
   const confirmed = ["confirmed", "assigned", "in_progress", "completed"].includes(f.status);
   const started = ["in_progress", "completed"].includes(f.status);
   const completed = f.status === "completed";
+  const assigned = ["assigned", "in_progress", "completed"].includes(f.status);
   const done = [
     f.hasEnquiry, f.followedUp, f.hasQuotation, confirmed, f.hasProforma, f.hasVoucher, f.hasVendor || f.hasVehicleAndDriver,
     f.hasVehicleAndDriver, started, completed, completed && f.balanceDue <= 0.5, completed && f.vendorBalance <= 0.5, f.settled,
@@ -128,7 +129,10 @@ export function stageProgress(f: StageFacts): ("done" | "skipped" | "current" | 
   let currentSet = false;
   return done.map((d, i) => {
     if (d) return "done";
-    if (i < 3 && confirmed) return "skipped";
+    // Enquiry and follow-up are behind a booking once it has a quotation, even one made straight in admin.
+    if (i < 3 && (confirmed || f.hasQuotation)) return "skipped";
+    // The advance and the voucher are optional: once a vehicle is assigned without them, they count as skipped.
+    if ((i === 4 || i === 5) && assigned) return "skipped";
     if (!currentSet && !["cancelled", "declined"].includes(f.status)) { currentSet = true; return "current"; }
     return "todo";
   });
@@ -156,6 +160,24 @@ export interface TripForm {
 /** Customer fields used by the enquiry, quotation and new-booking forms. Kept here so server pages can build them too. */
 export interface CustomerValue { name: string; phone: string; email: string; company: string; address: string; gstin: string; state: string; stateCode: string }
 export const emptyCustomer = (): CustomerValue => ({ name: "", phone: "", email: "", company: "", address: "", gstin: "", state: "", stateCode: "" });
+
+/**
+ * A stored trip narrowed to the form's own fields. Quotations keep the customer's company, address and GSTIN beside
+ * the trip, and the trip check is strict, so a form filled straight from the stored trip could never be saved.
+ */
+export function tripFormFrom(stored: unknown): TripForm {
+  const t = (stored && typeof stored === "object" ? stored : {}) as Partial<Record<keyof TripForm, unknown>>;
+  const base = emptyTrip();
+  const text = (v: unknown, fallback: string) => (v == null ? fallback : String(v));
+  return {
+    pickup: text(t.pickup, base.pickup), destination: text(t.destination, base.destination),
+    startAt: text(t.startAt, base.startAt), endAt: text(t.endAt, base.endAt),
+    direction: t.direction === "drop" ? "drop" : "pickup",
+    airport: text(t.airport, base.airport), terminal: text(t.terminal, base.terminal), packageKey: text(t.packageKey, base.packageKey),
+    passengers: t.passengers == null || t.passengers === "" ? null : Number(t.passengers),
+    extra: t.extra && typeof t.extra === "object" ? Object.fromEntries(Object.entries(t.extra as Record<string, unknown>).map(([k, v]) => [k, text(v, "")])) : {},
+  };
+}
 
 export const emptyTrip = (): TripForm => ({
   pickup: "", destination: "", startAt: "", endAt: "", direction: "pickup", airport: "BLR", terminal: "Terminal 1",
@@ -218,3 +240,13 @@ export function whatsappLink(phone: string | null | undefined, text: string) {
   const to = digits.length === 10 ? `91${digits}` : digits.replace(/^0+/, "");
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
+
+/** What a delete removes, for the delete pop-ups. A record's page and its list say the same. */
+export const DELETE_TEXT = {
+  booking: "This removes the booking with its quotation, invoices, receipts, payments and history. Its enquiry goes too, and so does the customer if they have nothing else with us.",
+  enquiry: "This removes the enquiry, its follow-up tasks and any quotation not yet booked. The customer is removed too if they have nothing else with us.",
+  customer: "This removes the customer with their bookings, invoices, payments, enquiries, quotations and follow-up tasks. Emails already sent stay in Email Logs.",
+  vendor: "This removes the vendor with their payments, vehicles, drivers, prices and photos. The photos are deleted from storage too.",
+  driver: "This removes the driver and the payments made to them. Their trips stay and keep the driver's name.",
+  post: "This removes the post with its FAQs. A published post comes off the website and its address stops working. Its photos are deleted from storage too, unless something else on the website uses them.",
+};

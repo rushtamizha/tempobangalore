@@ -2,14 +2,15 @@
 
 import * as P from "@radix-ui/react-popover";
 import Link from "next/link";
-import { useState } from "react";
-import { Ban, Check, ChevronRight, Copy, ExternalLink, MoreHorizontal, Undo2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Ban, Check, ChevronRight, Copy, ExternalLink, MoreHorizontal, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
-import { moveBookingAction } from "@/modules/crm/actions/bookings";
+import { deleteBookingAction, moveBookingAction } from "@/modules/crm/actions/bookings";
+import { DELETE_TEXT } from "@/modules/crm/shared";
 import { cn } from "@/lib/utils";
 import { FormRow } from "../ui";
 import { useRecordTabs } from "./record-tabs";
@@ -55,14 +56,24 @@ const MOVES: Record<string, Move[]> = {
 };
 const NOTIFY = new Set(["confirmed", "assigned", "completed", "cancelled", "declined"]);
 
-/** Status buttons for the booking header. Each change is confirmed in a dialog and logged with the user's name. */
-export function BookingStatusActions({ bookingId, reference, status, hasEmail, links }: {
+/**
+ * Status buttons for the booking header. Each change is confirmed in a dialog and logged with the user's name.
+ * `next` holds the next-step buttons (Create quotation, then the booking's steps). `lead` says one of them is the blue
+ * button, so the usual status button turns plain, and `hide` leaves out status changes those steps make themselves.
+ */
+export function BookingStatusActions({ bookingId, reference, status, hasEmail, links, next, lead, hide, canDelete = false, deleteImpact }: {
   bookingId: string; reference: string; status: string; hasEmail: boolean; links: { href: string; label: string }[];
+  next?: ReactNode; lead?: boolean; hide?: string[];
+  /** The owner can delete a booking at any status. `deleteImpact` names the invoices and payments that go with it. */
+  canDelete?: boolean; deleteImpact?: string | null;
 }) {
-  const moves = MOVES[status] ?? [];
+  const moves = (MOVES[status] ?? []).filter((m) => !hide?.includes(m.to));
+  const quiet = lead ?? Boolean(next);
   const [active, setActive] = useState<Move | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const del = useCrmAction();
   const primary = moves.find((m) => m.place === "primary");
   const secondary = moves.filter((m) => m.place === "secondary");
   const menu = moves.filter((m) => m.place === "menu");
@@ -79,16 +90,17 @@ export function BookingStatusActions({ bookingId, reference, status, hasEmail, l
         <Button key={m.to} variant={m.danger ? "danger-soft" : "outline"} className="max-sm:flex-1" onClick={() => setActive(m)}>{m.label}</Button>
       ))}
       {primary && (
-        <Button className="max-sm:flex-1" onClick={() => setActive(primary)}>
-          {primary.label} <ChevronRight aria-hidden />
+        <Button variant={quiet ? "outline" : "primary"} className={cn("max-sm:flex-1", quiet && "bg-white")} onClick={() => setActive(primary)}>
+          {primary.label} {!quiet && <ChevronRight aria-hidden />}
         </Button>
       )}
+      {next}
       <P.Root open={menuOpen} onOpenChange={setMenuOpen}>
         <P.Trigger asChild>
           <Button variant="outline" size="icon" aria-label="More actions" className="shrink-0"><MoreHorizontal aria-hidden /></Button>
         </P.Trigger>
         <P.Portal>
-          <P.Content align="end" sideOffset={6} className="z-50 w-60 rounded-xl border border-line/80 bg-white p-1.5 text-sm">
+          <P.Content align="end" sideOffset={6} className="z-50 w-60 rounded-xl border border-line bg-white p-1.5 text-sm">
             <button type="button" onClick={copy} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-surface">
               {copied ? <Check className="size-4 text-emerald-600" aria-hidden /> : <Copy className="size-4 text-muted" aria-hidden />}
               {copied ? "Copied" : "Copy booking reference"}
@@ -98,18 +110,37 @@ export function BookingStatusActions({ bookingId, reference, status, hasEmail, l
                 <ExternalLink className="size-4 text-muted" aria-hidden /> {l.label}
               </Link>
             ))}
-            {menu.length > 0 && <div className="my-1 h-px bg-line/80" role="separator" />}
+            {menu.length > 0 && <div className="my-1 h-px bg-line" role="separator" />}
             {menu.map((m) => (
               <button key={m.to} type="button" onClick={() => { setMenuOpen(false); setActive(m); }}
                 className={cn("flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left", m.danger ? "text-red-600 hover:bg-red-50" : "hover:bg-surface")}>
                 {m.danger ? <Ban className="size-4" aria-hidden /> : <Undo2 className="size-4 text-muted" aria-hidden />} {m.label}
               </button>
             ))}
+            {canDelete && (
+              <button type="button" onClick={() => { setMenuOpen(false); setDeleting(true); }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-red-600 hover:bg-red-50">
+                <Trash2 className="size-4" aria-hidden /> Delete booking
+              </button>
+            )}
           </P.Content>
         </P.Portal>
       </P.Root>
       <Dialog open={active !== null} onOpenChange={(o) => !o && setActive(null)}>
         {active && <MoveDialog key={active.to} move={active} bookingId={bookingId} hasEmail={hasEmail} onDone={() => setActive(null)} />}
+      </Dialog>
+      <Dialog open={deleting} onOpenChange={(o) => { setDeleting(o); if (!o) del.setMsg(null); }}>
+        <DialogContent side="bottom" title={`Delete booking ${reference}?`}
+          description={`${DELETE_TEXT.booking} It can't be undone.`}>
+          <div className="space-y-4">
+            {deleteImpact && <Alert tone="warn">{deleteImpact}</Alert>}
+            {del.msg && !del.msg.ok && <Alert tone="error">{del.msg.text}</Alert>}
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+              <DialogClose asChild><Button variant="ghost">Keep the booking</Button></DialogClose>
+              <Button variant="danger" loading={del.pending} onClick={() => del.run(() => deleteBookingAction(bookingId), "Booking deleted", () => del.router.replace("/admin/bookings"))}>Delete booking</Button>
+            </div>
+          </div>
+        </DialogContent>
       </Dialog>
     </div>
   );
@@ -148,7 +179,7 @@ function MoveDialog({ move, bookingId, hasEmail, onDone }: { move: Move; booking
           <Textarea id="mv-note" rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
         </FormRow>
         {NOTIFY.has(move.to) && (
-          <div className="rounded-xl border border-line/80 bg-surface/40 px-3.5 py-3">
+          <div className="rounded-xl border border-line bg-surface/40 px-3.5 py-3">
             <Switch checked={notify} disabled={!hasEmail} onCheckedChange={setNotify}
               label="Email the customer" description={hasEmail ? "Sends the status update to the customer's email." : "This booking has no customer email."} />
           </div>

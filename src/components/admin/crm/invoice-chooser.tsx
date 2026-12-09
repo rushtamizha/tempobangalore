@@ -60,7 +60,7 @@ export function InvoiceChooser({ options: o, size = "sm", variant = "outline", l
       </DialogTrigger>
       <DialogContent side="bottom" title="Create an invoice" description={`${o.reference} · ${o.customer}`}>
         <div className="space-y-4">
-          <div role="radiogroup" aria-label="What this invoice is for" className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line/80">
+          <div role="radiogroup" aria-label="What this invoice is for" className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
             {CHOICES.map((c) => (
               <button key={c.value} type="button" role="radio" aria-checked={purpose === c.value} disabled={disabled(c.value)} onClick={() => choose(c.value)}
                 className={cn("min-h-10 rounded-lg px-2 text-sm font-semibold transition disabled:opacity-40",
@@ -75,7 +75,7 @@ export function InvoiceChooser({ options: o, size = "sm", variant = "outline", l
             o.payments.length ? (
               <div className="space-y-2">
                 <p className="text-[13px] font-semibold text-ink/85">Payments not on an invoice yet</p>
-                <ul className="divide-y divide-line/70 rounded-xl border border-line/80">
+                <ul className="divide-y divide-line rounded-xl border border-line">
                   {o.payments.map((p) => (
                     <li key={p.id} className="px-3 py-2.5">
                       <Checkbox
@@ -89,12 +89,12 @@ export function InvoiceChooser({ options: o, size = "sm", variant = "outline", l
                 </ul>
                 <div className="flex items-baseline justify-between rounded-xl bg-surface/70 px-3 py-2.5 text-sm">
                   <span className="text-muted">Invoice total{o.gstRate ? `, including ${o.gstRate}% GST` : ""}</span>
-                  <span className="text-base font-bold tabular-nums">{rupees(total)}</span>
+                  <span className="text-base font-semibold tabular-nums">{rupees(total)}</span>
                 </div>
               </div>
             ) : <Alert tone="info">No payments to invoice yet. Record the payment on the booking first.</Alert>
           ) : (
-            <dl className="space-y-1.5 rounded-xl border border-line/80 p-3 text-sm">
+            <dl className="space-y-1.5 rounded-xl border border-line p-3 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-muted">Agreed trip price, with GST</dt><dd className="font-semibold tabular-nums">{o.final.agreedGross == null ? "Not set" : rupees(o.final.agreedGross)}</dd></div>
               {o.prior.map((p) => (
                 <div key={p.number} className="flex justify-between gap-3"><dt className="text-muted">Less {p.purpose === "advance" ? "advance" : "part"} invoice {p.number}</dt><dd className="font-semibold tabular-nums">− {rupees(p.total)}</dd></div>
@@ -102,7 +102,7 @@ export function InvoiceChooser({ options: o, size = "sm", variant = "outline", l
               {o.final.chargesTaxable > 0 && (
                 <div className="flex justify-between gap-3"><dt className="text-muted">Extra charges, before GST</dt><dd className="font-semibold tabular-nums">{rupees(o.final.chargesTaxable)}</dd></div>
               )}
-              <div className="flex justify-between gap-3 border-t border-line pt-2 text-base"><dt className="font-semibold">This invoice, about</dt><dd className="font-bold tabular-nums">{o.final.total == null ? "Set the price first" : rupees(o.final.total)}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-line pt-2 text-base"><dt className="font-semibold">This invoice, about</dt><dd className="font-semibold tabular-nums">{o.final.total == null ? "Set the price first" : rupees(o.final.total)}</dd></div>
             </dl>
           )}
           {purpose === "final" && o.final.agreedGross == null && <Alert tone="warn">This booking has no agreed price. Enter it under Details, or type the amounts into the draft.</Alert>}

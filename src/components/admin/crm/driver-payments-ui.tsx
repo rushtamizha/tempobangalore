@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, ExternalLink, ListFilter, Plus } from "lucide-react";
+import { ArrowRight, CalendarCheck, ExternalLink, ListFilter, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ListDeleteDialog, type DeleteTarget } from "@/components/admin/list-delete";
 import { Avatar, ListHead, RowMenu, Sheet, SheetSection, type MenuItem } from "@/components/admin/list-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateField } from "../date-fields";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { recordDriverPaymentAction, voidDriverPaymentAction } from "@/modules/crm/actions/drivers";
-import { PAYMENT_MODES, rupees, todayIST } from "@/modules/crm/shared";
+import { deleteRecord } from "@/modules/admin/actions";
+import { deleteDriverPaymentAction, recordDriverPaymentAction } from "@/modules/crm/actions/drivers";
+import { DELETE_TEXT, PAYMENT_MODES, rupees, todayIST } from "@/modules/crm/shared";
 import { FormRow } from "../ui";
 import { ContactButtons, SheetContact } from "./list-bits";
-import { useCrmAction, useCrmForm } from "./use-crm-form";
+import { useCrmForm } from "./use-crm-form";
 
 export type DriverOption = { id: string; name: string; trips: { id: string; label: string }[] };
 export type DriverRow = {
@@ -75,7 +78,7 @@ export function DriverPaymentSheet({ drivers, driverId = "", onClose }: { driver
               <Input id="dpf-amount" type="number" min={0} step="any" inputMode="decimal" value={f.v.amount} onChange={(e) => f.set({ amount: e.target.value })} />
             </FormRow>
             <FormRow label="Date" htmlFor="dpf-paidOn" error={f.errors.paidOn}>
-              <Input id="dpf-paidOn" type="date" value={f.v.paidOn} max={todayIST()} onChange={(e) => f.set({ paidOn: e.target.value })} />
+              <DateField id="dpf-paidOn" value={f.v.paidOn} max={todayIST()} onChange={(paidOn) => f.set({ paidOn })} />
             </FormRow>
           </div>
           <FormRow label="Paid by" htmlFor="dpf-mode">
@@ -97,7 +100,7 @@ export function RecordDriverPayment({ drivers }: { drivers: DriverOption[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" className="h-10 rounded-xl" disabled={!drivers.length} onClick={() => setOpen(true)}><Plus aria-hidden /> Record payment</Button>
+      <Button size="sm" className="h-10" disabled={!drivers.length} onClick={() => setOpen(true)}><Plus aria-hidden /> Record payment</Button>
       {open && <DriverPaymentSheet drivers={drivers} onClose={() => setOpen(false)} />}
     </>
   );
@@ -108,20 +111,26 @@ export function RecordDriverPayment({ drivers }: { drivers: DriverOption[] }) {
 /** Driver, trips this period, paid this period, paid in all, actions. */
 const DRIVER_COLS = "grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_6.5rem]";
 
+/** Drivers are deleted like any other driver record (admin/actions), which takes the payments made to them too. */
+const deleteDriver = (id: string) => deleteRecord("drivers", id);
+
 export function DriversList({ rows, drivers, period }: { rows: DriverRow[]; drivers: DriverOption[]; period: string }) {
   const [open, setOpen] = useState<DriverRow | null>(null);
   const [record, setRecord] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const canPay = (r: DriverRow) => drivers.some((d) => d.id === r.id);
+  const remove = (r: DriverRow) => { setOpen(null); setDeleting({ id: r.id, name: r.name, description: DELETE_TEXT.driver }); };
   const menu = (r: DriverRow): MenuItem[] => [
     ...(canPay(r) ? [{ label: "Record payment", onSelect: () => setRecord(r.id), icon: <Plus /> }] : []),
     { label: "Show payments", href: r.paymentsHref, icon: <ListFilter /> },
     { label: "Open driver", href: r.driverHref, icon: <ExternalLink /> },
+    { label: "Delete driver", tone: "danger", onSelect: () => remove(r), icon: <Trash2 /> },
   ];
   return (
     <>
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -144,7 +153,7 @@ export function DriversList({ rows, drivers, period }: { rows: DriverRow[]; driv
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${DRIVER_COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${DRIVER_COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -165,7 +174,7 @@ export function DriversList({ rows, drivers, period }: { rows: DriverRow[]; driv
         </div>
       </div>
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+      <Sheet open={Boolean(open)} onDelete={open ? () => remove(open) : undefined} deleteLabel="Delete this driver" onOpenChange={(o) => { if (!o) setOpen(null); }}
         title={open?.name ?? ""} header={open ? <Avatar name={open.name} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span className="tabular-nums">{open.phone ?? "No mobile"}</span>{!open.active && <Badge tone="slate">Inactive</Badge>}</span> : undefined}
         footer={open ? (
@@ -195,6 +204,7 @@ export function DriversList({ rows, drivers, period }: { rows: DriverRow[]; driv
       </Sheet>
 
       {record !== null && <DriverPaymentSheet drivers={drivers} driverId={record} onClose={() => setRecord(null)} />}
+      <ListDeleteDialog target={deleting} noun="driver" check="drivers" action={deleteDriver} onClose={() => setDeleting(null)} />
     </>
   );
 }
@@ -210,22 +220,28 @@ function Paid({ r, className }: { r: DriverPaymentRow; className?: string }) {
 
 export function DriverPaymentsList({ rows }: { rows: DriverPaymentRow[] }) {
   const [open, setOpen] = useState<DriverPaymentRow | null>(null);
-  const [voiding, setVoiding] = useState(false);
-  const [reason, setReason] = useState("");
-  const { run, msg, setMsg, pending, router } = useCrmAction();
-  const close = () => { setOpen(null); setVoiding(false); setReason(""); setMsg(null); };
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const close = () => setOpen(null);
   const forTrip = (r: DriverPaymentRow) => (r.booking ? <><span className="font-mono">{r.booking}</span>{r.guest ? ` · ${r.guest}` : ""}</> : "Not for one trip");
+  const remove = (r: DriverPaymentRow) => {
+    setOpen(null);
+    setDeleting({
+      id: r.id, name: "this payment",
+      description: `${rupees(r.amount)} paid to ${r.driver} on ${r.dateFull}. ${r.voided ? "It was voided earlier, and deleting takes it off the list." : `It comes off what ${r.driver} has been paid.`}`,
+    });
+  };
   const menu = (r: DriverPaymentRow): MenuItem[] => [
     ...(r.bookingHref ? [{ label: "Open booking", href: r.bookingHref, icon: <CalendarCheck /> }] : []),
     ...(r.paymentsHref ? [{ label: `All payments to ${r.driver}`, href: r.paymentsHref, icon: <ListFilter /> }] : []),
     ...(r.driverHref ? [{ label: "Open driver", href: r.driverHref, icon: <ExternalLink /> }] : []),
+    { label: "Delete payment", tone: "danger", onSelect: () => remove(r), icon: <Trash2 /> },
   ];
 
   return (
     <>
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.driver} />
               <div className="min-w-0 flex-1">
@@ -248,7 +264,7 @@ export function DriverPaymentsList({ rows }: { rows: DriverPaymentRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${PAY_COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${PAY_COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.driver} />
                   <div className="min-w-0">
@@ -264,7 +280,7 @@ export function DriverPaymentsList({ rows }: { rows: DriverPaymentRow[] }) {
                 </div>
                 <div className="text-right font-medium"><Paid r={r} /></div>
                 <div className="relative z-10 flex justify-end">
-                  {menu(r).length > 0 && <RowMenu items={menu(r)} label={`More for this payment to ${r.driver}`} />}
+                  <RowMenu items={menu(r)} label={`More for this payment to ${r.driver}`} />
                 </div>
               </li>
             ))}
@@ -272,7 +288,7 @@ export function DriverPaymentsList({ rows }: { rows: DriverPaymentRow[] }) {
         </div>
       </div>
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) close(); }}
+      <Sheet open={Boolean(open)} onDelete={open ? () => remove(open) : undefined} deleteLabel="Delete this payment" onOpenChange={(o) => { if (!o) close(); }}
         title={open?.driver ?? ""} header={open ? <Avatar name={open.driver} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span>Paid {open.dateFull}</span>{open.voided && <Badge tone="red">Voided</Badge>}</span> : undefined}
         footer={open ? (
@@ -285,7 +301,7 @@ export function DriverPaymentsList({ rows }: { rows: DriverPaymentRow[] }) {
         ) : undefined}>
         {open && (
           <>
-            <div className="mb-5 rounded-xl border border-line/80 px-4 py-3">
+            <div className="mb-5 rounded-xl border border-line px-4 py-3">
               <p className="text-xs text-muted">Paid to the driver</p>
               <p className="mt-0.5 text-2xl font-semibold"><Paid r={open} /></p>
               <p className="mt-0.5 text-xs text-muted">{open.mode} · {open.dateFull}</p>
@@ -299,24 +315,10 @@ export function DriverPaymentsList({ rows }: { rows: DriverPaymentRow[] }) {
               { label: "Note", value: open.notes },
               { label: "For", value: forTrip(open) },
             ]} />
-            {!open.voided && (voiding ? (
-              <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/40 p-3">
-                <FormRow label="Why it is wrong" htmlFor="dp-void-reason">
-                  <Input id="dp-void-reason" value={reason} maxLength={300} placeholder="Entered twice, wrong amount…" onChange={(e) => setReason(e.target.value)} />
-                </FormRow>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="danger" loading={pending} disabled={reason.trim().length < 3}
-                    onClick={() => run(() => voidDriverPaymentAction({ id: open.id, reason: reason.trim() }), "Payment voided", () => { close(); router.refresh(); })}>Void payment</Button>
-                  <Button size="sm" variant="ghost" onClick={() => { setVoiding(false); setReason(""); }}>Keep it</Button>
-                </div>
-                {msg && !msg.ok && <Alert tone="error">{msg.text}</Alert>}
-              </div>
-            ) : (
-              <Button variant="danger-ghost" size="sm" onClick={() => setVoiding(true)}>Void this payment</Button>
-            ))}
           </>
         )}
       </Sheet>
+      <ListDeleteDialog target={deleting} noun="payment" action={deleteDriverPaymentAction} onClose={() => setDeleting(null)} />
     </>
   );
 }

@@ -63,7 +63,7 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
   const filtered = Boolean(vendorId || term);
 
   return (
-    <div className="max-w-6xl space-y-4 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageTitle title="Vendor payments" description="What each vendor is owed for trips, and what you have paid them."
         actions={<RecordVendorPayment vendors={active.map((v) => ({ id: v.id, name: v.name }))} />} />
 
@@ -89,7 +89,7 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
             <label className="relative sm:min-w-56 sm:flex-1">
               <span className="sr-only">Search vendor payments</span>
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input name="q" defaultValue={sp.q} placeholder="Vendor, booking, reference or note" className="h-10 rounded-xl bg-white pl-9" />
+              <Input name="q" defaultValue={sp.q} placeholder="Vendor, booking, reference or note" className="h-10 bg-white pl-9" />
             </label>
           }
           filters={
@@ -101,8 +101,8 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
           }
           actions={
             <>
-              <FilterSubmitButton size="sm" className="h-10 rounded-xl">Apply</FilterSubmitButton>
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white text-muted"><Link href="/admin/vendor-payments"><RotateCcw aria-hidden /> Reset</Link></Button>
+              <FilterSubmitButton size="sm" className="h-10">Apply</FilterSubmitButton>
+              <Button asChild variant="outline" size="sm" className="h-10 bg-white text-muted"><Link href="/admin/vendor-payments"><RotateCcw aria-hidden /> Reset</Link></Button>
             </>
           }
         />

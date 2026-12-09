@@ -2,13 +2,13 @@
 
 import * as D from "@radix-ui/react-dialog";
 import { ChevronDown, ExternalLink, LogOut, Menu, X } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/modules/auth/actions";
+import { AdminBrand } from "./brand";
 import { ADMIN_ICONS, FallbackIcon, type NavGroup } from "./nav";
 
 function isActive(pathname: string, href: string) {
@@ -19,7 +19,7 @@ function NavList({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: () => void
   const pathname = usePathname();
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   return (
-    <nav aria-label="Admin" className="space-y-5">
+    <nav aria-label="Admin" className="space-y-6">
       {nav.map(({ group, items }) => {
         const open = !closed[group] || items.some((i) => isActive(pathname, i.href));
         return (
@@ -28,7 +28,7 @@ function NavList({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: () => void
               type="button"
               onClick={() => setClosed((c) => ({ ...c, [group]: open }))}
               aria-expanded={open}
-              className="flex w-full items-center justify-between px-3 pb-1.5 text-[11px] font-semibold tracking-[0.12em] text-white/40 uppercase hover:text-white/70"
+              className="flex w-full items-center justify-between rounded-md px-3 pb-2 text-xs font-medium text-white/45 transition-colors hover:text-white/75"
             >
               {group}
               <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} aria-hidden />
@@ -65,20 +65,6 @@ function NavList({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: () => void
   );
 }
 
-function Brand() {
-  return (
-    <Link href="/admin" className="flex items-center gap-2.5">
-      <span className="relative size-9 shrink-0 overflow-hidden rounded-xl bg-[#1877f2]">
-        <Image src="/images/logo.png" alt="" fill sizes="36px" className="scale-[1.9] object-cover" />
-      </span>
-      <span className="leading-tight">
-        <span className="block font-display text-[15px] font-bold text-white">TTBooking.in</span>
-        <span className="block text-[11px] font-medium text-white/45">Admin console</span>
-      </span>
-    </Link>
-  );
-}
-
 export interface SidebarUser { email: string; name: string; role: string }
 
 function Footer({ user }: { user: SidebarUser }) {
@@ -88,7 +74,7 @@ function Footer({ user }: { user: SidebarUser }) {
         <ExternalLink className="size-[18px] text-white/45" aria-hidden /> View website
       </Link>
       <div className="flex items-center gap-3 rounded-xl bg-white/5 p-2.5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-500/20 text-sm font-bold text-brand-200 uppercase">{(user.name || user.email)[0]}</span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-500/20 text-sm font-semibold text-brand-200 uppercase">{(user.name || user.email)[0]}</span>
         <Link href="/admin/account" className="min-w-0 flex-1 rounded-md hover:opacity-90" title={`${user.email} · My account`}>
           <span className="block truncate text-[13px] font-semibold text-white">{user.name || user.email}</span>
           <span className="block text-[11px] text-white/45">{user.role} · My account</span>
@@ -105,8 +91,8 @@ const panel = "flex h-full flex-col bg-[#0b1220] bg-[radial-gradient(30rem_20rem
 
 export function Sidebar({ nav, user }: { nav: NavGroup[]; user: SidebarUser }) {
   return (
-    <aside className={cn(panel, "sticky top-0 hidden h-dvh w-[264px] shrink-0 lg:flex")}>
-      <div className="px-5 pt-5 pb-6"><Brand /></div>
+    <aside data-sidebar="" className={cn(panel, "sticky top-0 hidden h-dvh w-[264px] shrink-0 lg:flex")}>
+      <div className="px-5 pt-5 pb-6"><AdminBrand href="/admin" /></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" data-lenis-prevent><NavList nav={nav} /></div>
       <Footer user={user} />
     </aside>
@@ -124,10 +110,10 @@ export function MobileSidebar({ nav, user }: { nav: NavGroup[]; user: SidebarUse
       </D.Trigger>
       <D.Portal>
         <D.Overlay className="dialog-overlay fixed inset-0 z-50 bg-ink/50 lg:hidden" />
-        <D.Content className={cn(panel, "drawer-anim fixed inset-y-0 left-0 z-50 w-[min(84vw,300px)] lg:hidden")} aria-describedby={undefined}>
+        <D.Content data-sidebar="" className={cn(panel, "drawer-anim fixed inset-y-0 left-0 z-50 w-[min(84vw,300px)] lg:hidden")} aria-describedby={undefined}>
           <D.Title className="sr-only">Admin menu</D.Title>
           <div className="flex items-center justify-between px-5 pt-5 pb-6">
-            <Brand />
+            <AdminBrand href="/admin" />
             <D.Close className="grid size-9 place-items-center rounded-lg text-white/70 hover:bg-white/10" aria-label="Close menu"><X className="size-5" /></D.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" data-lenis-prevent><NavList nav={nav} onNavigate={() => setOpen(false)} /></div>

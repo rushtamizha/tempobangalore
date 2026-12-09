@@ -1,9 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
 import { audit } from "@/modules/admin/audit";
+import { OWNER_ONLY, vendorHasPayments } from "@/modules/admin/in-use";
+import { purgeVendor } from "@/modules/admin/purge";
+import { can } from "@/modules/auth/permissions";
+import { deleteUnusedImages, droppedImages } from "@/modules/admin/media-cleanup";
 import { plate, rateRows, vendorSchema } from "../vendor-schema";
 import { fail, invalid, type Result } from "../server/common";
 
@@ -84,6 +89,7 @@ export async function saveVendorAction(raw: unknown): Promise<Result> {
   }
 
   // Photos: one row per vehicle type that has any.
+  const { data: oldPhotos } = await db.from("vendor_models").select("cover_url, photos").eq("vendor_id", vendorId);
   const withPhotos = fleet.filter((x) => x.cover || x.photos.length);
   const stale = db.from("vendor_models").delete().eq("vendor_id", vendorId);
   const { error: staleError } = withPhotos.length ? await stale.not("model_id", "in", `(${withPhotos.map((x) => x.model_id).join(",")})`) : await stale;
@@ -91,6 +97,9 @@ export async function saveVendorAction(raw: unknown): Promise<Result> {
     ? await db.from("vendor_models").upsert(withPhotos.map((x) => ({ vendor_id: vendorId, model_id: x.model_id, cover_url: x.cover || null, photos: x.photos })), { onConflict: "vendor_id,model_id" })
     : { error: null };
   if (staleError || photoError) return fail("Saved the vendor, vehicles and prices, but not the photos. Try again.");
+  // Photos taken off the cards go from Cloudinary too, once the response is sent.
+  const dropped = droppedImages(oldPhotos, withPhotos.map((x) => [x.cover, x.photos]));
+  if (dropped.length) after(() => deleteUnusedImages(dropped));
 
   await audit(admin, vendorIdIn ? "update" : "create", "vendors", vendorId, {
     name: fields.name, vehicleTypes: fleet.length, vehicles: vehicles.length, prices: rates.length,
@@ -100,11 +109,34 @@ export async function saveVendorAction(raw: unknown): Promise<Result> {
   return { ok: true, id: vendorId };
 }
 
+/**
+ * Delete a vendor who never had a trip or a payment with us. Their vehicles, drivers, prices and photos go with them,
+ * and the photos leave Cloudinary. A vendor with history stays: switch off Active instead.
+ */
+export async function deleteVendorAction(vendorId: string): Promise<Result> {
+  const admin = await requireAdmin("vendors");
+  if (!/^[0-9a-f-]{36}$/i.test(vendorId)) return fail("Invalid vendor.");
+  const { data: vendor } = await serviceClient().from("vendors").select("id, name").eq("id", vendorId).maybeSingle();
+  if (!vendor) return fail("This vendor is already deleted.");
+  if (!can(admin.role, "system") && (await vendorHasPayments(vendorId))) return fail(OWNER_ONLY.vendor);
+  // Their payments, drivers, vehicles, prices and photos go with them. Their trips stay, without a vendor.
+  const purged = await purgeVendor(vendorId);
+  if (purged.error) return fail(purged.error);
+  await audit(admin, "delete", "vendors", vendorId, { name: vendor.name });
+  revalidatePath("/admin", "layout");
+  if (purged.images.size) after(() => deleteUnusedImages(purged.images));
+  return { ok: true };
+}
+
 /** Check a photo the browser uploaded to Cloudinary for a vendor's vehicle, and return the address to save. */
 export async function verifyVendorPhotoAction(raw: unknown): Promise<Result<{ url: string }>> {
-  await requireAdmin("vendors");
+  const admin = await requireAdmin("vendors");
   const { verifyUploadResult } = await import("@/modules/admin/cloudinary");
   const media = verifyUploadResult(raw);
   if (!media || !media.folder.endsWith("/vendors")) return fail("The photo could not be checked. Upload it again.");
+  // Listed with the other uploads, so the daily sweep deletes it if the vendor is never saved with it.
+  const { error } = await serviceClient().from("media_assets").upsert(media, { onConflict: "public_id" });
+  if (error) console.error("vendor photo not listed in media_assets", error.message);
+  await audit(admin, "upload", "media_assets", null, { public_id: media.public_id });
   return { ok: true, data: { url: media.url } };
 }

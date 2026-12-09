@@ -26,14 +26,14 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-    <PageHeader eyebrow="Step 4 of 4" title="Review your booking" subtitle="Add co-passengers, check the fare and send your request. No payment needed.">
+    <PageHeader eyebrow="Step 4 of 4" title="Review your booking" subtitle="Check the fare and send your request. No payment needed.">
       <BookingSteps current={4} />
     </PageHeader>
     <div className="container-x py-8 sm:py-12">
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="order-2 lg:order-1">
           {valid ? (
-            <ReviewForm modelSlug={model.slug} defaultEmail={session.guest.email ?? ""} initialFare={fare} cancellationTerms={site.cancellationTerms} maxPassengers={model.seats} />
+            <ReviewForm modelSlug={model.slug} defaultEmail={session.guest.email ?? ""} initialFare={fare} cancellationTerms={site.cancellationTerms} />
           ) : (
             <Alert tone="warn">Your trip date is no longer valid. <Link href="/book/results" className="font-semibold underline">Update your search</Link> to continue.</Alert>
           )}
@@ -55,7 +55,6 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               <dl className="space-y-2 border-t border-line pt-4">
                 <div className="flex justify-between gap-4"><dt className="text-muted">Guest</dt><dd className="font-medium">{session.guest.fullName}</dd></div>
                 <div className="flex justify-between gap-4"><dt className="text-muted">Mobile</dt><dd className="font-medium">{session.guest.phone}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-muted">Pickup address</dt><dd className="text-right font-medium">{session.pickupAddress}</dd></div>
               </dl>
             </div>
           </div>

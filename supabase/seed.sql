@@ -33,7 +33,7 @@ insert into vehicle_categories (slug, name, short_description, description, seat
  '12 – 26 seats', '/images/hero/tempo/tempo.webp', true, 1),
 ('urbania', 'Force Urbania', 'Premium monocoque van with car-like comfort for 10 to 17 guests.',
  'Force Urbania has a premium cabin, individual AC vents, wide windows and a smooth ride. It suits executive groups, airport transfers and weekend getaways.',
- '10 – 17 seats', '/images/hero/Urbania Minibus Fleet Showroom.png', true, 2),
+ '10 – 17 seats', '/images/hero/urbania-minibus-fleet-showroom.webp', true, 2),
 ('cabs', 'Cabs', 'Sedans and SUVs for small families.', null, '4 – 7 seats', null, false, 3),
 ('mini-bus', 'Mini Bus', 'Mini buses for mid-sized groups.', null, '21 – 35 seats', null, false, 4),
 ('bus', 'Bus', 'Full-size coaches for large events.', null, '35 – 50 seats', null, false, 5);
@@ -68,12 +68,12 @@ from vehicle_categories c join (values
 ) as v(cat, slug, name, seats, layout, ac, lux, amen, inc, exc, descr, avail, ord) on v.cat = c.slug;
 
 insert into vehicle_images (model_id, url, alt, width, height)
-select m.id, case when c.slug = 'urbania' then '/images/hero/Urbania Minibus Fleet Showroom.png' else '/images/hero/tempo/tempo.webp' end, m.name, 1200, 800
+select m.id, case when c.slug = 'urbania' then '/images/hero/urbania-minibus-fleet-showroom.webp' else '/images/hero/tempo/tempo.webp' end, m.name, 1200, 800
 from vehicle_models m join vehicle_categories c on c.id = m.category_id;
 
 -- Second gallery slide for Tempo Travellers: the real fleet line-up photo (needs migration 3 for `view`)
 insert into vehicle_images (model_id, url, alt, width, height, view, sort_order)
-select m.id, '/images/hero/Urbania Minibus Fleet Showroom.png', 'Our fleet line-up', 1672, 941, 'other', 10
+select m.id, '/images/hero/urbania-minibus-fleet-showroom.webp', 'Our fleet line-up', 1672, 941, 'other', 10
 from vehicle_models m join vehicle_categories c on c.id = m.category_id where c.slug = 'tempo-traveller';
 
 insert into vehicles (model_id, registration_no)
@@ -136,7 +136,6 @@ insert into homepage_sections (key, is_enabled, sort_order, heading, subheading,
 ('partners', false, 7, 'Trusted by teams across Bangalore', null, null, null, 12, '{}'),
 ('faqs', true, 8, 'Frequently asked questions', null, null, null, 8, '{}'),
 ('seo_directory', true, 9, 'Popular routes & services', null, null, null, 8, '{"types": ["route", "vehicle_category", "vehicle", "location", "service"]}'),
-('newsletter', false, 10, 'Get travel ideas & seasonal offers', 'One email a month at most. Unsubscribe anytime.', null, null, 1, '{}'),
 ('contact_cta', false, 11, 'Planning a group trip?', 'Tell us where you are going and we will suggest the right vehicle.', 'Start booking', '/book', 1, '{}');
 
 insert into navigation_links (location, group_label, label, href, sort_order) values
@@ -318,7 +317,7 @@ values
 <h2>Choosing a vehicle</h2>
 <p>For 10 to 17 people, a <a href="/fleet/urbania">Force Urbania</a> has a premium cabin with individual AC vents. For larger groups or more luggage, pick a 17, 20 or 26 seater <a href="/fleet/tempo-traveller">Tempo Traveller</a>.</p>
 <h2>How the fare works</h2>
-<p>Coorg trips are booked as outstation round trips. You pay per kilometre for the distance both ways, plus a driver allowance for each day and a night allowance for each night away. Some vehicles also have a minimum distance per day, listed in the tariff below. Read <a href="/blog/how-tempo-traveller-fares-work">how Tempo Traveller fares work</a> for a worked example.</p>
+<p>Coorg trips are booked as outstation round trips. You pay per kilometre for the distance both ways, plus a driver allowance for each day and a night allowance for each night away. Some vehicles also have a minimum distance per day, listed in the tariff below. Read <a href="/how-tempo-traveller-fares-work">how Tempo Traveller fares work</a> for a worked example.</p>
 <h2>Stops on the way</h2>
 <ol><li><strong>Bangalore to Mysore:</strong> Take the Bangalore–Mysore Expressway. Leaving before 6 AM avoids most of the city traffic.</li><li><strong>Srirangapatna:</strong> Tipu Sultan&#39;s summer palace and the Ranganathaswamy Temple are just off the highway before Mysore.</li><li><strong>Mysore:</strong> A good place for breakfast or lunch before the road turns west towards Hunsur.</li><li><strong>Bylakuppe and Kushalnagar:</strong> The Namdroling Monastery, known as the Golden Temple, and the Dubare elephant camp are close to Kushalnagar.</li><li><strong>Madikeri:</strong> The main town of Coorg, with Raja&#39;s Seat and Abbey Falls a short drive away.</li></ol>
 <h2>What to see in Coorg</h2>
@@ -362,7 +361,7 @@ values
 <p>Fuel and the driver are included. Toll charges, parking fees and state permits are usually extra, and taxes are added where they apply. Your fare breakdown lists every inclusion and exclusion before you send a request.</p>
 <p><strong>Want an exact fare?</strong> Enter your route and dates to see the full breakdown for each vehicle.</p>
 <p><a class="cta-button" href="/book">Check fares</a></p>$t$,
- '/images/hero/Urbania Minibus Fleet Showroom.png', 'How Tempo Traveller Fares Work in Bangalore | TTBooking.in',
+ '/images/hero/urbania-minibus-fleet-showroom.webp', 'How Tempo Traveller Fares Work in Bangalore | TTBooking.in',
  'How outstation, local and airport fares are calculated for Tempo Travellers and Urbanias in Bangalore, with a worked example and what is usually extra.',
  null, 'TTBooking.in', array['Fares', 'Pricing'], false, 2, 'published', now()),
 
@@ -405,8 +404,8 @@ values
 <table><tbody><tr><th>Feature</th><th>Tempo Traveller</th><th>Force Urbania</th></tr><tr><td>Seats</td><td>12 to 26</td><td>10 to 17</td></tr><tr><td>Seating</td><td>Pushback seats; captain seats in the 12 seater luxury</td><td>Reclining or captain seats</td></tr><tr><td>Air conditioning</td><td>AC in every model</td><td>Individual AC vents</td></tr><tr><td>Extras</td><td>Music system, luggage carrier, LED TV on some models</td><td>USB charging, reading lights</td></tr><tr><td>Suits</td><td>Large groups, weddings, pilgrimages, outstation trips</td><td>Executive groups, airport transfers, weekend getaways</td></tr></tbody></table>
 <h2>Photos</h2>
 <img src="/images/hero/tempo/tempo.webp" alt="Force Tempo Traveller exterior">
-<img src="/images/hero/Urbania Minibus Fleet Showroom.png" alt="Force Urbania vans parked in a row">$t$,
- '/images/hero/Urbania Minibus Fleet Showroom.png', 'Tempo Traveller vs Urbania: Which to Book? | TTBooking.in',
+<img src="/images/hero/urbania-minibus-fleet-showroom.webp" alt="Force Urbania vans parked in a row">$t$,
+ '/images/hero/urbania-minibus-fleet-showroom.webp', 'Tempo Traveller vs Urbania: Which to Book? | TTBooking.in',
  'Compare Tempo Traveller and Force Urbania for group trips from Bangalore: seats, cabin, luggage and which trips each van suits best.',
  null, 'TTBooking.in', array['Fleet', 'Comparison'], false, 4, 'published', now()),
 
@@ -419,7 +418,7 @@ values
 <h2>Interstate permits</h2>
 <p>Ooty is in Tamil Nadu and Wayanad is in Kerala, so these trips need an interstate permit for the vehicle. Permits are usually extra, and your fare breakdown shows whether one is included.</p>
 <h2>Plan the drive</h2>
-<p>Leave early, add your stops to the booking notes and check the fare breakdown for tolls and permits. For a detailed route, read the <a href="/blog/bangalore-to-coorg-by-tempo-traveller">Bangalore to Coorg guide</a>.</p>
+<p>Leave early, add your stops to the booking notes and check the fare breakdown for tolls and permits. For a detailed route, read the <a href="/bangalore-to-coorg-by-tempo-traveller">Bangalore to Coorg guide</a>.</p>
 <h2>Six weekend destinations</h2>
 <h3>Mysore</h3>
 <p>Mysore Palace, Chamundi Hills and Brindavan Gardens, with Srirangapatna on the way.</p>
@@ -434,7 +433,7 @@ values
 <h3>Wayanad</h3>
 <p>Edakkal Caves, Banasura Sagar Dam and the trek to Chembra Peak.</p>
 <h2>Plan your trip</h2>
-<ul><li><a href="/services/weekend-trips-from-bangalore">Weekend getaways</a></li><li><a href="/services/outstation-tempo-traveller-from-bangalore">Outstation trips</a></li><li><a href="/blog/bangalore-to-coorg-by-tempo-traveller">Bangalore to Coorg guide</a></li><li><a href="/blog/how-tempo-traveller-fares-work">How fares work</a></li></ul>$t$,
+<ul><li><a href="/services/weekend-trips-from-bangalore">Weekend getaways</a></li><li><a href="/services/outstation-tempo-traveller-from-bangalore">Outstation trips</a></li><li><a href="/bangalore-to-coorg-by-tempo-traveller">Bangalore to Coorg guide</a></li><li><a href="/how-tempo-traveller-fares-work">How fares work</a></li></ul>$t$,
  '/images/hero/tempo/tempo.webp', 'Weekend Trips from Bangalore by Road | TTBooking.in',
  'Six weekend road trips from Bangalore for groups: Mysore, Coorg, Chikmagalur, Kabini, Ooty and Wayanad, with sights and planning tips.',
  null, 'TTBooking.in', array['Destinations', 'Weekend trips'], false, 5, 'published', now()),
@@ -450,7 +449,7 @@ values
 <h2>3. Fix dates and a start time</h2>
 <p>Book at least 3 hours before pickup, and 1 to 2 weeks ahead for weekends, weddings and holidays. Leaving before 6 AM avoids most city traffic on the highways out of Bangalore.</p>
 <h2>4. Check what the fare includes</h2>
-<p>Fuel and the driver are included. Tolls, parking and state permits are usually extra, and outstation trips add a daily driver allowance. The fare breakdown shows every line before you submit. <a href="/blog/how-tempo-traveller-fares-work">See how fares are calculated</a>.</p>
+<p>Fuel and the driver are included. Tolls, parking and state permits are usually extra, and outstation trips add a daily driver allowance. The fare breakdown shows every line before you submit. <a href="/how-tempo-traveller-fares-work">See how fares are calculated</a>.</p>
 <h2>5. Share stops and pickup points</h2>
 <p>Add planned stops, extra pickup points and anything the driver should know to the booking notes. Our team confirms your booking by phone and email.</p>
 <h2>Pre-trip checklist</h2>
@@ -459,7 +458,7 @@ values
 <ul><li><a href="/services/wedding-tempo-traveller-bangalore">Weddings and family events</a></li><li><a href="/services/corporate-tempo-traveller-bangalore">Corporate travel</a></li><li><a href="/services/outstation-tempo-traveller-from-bangalore">Outstation trips</a></li><li><a href="/services/weekend-trips-from-bangalore">Weekend getaways</a></li><li><a href="/services/airport-transfer-local-sightseeing-bangalore">Airport and local trips</a></li></ul>
 <p><strong>Ready to plan your trip?</strong> Enter your route and dates to see vehicles and fares.</p>
 <p><a class="cta-button" href="/book">Plan your trip</a></p>$t$,
- '/images/hero/Urbania Minibus Fleet Showroom.png', 'How to Plan a Group Trip from Bangalore | TTBooking.in',
+ '/images/hero/urbania-minibus-fleet-showroom.webp', 'How to Plan a Group Trip from Bangalore | TTBooking.in',
  'Plan a group trip from Bangalore in five steps: choose the vehicle size and trip type, fix your timing, check what the fare includes and add stops.',
  null, 'TTBooking.in', array['Planning', 'Group travel'], false, 6, 'published', now())
 on conflict (slug) do update set

@@ -34,15 +34,15 @@ export default async function AirportPricingPage({ searchParams }: { searchParam
   const header = (
     <PageTitle title="Airport pricing" description="One airport at a time: the transfer price for every vehicle, to and from the airport."
       actions={<>
-        <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><Link href="/admin/airports">Airports</Link></Button>
-        <Button asChild size="sm" className="h-10 rounded-xl"><Link href="/admin/airports/new"><Plus aria-hidden /> Add airport</Link></Button>
+        <Button asChild variant="outline" size="sm" className="h-10 bg-white"><Link href="/admin/airports">Airports</Link></Button>
+        <Button asChild size="sm" className="h-10"><Link href="/admin/airports/new"><Plus aria-hidden /> Add airport</Link></Button>
       </>} />
   );
   if (!airport) {
     return (
       <div className="max-w-6xl">
         {header}
-        <div className="rounded-2xl border border-line/80 bg-white">
+        <div className="rounded-2xl border border-line bg-white">
           <EmptyState icon={<Plane />} title="No airports yet" text="Add an airport first, then set every vehicle's price for it here."
             action={<Button asChild size="sm" className="mt-4"><Link href="/admin/airports/new"><Plus aria-hidden /> Add airport</Link></Button>} />
         </div>

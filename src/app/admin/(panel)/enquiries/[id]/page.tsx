@@ -3,15 +3,20 @@ import { notFound } from "next/navigation";
 import { CalendarClock, ClipboardList, MapPinned, MessagesSquare, UserRound, Users } from "lucide-react";
 import { SummaryStrip } from "@/components/admin/crm/booking-overview";
 import { EnquiryActions, EnquiryForm, type EnquiryValue } from "@/components/admin/crm/enquiry-form";
-import { placeName, whenLabel } from "@/components/admin/crm/list-bits";
+import { placeName, routeOf, whenLabel } from "@/components/admin/crm/list-bits";
+import type { QuickQuotationProps } from "@/components/admin/crm/quick-quotation";
 import { TasksPanel } from "@/components/admin/crm/tasks-panel";
-import { Panel, PanelLink } from "@/components/admin/ui";
+import { Panel, PanelLink, RecordHeader } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/misc";
 import { statusTone } from "@/components/admin/status-tone";
 import { serviceClient } from "@/lib/supabase/admin";
 import { formatDateTime, istLocalToISO } from "@/lib/utils";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
+import { journeySchema } from "@/modules/bookings/schemas";
+import { quoteAll } from "@/modules/bookings/service";
 import { getAirports, getSettings } from "@/modules/content/queries";
+import { getBillingSettings } from "@/modules/crm/server/billing";
 import { getStaffOptions } from "@/modules/crm/server/lists";
 import { BOOKING_STATUS_LABEL, ENQUIRY_STATUS_LABEL, QUOTATION_STATUS_LABEL, SERVICE_LABEL, SOURCE_LABEL, emptyTrip, isoToIst, rupees, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
 
@@ -20,18 +25,19 @@ export const metadata = { title: "Enquiry" };
 /* eslint-disable @typescript-eslint/no-explicit-any -- journey JSON from the website */
 
 export default async function EnquiryPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin("crm");
+  const admin = await requireAdmin("crm");
   const { id } = await params;
   const isNew = id === "new";
   if (!isNew && !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = serviceClient();
-  const [{ data: e }, { data: models }, airports, { booking: bookingSettings }, staff] = await Promise.all([
+  const [{ data: e }, { data: models }, airports, { booking: bookingSettings }, staff, billing] = await Promise.all([
     isNew ? Promise.resolve({ data: null }) : db.from("enquiries")
       .select("*, lead:guest_leads(id, full_name, phone, email, enquiry_count, booking_count), category:vehicle_categories(name)").eq("id", id).maybeSingle(),
-    db.from("vehicle_models").select("id, name, seats").order("sort_order"),
+    db.from("vehicle_models").select("id, name, seats, category_id").order("sort_order"),
     getAirports().catch(() => []),
     getSettings(),
     getStaffOptions(),
+    getBillingSettings(),
   ]);
   if (!isNew && !e) notFound();
   const [{ data: tasks }, { data: quotes }, { data: bookings }] = isNew ? [{ data: [] }, { data: [] }, { data: [] }] : await Promise.all([
@@ -67,6 +73,38 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
       ? { value: "Local rental", sub: placeName(j.pickup) || e?.pickup_address }
       : { value: placeName(j.destination) || placeName(j.pickup) || "Not given", sub: placeName(j.destination) && placeName(j.pickup) ? `from ${placeName(j.pickup)}` : undefined };
   const staffName = (sid: string | null) => (sid ? staff.find((x) => x.id === sid)?.full_name ?? "Staff" : "Owner");
+
+  // The blue Create quotation button: every vehicle with this trip's website fare (before GST), the vehicle that fits
+  // the group, and the trip in words so nobody types it again.
+  let quote: QuickQuotationProps | null = null;
+  if (e && lead && !booking) {
+    const fares = new Map<string, number>();
+    const parsed = journey ? journeySchema.safeParse(journey) : null;
+    if (parsed?.success) {
+      try {
+        const { results } = await quoteAll(parsed.data);
+        for (const r of results) if (r.fare.kind === "priced") fares.set(r.model.id, billing.gstRegistered ? r.fare.taxableAmount : r.fare.total);
+      } catch (err) {
+        console.error("Website fares unavailable", err instanceof Error ? err.message : err);
+      }
+    }
+    const pool = (models ?? []).filter((m) => !e.category_id || m.category_id === e.category_id).sort((a, b) => a.seats - b.seats);
+    const fit = pool.find((m) => m.seats >= Number(pax ?? 0)) ?? pool[pool.length - 1];
+    quote = {
+      target: { kind: "enquiry", id },
+      vehicles: (models ?? []).map((m) => ({ id: m.id, name: m.name, seats: m.seats, fare: fares.get(m.id) ?? null })),
+      defaultVehicleId: e.model_id ?? fit?.id ?? null,
+      serviceLabel: service ? SERVICE_LABEL[service] : "Trip",
+      trip: [
+        [service ? SERVICE_LABEL[service] : "", routeOf(journey)].filter(Boolean).join(" · "),
+        typeof j.pickupAt === "string" ? `${whenLabel(istLocalToISO(j.pickupAt))}${typeof j.returnAt === "string" ? ` to ${whenLabel(istLocalToISO(j.returnAt))}` : ""}` : "",
+        pax ? `${pax} people` : "",
+      ].filter(Boolean),
+      gst: { registered: billing.gstRegistered, rate: billing.gstRate },
+      validDays: billing.quoteValidDays || 7,
+    };
+  }
+  const openQuote = [...(quotes ?? [])].reverse().find((q) => ["draft", "sent", "accepted"].includes(q.status));
   const facts = e ? [
     { icon: ClipboardList, label: "Trip", value: service ? SERVICE_LABEL[service] : "Not given", sub: modelName ?? "Any vehicle" },
     { icon: CalendarClock, label: "Travel date", value: typeof j.pickupAt === "string" ? whenLabel(istLocalToISO(j.pickupAt)) : "Not given",
@@ -81,22 +119,12 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="max-w-6xl space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <Link href="/admin" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">← Overview</Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{isNew ? "New enquiry" : `Enquiry from ${lead?.full_name ?? "customer"}`}</h1>
-            {e && <Badge tone={statusTone(e.status)}>{ENQUIRY_STATUS_LABEL[e.status] ?? e.status}</Badge>}
-            {e?.is_test && <Badge tone="amber">Test</Badge>}
-          </div>
-          {e && (
-            <p className="mt-1 text-sm text-muted" title={formatDateTime(e.created_at)}>
-              Received {whenLabel(e.created_at)} · {SOURCE_LABEL[e.source] ?? e.source}{lead?.phone ? ` · ${lead.phone}` : ""}
-            </p>
-          )}
-        </div>
-        {!isNew && lead && <EnquiryActions id={id} phone={lead.phone} name={lead.full_name} bookingId={booking?.id ?? null} />}
-      </div>
+      <RecordHeader back={{ href: "/admin", label: "Overview" }} title={isNew ? "New enquiry" : `Enquiry from ${lead?.full_name ?? "customer"}`}
+        status={e ? { tone: statusTone(e.status), label: ENQUIRY_STATUS_LABEL[e.status] ?? e.status } : undefined}
+        badges={e?.is_test && <Badge tone="amber">Test</Badge>}
+        subtitle={e ? <span title={formatDateTime(e.created_at)}>Received {whenLabel(e.created_at)} · {SOURCE_LABEL[e.source] ?? e.source}{lead?.phone ? ` · ${lead.phone}` : ""}</span> : "Note what the customer asked for, then quote or book it."}
+        actions={!isNew && lead ? <EnquiryActions id={id} phone={lead.phone} name={lead.full_name} bookingId={booking?.id ?? null} quote={quote} canDelete={can(admin.role, "system")}
+            quotation={openQuote ? { id: openQuote.id, number: openQuote.number ?? "draft" } : null} /> : undefined} />
       {facts.length > 0 && <SummaryStrip items={facts} />}
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
@@ -116,7 +144,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
             <TasksPanel tasks={tasks ?? []} staff={staff} enquiryId={id} title="Follow-up tasks" />
             <Panel title="Quotations" action={!booking ? <PanelLink href={`/admin/quotations/new?enquiry=${id}`}>New quotation</PanelLink> : undefined}>
               {(quotes ?? []).length ? (
-                <ul className="divide-y divide-line/70 text-sm">
+                <ul className="divide-y divide-line text-sm">
                   {(quotes ?? []).map((q) => (
                     <li key={q.id}>
                       <Link href={`/admin/quotations/${q.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-brand-700">

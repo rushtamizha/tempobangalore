@@ -32,13 +32,14 @@ function fareHtml(fare: FareResult) {
   return table(lines + disc + tax + row("Estimated total", formatINR(fare.total)));
 }
 
-export function enquiryAdminEmail(d: { name: string; phone: string; email: string; journey: Journey; category?: string; capacity?: number; pickupAddress: string; notes?: string; adminUrl: string }) {
+// The pickup and drop places come from journeyRows; the form no longer asks for a separate pickup address.
+export function enquiryAdminEmail(d: { name: string; phone: string; email: string; journey: Journey; category?: string; capacity?: number; notes?: string; adminUrl: string }) {
   return {
     subject: `New enquiry from ${d.name}: ${describeJourney(d.journey)[0]?.[1] ?? ""}`,
     html: layout("New booking enquiry", table(
       row("Name", d.name) + row("Mobile", d.phone) + row("Email", d.email) + journeyRows(d.journey) +
       (d.category ? row("Vehicle class", d.category) : "") + (d.capacity ? row("Passengers", String(d.capacity)) : "") +
-      row("Pickup address", d.pickupAddress) + (d.notes ? row("Notes", d.notes) : ""),
+      (d.notes ? row("Notes", d.notes) : ""),
     ) + `<p><a href="${e(d.adminUrl)}" style="color:${BRAND}">Open in admin</a></p>`),
   };
 }
@@ -51,8 +52,6 @@ export interface BookingEmailData {
   vehicleName: string;
   journey: Journey;
   fare: FareResult;
-  pickupAddress: string;
-  passengers: number;
   viewUrl: string;
   cancellationTerms: string;
   supportPhone: string;
@@ -65,7 +64,7 @@ export function bookingCustomerEmail(d: BookingEmailData) {
     html: layout("We've received your booking request", `
 <p style="font-size:14px">Hi ${e(d.guestName)}, thank you for choosing ${e(d.siteName)}. Your reference is <strong>{{REFERENCE}}</strong>.</p>
 <p style="font-size:14px;background:#eff6ff;border-radius:10px;padding:12px">This is a <strong>request</strong>, not yet a confirmation. Our team will check availability and confirm by phone and email.</p>
-${table(row("Vehicle", d.vehicleName) + journeyRows(d.journey) + row("Pickup address", d.pickupAddress) + row("Travellers listed", String(d.passengers)))}
+${table(row("Vehicle", d.vehicleName) + journeyRows(d.journey))}
 <h2 style="font-size:16px;margin:20px 0 8px">Fare estimate</h2>${fareHtml(d.fare)}
 <p style="font-size:13px;color:#475569">${e(d.cancellationTerms)}</p>
 <p><a href="${e(d.viewUrl)}" style="display:inline-block;background:${BRAND};color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">View booking status</a></p>
@@ -78,7 +77,7 @@ export function bookingAdminEmail(d: BookingEmailData & { adminUrl: string }) {
     subject: "New booking request {{REFERENCE}} for " + d.vehicleName,
     html: layout("New booking request", `
 ${table(row("Reference", "{{REFERENCE}}") + row("Guest", d.guestName) + row("Mobile", d.phone) + row("Email", d.contactEmail) +
-  row("Vehicle", d.vehicleName) + journeyRows(d.journey) + row("Pickup address", d.pickupAddress))}
+  row("Vehicle", d.vehicleName) + journeyRows(d.journey))}
 <h2 style="font-size:16px;margin:20px 0 8px">Fare snapshot</h2>${fareHtml(d.fare)}
 <p><a href="${e(d.adminUrl)}" style="color:${BRAND}">Review & confirm in admin</a></p>`, d.siteName),
   };

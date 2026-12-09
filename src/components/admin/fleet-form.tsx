@@ -2,7 +2,6 @@
 
 /* eslint-disable @next/next/no-img-element -- Cloudinary and site photos, sized in the URL */
 
-import Link from "next/link";
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -41,7 +40,7 @@ const thumb = (url: string) => url.replace("/upload/f_auto,q_auto/", "/upload/f_
  * A vehicle type on the website in one form: details, photos, our own number plates and the prices for every kind
  * of trip. One Save for everything.
  */
-export function FleetForm({ id, slug, initial, categories, airports, packages, canUpload }: {
+export function FleetForm({ id, slug, initial, categories, packages, canUpload }: {
   id: string | null; slug: string | null; initial: FleetValue; categories: { id: string; name: string }[];
   airports: { id: string; code: string; name: string }[]; packages: { label: string; hours: number; km: number }[]; canUpload: boolean;
 }) {
@@ -60,7 +59,6 @@ export function FleetForm({ id, slug, initial, categories, airports, packages, c
   const change = (path: string, patch: (x: FleetValue) => FleetValue) => { f.setV(patch); f.clearErrors((k) => k === path); };
   const setTrip = (trip: "round_trip" | "one_way", field: string, val: Num) => change(`${trip}.${field}`, (x) => ({ ...x, [trip]: { ...x[trip], [field]: val } }));
   const setLocal = (i: number, field: keyof FleetLocal, val: Num) => change(`local.${i}.${field}`, (x) => ({ ...x, local: x.local.map((p, n) => (n === i ? { ...p, [field]: val } : p)) }));
-  const setAirport = (i: number, field: keyof FleetAirport, val: Num) => change(`airports.${i}.${field}`, (x) => ({ ...x, airports: x.airports.map((a, n) => (n === i ? { ...a, [field]: val } : a)) }));
   const addLocal = (hours: Num = null, km: Num = null) => {
     const i = v.local.length;
     f.setV((x) => ({ ...x, local: [...x.local, { id: null, hours, km, price: null, extra_km_rate: null, extra_hour_rate: null }] }));
@@ -84,7 +82,7 @@ export function FleetForm({ id, slug, initial, categories, airports, packages, c
     <form noValidate onSubmit={submit} className="space-y-4 sm:space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          <Panel title="Vehicle details">
+          <Panel title="Vehicle details" description="What the website shows about this vehicle.">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {text("name", "Name", { required: true, max: 80, placeholder: "12 Seater Tempo Traveller" })}
               <FormRow label="Category" htmlFor={fid("category_id")} required error={e.category_id}>
@@ -127,7 +125,7 @@ export function FleetForm({ id, slug, initial, categories, airports, packages, c
                   onChange={(val) => change("tax_percent", (x) => ({ ...x, tax_percent: val }))} />
               </div>
             </div>
-            <div className="space-y-3 rounded-2xl border border-line/80 bg-white p-4 sm:p-5">
+            <div className="space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
               <Block title="Km-based" help="Charged per km, with a minimum per day.">
                 <div className="space-y-3">
                   <Trip title="Outstation round trip" offered={priced(v.round_trip.per_km)}
@@ -183,37 +181,12 @@ export function FleetForm({ id, slug, initial, categories, airports, packages, c
                   </div>
                 </Trip>
               </Block>
-
-              <Block title="Airport transfers" help="A fixed price to or from each airport, with the km it covers.">
-                {airports.length ? (
-                  <div className="space-y-3">
-                    {v.airports.map((a, i) => {
-                      const ap = airports.find((x) => x.id === a.airport_id);
-                      return (
-                        <Trip key={a.airport_id} title={ap ? `${ap.code} · ${ap.name}` : "Airport"} offered={priced(a.pickup) || priced(a.drop)}
-                          onClear={hasValues({ ...a, airport_id: null, pickup_id: null, drop_id: null }) ? () => { f.setV((x) => ({ ...x, airports: x.airports.map((y, n) => (n === i ? { ...y, pickup: null, drop: null, included_km: null, extra_km_rate: null } : y)) })); f.clearErrors((k) => k.startsWith(`airports.${i}.`)); } : undefined}>
-                          <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-                            <NumField id={fid(`airports.${i}.pickup`)} label="Pickup from airport" prefix="₹" value={a.pickup} error={e[`airports.${i}.pickup`]} onChange={(x) => setAirport(i, "pickup", x)} />
-                            <NumField id={fid(`airports.${i}.drop`)} label="Drop to airport" prefix="₹" value={a.drop} error={e[`airports.${i}.drop`]} onChange={(x) => setAirport(i, "drop", x)} />
-                            <NumField id={fid(`airports.${i}.included_km`)} label="Km included" suffix="km" whole value={a.included_km} error={e[`airports.${i}.included_km`]} onChange={(x) => setAirport(i, "included_km", x)} />
-                            <NumField id={fid(`airports.${i}.extra_km_rate`)} label="Extra km" prefix="₹" value={a.extra_km_rate} error={e[`airports.${i}.extra_km_rate`]} onChange={(x) => setAirport(i, "extra_km_rate", x)} />
-                          </div>
-                        </Trip>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="rounded-xl border border-dashed border-line px-3.5 py-4 text-sm text-muted">
-                    No airports yet. <Link href="/admin/airports/new" className="font-medium text-brand-700 hover:underline">Add an airport</Link> to set transfer prices.
-                  </p>
-                )}
-              </Block>
             </div>
           </section>
         </div>
 
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          <Panel title="On the website">
+          <Panel title="On the website" description="Whether customers can book it, its labels and its number plates.">
             <div className="space-y-4">
               <FormRow label="Availability" htmlFor={fid("availability")}>
                 <Select id={fid("availability")} value={v.availability} options={AVAILABILITY} onValueChange={(a) => set({ availability: a as FleetValue["availability"] })} />
@@ -307,7 +280,7 @@ function Photos({ photos, name, canUpload, errors, fid, onChange }: {
           {photos.map((p, i) => {
             const altError = errors[`photos.${i}.alt`];
             return (
-              <li key={p.id ?? `${i}-${p.url}`} className="overflow-hidden rounded-xl border border-line/80">
+              <li key={p.id ?? `${i}-${p.url}`} className="overflow-hidden rounded-xl border border-line">
                 <div className="relative aspect-[4/3] bg-surface">
                   <img src={thumb(p.url)} alt={p.alt} className="size-full object-cover" />
                   {i === 0 && <span className="absolute top-2 left-2 rounded-md bg-ink/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">Cover</span>}
@@ -334,7 +307,7 @@ function Photos({ photos, name, canUpload, errors, fid, onChange }: {
       )}
       {canUpload ? (
         <button type="button" onClick={() => input.current?.click()} disabled={busy > 0 || room <= 0}
-          className={cn("flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-5 text-sm font-medium text-muted transition-colors hover:border-ink/25 hover:bg-surface/60 hover:text-ink disabled:opacity-60", photos.length > 0 && "mt-3")}>
+          className={cn("flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-5 text-sm font-medium text-muted transition-colors hover:border-ink/25 hover:bg-surface hover:text-ink disabled:opacity-60", photos.length > 0 && "mt-3")}>
           {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
           {busy ? `Uploading ${busy}` : room > 0 ? "Add photos" : "Photo limit reached"}
         </button>

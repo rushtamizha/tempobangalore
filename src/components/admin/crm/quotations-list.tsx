@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, Copy, ExternalLink, FileDown, MessageCircle, Phone } from "lucide-react";
+import { ArrowRight, CalendarCheck, Copy, ExternalLink, FileDown, MessageCircle, Pencil, Phone, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Avatar, ListHead, RowMenu, Sheet, SheetSection, type MenuItem } from "@/components/admin/list-ui";
 import { statusTone } from "@/components/admin/status-tone";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/misc";
+import { setQuotationStatusAction } from "@/modules/crm/actions/quotations";
 import { rupees, whatsappLink } from "@/modules/crm/shared";
 import { ContactButtons, RowFlag } from "./list-bits";
+import { DeleteQuotationDialog } from "./quotation-form";
 import { ShareMenu } from "./share-menu";
+import { useCrmAction } from "./use-crm-form";
 
 export type QuotationRow = {
   id: string; href: string; number: string | null; name: string; phone: string | null; email: string | null;
@@ -37,10 +40,13 @@ function Valid({ r }: { r: QuotationRow }) {
 }
 
 /** Quotations as rows; a row opens a quick view on the right with the PDF, sharing and a link to the full quotation. */
-export function QuotationsList({ rows }: { rows: QuotationRow[] }) {
+export function QuotationsList({ rows, canDeleteAccepted = false }: { rows: QuotationRow[]; canDeleteAccepted?: boolean }) {
   const [open, setOpen] = useState<QuotationRow | null>(null);
+  const [deleting, setDeleting] = useState<QuotationRow | null>(null);
+  const act = useCrmAction();
+  const answer = (r: QuotationRow, status: "rejected" | "sent", done: string) => act.run(() => setQuotationStatusAction({ id: r.id, status }), done);
   const menu = (r: QuotationRow): MenuItem[] => [
-    { label: "Open quotation", href: r.href, icon: <ExternalLink /> },
+    r.status === "accepted" ? { label: "Open quotation", href: r.href, icon: <ExternalLink /> } : { label: "Edit quotation", href: r.href, icon: <Pencil /> },
     { label: "Open PDF", href: `/api/admin/documents/quotation/${r.id}`, external: true, icon: <FileDown /> },
     ...(r.bookingHref ? [{ label: "Open booking", href: r.bookingHref, icon: <CalendarCheck /> }] : []),
     ...(r.phone ? [
@@ -48,14 +54,19 @@ export function QuotationsList({ rows }: { rows: QuotationRow[] }) {
       { label: "WhatsApp", href: whatsappLink(r.phone, message(r)), external: true, icon: <MessageCircle /> },
     ] : []),
     ...(r.number ? [{ label: "Copy number", onSelect: () => navigator.clipboard?.writeText(r.number!).catch(() => {}), icon: <Copy /> }] : []),
+    // The customer's answer, for quotations not tied to a booking (one sent from a booking follows the booking).
+    ...(!r.bookingHref && (r.status === "draft" || r.status === "sent") ? [{ label: "Customer said no", onSelect: () => answer(r, "rejected", "Marked as rejected"), icon: <XCircle /> }] : []),
+    ...(!r.bookingHref && (r.status === "rejected" || r.status === "expired") ? [{ label: "Reopen", onSelect: () => answer(r, "sent", "Reopened"), icon: <RotateCcw /> }] : []),
+    ...(r.status !== "accepted" || canDeleteAccepted ? [{ label: "Delete quotation", tone: "danger" as const, onSelect: () => setDeleting(r), icon: <Trash2 /> }] : []),
   ];
 
   return (
     <>
+      {act.msg && !act.msg.ok && <p role="alert" className="px-4 pt-3 text-sm text-red-700">{act.msg.text}</p>}
       {/* Phones: one card per quotation; tapping it opens the quick view. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -88,7 +99,7 @@ export function QuotationsList({ rows }: { rows: QuotationRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -118,11 +129,12 @@ export function QuotationsList({ rows }: { rows: QuotationRow[] }) {
       </div>
 
       <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+        onDelete={open && (open.status !== "accepted" || canDeleteAccepted) ? () => { setOpen(null); setDeleting(open); } : undefined} deleteLabel="Delete this quotation"
         title={open?.name ?? ""} header={open ? <Avatar name={open.name} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span className="font-mono">{open.number ?? "No number yet"}</span><Status r={open} /></span> : undefined}
         footer={open ? (
           <>
-            <Button asChild className="flex-1"><Link href={open.href}>Open quotation <ArrowRight aria-hidden /></Link></Button>
+            <Button asChild className="flex-1"><Link href={open.href}>{open.status === "accepted" ? "Open quotation" : "Edit quotation"} <ArrowRight aria-hidden /></Link></Button>
             <Button variant="outline" onClick={() => setOpen(null)}>Close</Button>
           </>
         ) : undefined}>
@@ -156,6 +168,8 @@ export function QuotationsList({ rows }: { rows: QuotationRow[] }) {
           </>
         )}
       </Sheet>
+      <DeleteQuotationDialog target={deleting ? { id: deleting.id, number: deleting.number, accepted: deleting.status === "accepted" } : null} onClose={() => setDeleting(null)}
+        onDeleted={() => { if (open?.id === deleting?.id) setOpen(null); setDeleting(null); act.router.refresh(); }} />
     </>
   );
 }

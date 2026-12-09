@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
+import { addressLine } from "@/modules/content/placeholders";
 import { getSettings } from "@/modules/content/queries";
 import type { SiteSettings } from "@/modules/content/types";
 import type { BillingSettings } from "../documents/model";
@@ -15,7 +16,7 @@ export function billingDefaults(site: SiteSettings): BillingSettings {
     legalName: site.legalName || site.name,
     brandName: site.name,
     tagline: site.tagline,
-    address: [a.street, a.locality, [a.region, a.postalCode].filter(Boolean).join(" ")].filter(Boolean).join("\n"),
+    address: addressLine(a, "\n"),
     stateName: a.region || "Karnataka",
     stateCode: "29",
     gstin: "",

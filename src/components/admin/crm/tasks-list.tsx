@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ArrowRight, Check, ClipboardCheck, ExternalLink, FileText, IndianRupee, ListTodo, MessageCircle, Phone, PhoneCall, Plus, RotateCcw } from "lucide-react";
+import { ArrowRight, Check, ClipboardCheck, ExternalLink, FileText, IndianRupee, ListTodo, MessageCircle, Phone, PhoneCall, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { useConfirm } from "@/components/admin/confirm";
 import { Avatar, ListHead, RowMenu, Sheet, SheetSection, type MenuItem } from "@/components/admin/list-ui";
 import { statusTone } from "@/components/admin/status-tone";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input, Textarea } from "@/components/ui/input";
+import { DateTimeField } from "../date-fields";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { saveTaskAction, setTaskDoneAction } from "@/modules/crm/actions/tasks";
+import { deleteTaskAction, saveTaskAction, setTaskDoneAction } from "@/modules/crm/actions/tasks";
 import { TASK_KINDS, whatsappLink } from "@/modules/crm/shared";
 import { FormRow } from "../ui";
 import { ContactButtons, RowFlag, SheetContact } from "./list-bits";
@@ -73,9 +75,23 @@ export function TasksList({ rows }: { rows: TaskListRow[] }) {
       setError(r.error ?? "Could not update the task.");
     });
   };
+  const ask = useConfirm();
+  const remove = async (t: TaskListRow) => {
+    setOpen(null);
+    if (!(await ask({ title: `Delete "${t.title}"?`, description: "The task is removed for good. It can't be undone.", confirmLabel: "Delete task", danger: true }))) return;
+    setError(null);
+    setMoved((s) => new Set(s).add(t.id));
+    start(async () => {
+      const r = await deleteTaskAction(t.id);
+      if (r.ok) return router.refresh();
+      setMoved((s) => { const next = new Set(s); next.delete(t.id); return next; });
+      setError(r.error ?? "Could not delete the task.");
+    });
+  };
   const menu = (t: TaskListRow): MenuItem[] => [
     t.done ? { label: "Reopen task", onSelect: () => toggle(t), icon: <RotateCcw /> } : { label: "Mark done", onSelect: () => toggle(t), icon: <Check /> },
     ...(t.link ? [{ label: t.link.label, href: t.link.href, icon: <ExternalLink /> }] : []),
+    { label: "Delete task", onSelect: () => void remove(t), tone: "danger", icon: <Trash2 /> },
   ];
   const tick = (t: TaskListRow) => (
     <Checkbox checked={t.done} disabled={pending} aria-label={t.done ? `Reopen "${t.title}"` : `Mark "${t.title}" done`} onCheckedChange={() => toggle(t)} />
@@ -86,13 +102,13 @@ export function TasksList({ rows }: { rows: TaskListRow[] }) {
 
   return (
     <>
-      {error && <p role="alert" className="border-b border-line/70 bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="border-b border-line bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
       {!shown.length && <p className="px-4 py-6 text-sm text-muted sm:px-5">All done here.</p>}
 
       {/* Phones: one card per task. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {shown.map((t) => (
-          <li key={t.id} className="relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={t.id} className="relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-surface">
             <span className="relative z-10 pt-0.5">{tick(t)}</span>
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
@@ -116,7 +132,7 @@ export function TasksList({ rows }: { rows: TaskListRow[] }) {
             </ListHead>
             <ul>
               {shown.map((t) => (
-                <li key={t.id} className={`relative grid ${TASK_COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+                <li key={t.id} className={`relative grid ${TASK_COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                   <span className="relative z-10">{tick(t)}</span>
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
@@ -140,7 +156,7 @@ export function TasksList({ rows }: { rows: TaskListRow[] }) {
         </div>
       )}
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+      <Sheet open={Boolean(open)} onDelete={open ? () => void remove(open) : undefined} deleteLabel="Delete this task" onOpenChange={(o) => { if (!o) setOpen(null); }}
         title={open?.title ?? ""} header={open ? <KindIcon kind={open.kind} size="lg" /> : undefined}
         subtitle={open ? (
           <span className="flex flex-wrap items-center gap-2">
@@ -170,8 +186,8 @@ export function TasksList({ rows }: { rows: TaskListRow[] }) {
             ]} />
             {open.notes && (
               <section className="mb-5">
-                <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-muted uppercase">Notes</h3>
-                <p className="rounded-xl border border-line/80 px-3.5 py-2.5 text-sm whitespace-pre-line text-ink">{open.notes}</p>
+                <h3 className="mb-2 text-xs font-medium text-muted">Notes</h3>
+                <p className="rounded-xl border border-line px-3.5 py-2.5 text-sm whitespace-pre-line text-ink">{open.notes}</p>
               </section>
             )}
             <SheetSection title="Record" rows={[
@@ -194,7 +210,7 @@ export function AddTaskButton({ staff }: { staff: { id: string; full_name: strin
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" className="h-10 rounded-xl" onClick={() => setOpen(true)}><Plus aria-hidden /> Add task</Button>
+      <Button size="sm" className="h-10" onClick={() => setOpen(true)}><Plus aria-hidden /> Add task</Button>
       {open && <NewTaskSheet staff={staff} onClose={() => setOpen(false)} />}
     </>
   );
@@ -222,7 +238,7 @@ function NewTaskSheet({ staff, onClose }: { staff: { id: string; full_name: stri
         </FormRow>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormRow label="Type" htmlFor="task-kind"><Select id="task-kind" size="sm" value={f.v.kind} onValueChange={(k) => f.set({ kind: k })} options={TASK_KINDS.map((k) => ({ value: k.value, label: k.label }))} /></FormRow>
-          <FormRow label="Due" htmlFor="task-dueAt" error={f.errors.dueAt}><Input id="task-dueAt" type="datetime-local" value={f.v.dueAt} onChange={(e) => f.set({ dueAt: e.target.value })} /></FormRow>
+          <FormRow label="Due" htmlFor="task-dueAt" error={f.errors.dueAt}><DateTimeField id="task-dueAt" title="Due" clearable value={f.v.dueAt} onChange={(dueAt) => f.set({ dueAt })} /></FormRow>
           <FormRow label="For" htmlFor="task-assignedTo">
             <Select id="task-assignedTo" size="sm" value={f.v.assignedTo} onValueChange={(a) => f.set({ assignedTo: a })} options={[{ value: ME, label: "Me" }, ...staff.map((s) => ({ value: s.id, label: s.full_name }))]} />
           </FormRow>
@@ -259,9 +275,9 @@ export function FollowUpsList({ rows }: { rows: FollowUpRow[] }) {
   return (
     <>
       {/* Phones: one card per enquiry. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -289,7 +305,7 @@ export function FollowUpsList({ rows }: { rows: FollowUpRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${FOLLOW_COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${FOLLOW_COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">

@@ -1,3 +1,5 @@
+import { formatDate } from "@/lib/utils";
+import { RecordHeader } from "@/components/admin/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { QuotationCustomerPicker, type FollowUpItem } from "@/components/admin/crm/quotation-customer-picker";
@@ -6,16 +8,17 @@ import { Badge } from "@/components/ui/misc";
 import { statusTone } from "@/components/admin/status-tone";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { getAirports, getSettings } from "@/modules/content/queries";
 import { getBillingSettings } from "@/modules/crm/server/billing";
-import { QUOTATION_STATUS_LABEL, SERVICE_LABEL, emptyTrip, todayIST, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
+import { QUOTATION_STATUS_LABEL, SERVICE_LABEL, rupees, emptyTrip, todayIST, tripFormFrom, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
 
 export const metadata = { title: "Quotation" };
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export default async function QuotationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ enquiry?: string; manual?: string }> }) {
-  await requireAdmin("crm");
+  const admin = await requireAdmin("crm");
   const { id } = await params;
   const { enquiry: enquiryId, manual } = await searchParams;
   const isNew = id === "new";
@@ -51,7 +54,7 @@ export default async function QuotationPage({ params, searchParams }: { params: 
     initial = {
       enquiryId: q.enquiry_id, isTest: q.is_test, serviceType: q.service_type, modelId: q.model_id, discount: Number(q.discount), validUntil: q.valid_until ?? todayIST(), notes: q.notes ?? "",
       customer: { ...emptyCustomer(), name: q.customer_name, phone: q.customer_phone ?? "", email: q.customer_email ?? "", company: String(t.company ?? ""), address: String(t.address ?? ""), gstin: String(t.gstin ?? "") },
-      trip: { ...emptyTrip(), ...(t as object) },
+      trip: tripFormFrom(t),
       lines: (q.lines as { label: string; detail?: string; qty?: number | null; rate?: number | null; amount: number }[]).map((l) => ({ label: l.label, detail: l.detail ?? "", qty: l.qty ?? null, rate: l.rate ?? null, amount: Number(l.amount) })),
     };
   } else {
@@ -72,14 +75,10 @@ export default async function QuotationPage({ params, searchParams }: { params: 
   const locked = q?.status === "accepted";
   return (
     <div className="max-w-6xl space-y-4 sm:space-y-6">
-      <div>
-        <Link href="/admin/quotations" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">← Quotations</Link>
-        <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{q ? `Quotation ${q.number}` : "New quotation"}</h1>
-          {q && <Badge tone={statusTone(q.status, "quotation")}>{QUOTATION_STATUS_LABEL[q.status]}</Badge>}
-          {initial.enquiryId && <Link href={`/admin/enquiries/${initial.enquiryId}`} className="text-sm font-medium text-brand-700">From an enquiry</Link>}
-        </div>
-      </div>
+      <RecordHeader back={{ href: "/admin/quotations", label: "Quotations" }} title={q ? `Quotation ${q.number}` : "New quotation"}
+        status={q ? { tone: statusTone(q.status, "quotation"), label: QUOTATION_STATUS_LABEL[q.status] } : undefined}
+        badges={q?.is_test && <Badge tone="amber">Test</Badge>}
+        subtitle={q ? <>{q.customer_name} · {rupees(q.total)}{q.valid_until ? ` · valid until ${formatDate(q.valid_until)}` : ""}{initial.enquiryId ? <> · <Link href={`/admin/enquiries/${initial.enquiryId}`} className="font-medium text-brand-700 hover:underline">From an enquiry</Link></> : null}</> : "Pick the customer, add the trip and the price, then send it."} />
       {isNew && <QuotationCustomerPicker items={followUps} selectedId={initial.enquiryId} manual={manual === "1"} />}
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
@@ -87,7 +86,7 @@ export default async function QuotationPage({ params, searchParams }: { params: 
           <QuotationForm key={initial.enquiryId ?? (manual === "1" ? "manual" : "blank")} id={q?.id ?? null} initial={initial} locked={locked} models={models ?? []} airports={airports} packages={bookingSettings.localPackages}
             gst={{ registered: billing.gstRegistered, rate: billing.gstRegistered ? billing.gstRate : 0 }} />
         </div>
-        {q && <div className="min-w-0"><QuotationActions id={q.id} status={q.status} bookingId={q.booking_id} /></div>}
+        {q && <div className="min-w-0"><QuotationActions id={q.id} status={q.status} bookingId={q.booking_id} number={q.number} canDeleteAccepted={can(admin.role, "system")} /></div>}
       </div>
     </div>
   );

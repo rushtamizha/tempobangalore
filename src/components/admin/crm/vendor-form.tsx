@@ -105,7 +105,7 @@ export function VendorForm({ id, initial, models, packages, canUpload }: {
     <form noValidate onSubmit={submit} className="space-y-4 sm:space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          <Panel title="Vendor details">
+          <Panel title="Vendor details" description="Name, contact person and how to reach them.">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {text("name", "Vendor or business name", { required: true })}
               {text("contact_person", "Contact person", { max: 80 })}
@@ -143,7 +143,7 @@ export function VendorForm({ id, initial, models, packages, canUpload }: {
         </div>
 
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          <Panel title="Status">
+          <Panel title="Status" description="Switch off vendors you no longer work with.">
             <Switch checked={v.is_active} onCheckedChange={(c) => set({ is_active: c })} label="Active" description="Only active vendors are offered when you assign a trip." />
           </Panel>
           <Panel title="Payment details" description="For paying the vendor.">
@@ -225,9 +225,9 @@ function FleetCard({ item, index: i, open, onToggle, onChange, onRemove, models,
   );
 
   return (
-    <article className={cn("@container overflow-hidden rounded-2xl border bg-white", errCount ? "border-red-300" : "border-line/80")}>
+    <article className={cn("@container overflow-hidden rounded-2xl border bg-white", errCount ? "border-red-300" : "border-line")}>
       <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
-        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface text-muted ring-1 ring-line/70">
+        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface text-muted ring-1 ring-line">
           {cover ? <img src={thumb(cover, 96, 96)} alt="" className="size-full object-cover" /> : <Truck className="size-5" aria-hidden />}
         </span>
         <h3 className="min-w-0 flex-1">
@@ -244,7 +244,7 @@ function FleetCard({ item, index: i, open, onToggle, onChange, onRemove, models,
       </div>
 
       {!isOpen && (
-        <div className="flex flex-wrap gap-1.5 border-t border-line/70 px-4 py-2.5 sm:px-5">
+        <div className="flex flex-wrap gap-1.5 border-t border-line px-4 py-2.5 sm:px-5">
           {lines.length
             ? lines.map((l) => <span key={l} className="rounded-md bg-surface px-2 py-0.5 text-xs text-ink/80 tabular-nums">{l}</span>)
             : <span className="text-xs text-muted">No prices yet</span>}
@@ -252,7 +252,7 @@ function FleetCard({ item, index: i, open, onToggle, onChange, onRemove, models,
       )}
 
       {isOpen && (
-        <div className="space-y-6 border-t border-line/70 px-4 py-4 sm:px-5 sm:py-5">
+        <div className="space-y-6 border-t border-line px-4 py-4 sm:px-5 sm:py-5">
           <div className="max-w-md">
             <FormRow label="Vehicle type" htmlFor={fid(at("model_id"))} required error={err("model_id")}>
               <Select id={fid(at("model_id"))} value={item.model_id || undefined} placeholder="Choose the vehicle type"
@@ -390,7 +390,7 @@ function Photos({ item, canUpload, onChange, error }: { item: FleetItem; canUplo
   return (
     <div>
       <div className="flex flex-wrap gap-2.5">
-        <div className="relative h-28 w-40 overflow-hidden rounded-xl border border-line/80 bg-surface">
+        <div className="relative h-28 w-40 overflow-hidden rounded-xl border border-line bg-surface">
           {item.cover ? (
             <>
               <img src={thumb(item.cover, 320, 224)} alt="Cover photo" className="size-full object-cover" />
@@ -401,14 +401,14 @@ function Photos({ item, canUpload, onChange, error }: { item: FleetItem; canUplo
             </>
           ) : canUpload ? (
             <button type="button" onClick={() => pick("cover")} disabled={Boolean(busy)}
-              className="flex size-full flex-col items-center justify-center gap-1 text-xs font-medium text-muted transition-colors hover:bg-surface/60 hover:text-ink disabled:opacity-60">
+              className="flex size-full flex-col items-center justify-center gap-1 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-60">
               {busy?.target === "cover" ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <ImagePlus className="size-5" aria-hidden />}
               {busy?.target === "cover" ? "Uploading" : "Add cover photo"}
             </button>
           ) : <span className="flex size-full items-center justify-center text-xs text-muted">No cover photo</span>}
         </div>
         {item.photos.map((url, k) => (
-          <div key={`${k}-${url}`} className="relative size-28 overflow-hidden rounded-xl border border-line/80 bg-surface">
+          <div key={`${k}-${url}`} className="relative size-28 overflow-hidden rounded-xl border border-line bg-surface">
             <img src={thumb(url, 224, 224)} alt={`Photo ${k + 1}`} className="size-full object-cover" />
             <button type="button" aria-label={`Remove photo ${k + 1}`} onClick={() => onChange((x) => ({ ...x, photos: x.photos.filter((u) => u !== url) }))} className={cn(overlay, "top-1.5 right-1.5 size-6")}>
               <X className="size-3.5" aria-hidden />
@@ -421,7 +421,7 @@ function Photos({ item, canUpload, onChange, error }: { item: FleetItem; canUplo
         ))}
         {canUpload && room > 0 && (
           <button type="button" onClick={() => pick("more")} disabled={Boolean(busy)}
-            className="flex size-28 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line px-2 text-center text-xs font-medium text-muted transition-colors hover:border-ink/25 hover:bg-surface/60 hover:text-ink disabled:opacity-60">
+            className="flex size-28 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line px-2 text-center text-xs font-medium text-muted transition-colors hover:border-ink/25 hover:bg-surface hover:text-ink disabled:opacity-60">
             {busy?.target === "more" ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <ImagePlus className="size-5" aria-hidden />}
             {busy?.target === "more" ? `Uploading ${busy.left}` : "Add photos"}
           </button>

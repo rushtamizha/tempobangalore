@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, CalendarCheck, CircleAlert, FileText, MessageCircle, Phone } from "lucide-react";
+import { ArrowRight, CalendarCheck, CircleAlert, MessageCircle, Phone, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
+import { DateTimeField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
-import { convertEnquiryAction, saveEnquiryAction } from "@/modules/crm/actions/enquiries";
-import { BOOKING_SOURCES, whatsappLink, type ServiceType, type TripForm } from "@/modules/crm/shared";
+import { convertEnquiryAction, deleteEnquiryAction, saveEnquiryAction } from "@/modules/crm/actions/enquiries";
+import { BOOKING_SOURCES, DELETE_TEXT, whatsappLink, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { cn } from "@/lib/utils";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { CustomerFields, SERVICE_OPTIONS, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
+import { QuotationButton, type QuickQuotationProps } from "./quick-quotation";
 import { useCrmAction, useCrmForm } from "./use-crm-form";
 
 export interface EnquiryValue {
@@ -35,9 +37,9 @@ const NONE = "none";
 /** The way an enquiry moves forward; lost and spam sit outside it. */
 const STEPS = [["new", "New"], ["contacted", "Contacted"], ["quoted", "Quoted"], ["converted", "Booked"]] as const;
 const NEXT: Record<string, string> = {
-  new: "Call or WhatsApp the customer, then mark them as contacted.",
-  contacted: "Send a quotation, or book straight away if the price is agreed.",
-  quoted: "Follow up on the quotation and book the trip once they agree.",
+  new: "Make the quotation with the blue Create quotation button at the top. Call the customer first if anything is unclear.",
+  contacted: "Make the quotation with the blue Create quotation button at the top.",
+  quoted: "Send the quotation and follow up until the customer agrees.",
   converted: "Booked. Run the trip from its booking.",
 };
 
@@ -71,7 +73,7 @@ export function EnquiryForm({ id, initial, models, airports, packages, staff, bo
       f.save(() => saveEnquiryAction({ id, ...v }), id ? "Enquiry saved" : "Enquiry added", (r) => (id ? f.router.refresh() : f.router.replace(`/admin/enquiries/${r.id}`)));
     }}>
       {id && (
-        <Panel title="Stage">
+        <Panel title="Stage" description="Where this enquiry stands and what to do next.">
           {closed ? (
             <p className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-800">
               <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{v.status === "spam" ? "Marked as spam." : `Marked lost${v.lostReason ? `: ${v.lostReason}` : "."}`}
@@ -98,10 +100,8 @@ export function EnquiryForm({ id, initial, models, airports, packages, staff, bo
           )}
           {!booked && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {v.status === "new" && <Button type="button" size="sm" disabled={f.pending} onClick={() => stage("contacted")}>Mark contacted</Button>}
-              {/* Once the customer has been followed up, the quotation is the next step. */}
-              {v.status === "contacted" && <Button asChild size="sm"><Link href={`/admin/quotations/new?enquiry=${id}`}><FileText aria-hidden /> Make quotation</Link></Button>}
-              {(v.status === "new" || v.status === "contacted") && <Button type="button" size="sm" variant="outline" disabled={f.pending} onClick={() => stage("quoted")}>Mark quoted</Button>}
+              {/* The quotation itself is made with the blue button at the top of the page, which also marks the lead Quoted. */}
+              {v.status === "new" && <Button type="button" size="sm" variant="outline" disabled={f.pending} onClick={() => stage("contacted")}>Mark contacted</Button>}
               {!closed && !losing && <Button type="button" size="sm" variant="danger-ghost" disabled={f.pending} onClick={() => setLosing(true)}>Mark lost</Button>}
               {v.status === "new" && !losing && <Button type="button" size="sm" variant="ghost" disabled={f.pending} onClick={() => stage("spam")}>Spam</Button>}
               {closed && <Button type="button" size="sm" variant="outline" disabled={f.pending} onClick={() => stage("contacted", { lostReason: "" })}>Reopen</Button>}
@@ -120,10 +120,10 @@ export function EnquiryForm({ id, initial, models, airports, packages, staff, bo
           )}
         </Panel>
       )}
-      <Panel title="Follow-up" tone="brand">
+      <Panel title="Follow-up" description="When to contact the customer next, and who handles it." tone="brand">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Next follow-up" htmlFor="enq-nextFollowUpAt" error={errors.nextFollowUpAt} help="Shows on the dashboard and the Tasks page when it's due.">
-            <Input id="enq-nextFollowUpAt" type="datetime-local" value={v.nextFollowUpAt} onChange={(e) => set({ nextFollowUpAt: e.target.value })} />
+            <DateTimeField id="enq-nextFollowUpAt" title="Next follow-up" clearable value={v.nextFollowUpAt} onChange={(nextFollowUpAt) => set({ nextFollowUpAt })} />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {FOLLOW_UPS.map(([label, at]) => (
                 <button key={label} type="button" onClick={() => set({ nextFollowUpAt: at() })}
@@ -148,10 +148,10 @@ export function EnquiryForm({ id, initial, models, airports, packages, staff, bo
           )}
         </div>
       </Panel>
-      <Panel title="Customer">
+      <Panel title="Customer" description="Found by mobile number. A new number adds a new customer.">
         <CustomerFields value={v.customer} onChange={(customer) => set({ customer })} errors={errors} prefix="enq" billing={false} lockPhone={Boolean(id)} />
       </Panel>
-      <Panel title="Trip">
+      <Panel title="Trip" description="What the customer asked for. The quotation starts from it.">
         <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Service" htmlFor="enq-serviceType">
             <Select id="enq-serviceType" value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
@@ -177,8 +177,36 @@ export function EnquiryForm({ id, initial, models, airports, packages, staff, bo
   );
 }
 
-/** Header actions for an enquiry: call, WhatsApp, quote, or book straight away (in a dialog). */
-export function EnquiryActions({ id, phone, name, bookingId }: { id: string; phone: string; name: string; bookingId: string | null }) {
+/** Delete a lead after a confirmation (owner only). */
+function DeleteLead({ id, name, booked }: { id: string; name: string; booked: boolean }) {
+  const act = useCrmAction();
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button variant="danger-ghost" size="sm" className="h-10"><Trash2 aria-hidden /> Delete</Button></DialogTrigger>
+      <DialogContent title={`Delete the lead from ${name}?`} side="bottom" className="dialog-anim sm:max-w-md"
+        description={booked
+          ? "This removes the enquiry and its follow-up tasks. The booking made from it stays, with its quotation, invoices and payments. It can't be undone."
+          : `${DELETE_TEXT.enquiry} It can't be undone.`}>
+        <div className="space-y-4">
+          {act.msg && !act.msg.ok && <Alert tone="error">{act.msg.text}</Alert>}
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <DialogClose asChild><Button variant="ghost">Keep the lead</Button></DialogClose>
+            <Button variant="danger" loading={act.pending} onClick={() => act.run(() => deleteEnquiryAction(id), "Lead deleted", () => act.router.replace("/admin"))}>Delete lead</Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Header actions for an enquiry. The blue button is the next step: Create quotation for a new lead, then Send
+ * quotation once it exists. Book now stays for trips agreed on the phone; Delete is for the owner.
+ */
+export function EnquiryActions({ id, phone, name, bookingId, quotation, quote, canDelete }: {
+  id: string; phone: string; name: string; bookingId: string | null;
+  quotation: { id: string; number: string } | null; quote: QuickQuotationProps | null; canDelete: boolean;
+}) {
   const [price, setPrice] = useState("");
   const [confirmNow, setConfirmNow] = useState(true);
   const act = useCrmAction();
@@ -186,14 +214,14 @@ export function EnquiryActions({ id, phone, name, bookingId }: { id: string; pho
     <div className="flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm" className="h-10 bg-white"><a href={`tel:${phone}`}><Phone aria-hidden /> Call</a></Button>
       <Button asChild variant="success" size="sm" className="h-10"><a href={whatsappLink(phone, `Hi ${name}, thank you for your enquiry. `)} target="_blank" rel="noopener"><MessageCircle aria-hidden /> WhatsApp</a></Button>
+      {canDelete && <DeleteLead id={id} name={name} booked={Boolean(bookingId)} />}
       {bookingId ? (
         <Button asChild size="sm" className="h-10"><Link href={`/admin/bookings/${bookingId}`}>Open booking <ArrowRight aria-hidden /></Link></Button>
       ) : (
         <>
-          <Button asChild variant="secondary" size="sm" className="h-10"><Link href={`/admin/quotations/new?enquiry=${id}`}><FileText aria-hidden /> Make quotation</Link></Button>
           <Dialog>
-            <DialogTrigger asChild><Button size="sm" className="h-10"><CalendarCheck aria-hidden /> Book now</Button></DialogTrigger>
-            <DialogContent title="Book this trip" description="Creates a booking from the trip details saved on this enquiry. Save any changes first." side="bottom" className="dialog-anim md:max-w-md">
+            <DialogTrigger asChild><Button variant="outline" size="sm" className="h-10 bg-white"><CalendarCheck aria-hidden /> Book now</Button></DialogTrigger>
+            <DialogContent title="Book this trip" description="Creates a booking from the trip details saved on this enquiry. Save any changes first." side="bottom" className="dialog-anim sm:max-w-md">
               <div className="space-y-4">
                 <FormRow label="Agreed price, including GST (₹)" htmlFor="enq-price" help="Leave empty if the price isn't agreed yet.">
                   <Input id="enq-price" type="number" min={0} step="any" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
@@ -207,6 +235,8 @@ export function EnquiryActions({ id, phone, name, bookingId }: { id: string; pho
               </div>
             </DialogContent>
           </Dialog>
+          {/* The blue next-step button, always last so it sits in the same place. */}
+          <QuotationButton quotation={quotation} quote={quote} />
         </>
       )}
     </div>

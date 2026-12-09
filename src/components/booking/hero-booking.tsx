@@ -183,7 +183,7 @@ export function HeroBooking({ airports, booking, categories, models }: {
 
             {step === 2 && (
               <form onSubmit={onSubmit} noValidate className="p-4 sm:p-6">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.3fr] lg:items-start">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:items-start">
                   <Field label="Full name" error={errors.fullName?.message} valid={ok("fullName")} required>
                     {(a) => <Input {...a} {...register("fullName")} autoComplete="name" placeholder="As per ID" autoFocus />}
                   </Field>
@@ -195,11 +195,8 @@ export function HeroBooking({ airports, booking, categories, models }: {
                       </div>
                     )}
                   </Field>
-                  <Field label="Email" error={errors.email?.message} valid={ok("email")} required>
+                  <Field label="Email" error={errors.email?.message} valid={ok("email")} required className="sm:col-span-2 lg:col-span-1">
                     {(a) => <Input {...a} {...register("email")} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" />}
-                  </Field>
-                  <Field label="Pickup address" error={errors.pickupAddress?.message} valid={ok("pickupAddress")} required>
-                    {(a) => <Input {...a} {...register("pickupAddress")} autoComplete="street-address" placeholder="House, street, area" />}
                   </Field>
                 </div>
                 <input type="text" {...register("website")} tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />

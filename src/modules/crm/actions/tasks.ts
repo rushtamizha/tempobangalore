@@ -57,3 +57,17 @@ export async function setTaskDoneAction(raw: unknown): Promise<Result> {
   revalidatePath("/admin/tasks");
   return { ok: true };
 }
+
+/** Delete a task for good, e.g. one added by mistake. Done tasks can simply stay done. */
+export async function deleteTaskAction(taskId: string): Promise<Result> {
+  const admin = await requireAdmin("crm");
+  if (!id.safeParse(taskId).success) return fail("Invalid task.");
+  const { data, error } = await serviceClient().from("tasks").delete().eq("id", taskId).select("title, booking_id, enquiry_id").maybeSingle();
+  if (error) return fail("Could not delete the task.");
+  if (!data) return fail("This task is already deleted.");
+  await audit(admin, "delete", "tasks", taskId, { title: data.title });
+  refreshBooking(data.booking_id);
+  if (data.enquiry_id) revalidatePath(`/admin/enquiries/${data.enquiry_id}`);
+  revalidatePath("/admin/tasks");
+  return { ok: true };
+}

@@ -12,8 +12,10 @@ export const revalidate = 3600;
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [pages, { categories, models }] = await Promise.all([getAllPublishedPaths(), getFleet()]);
+  // The guide list is listed once there is a guide to read (it is noindex while empty).
+  const hasGuides = pages.some((p) => p.type === "blog" && p.robots_index);
   return [
-    ...["/", "/fleet", "/services", "/blog", "/contact"].map((p) => ({ url: absoluteUrl(p) })),
+    ...["/", "/fleet", "/services", ...(hasGuides ? ["/blog"] : []), "/contact"].map((p) => ({ url: absoluteUrl(p) })),
     ...categories.map((c) => ({ url: absoluteUrl(`/fleet/${c.slug}`) })),
     ...models.filter((m) => m.availability !== "hidden").map((m) => ({ url: absoluteUrl(`/vehicles/${m.slug}`) })),
     // Only indexable published CMS pages; drafts are never visible through RLS.

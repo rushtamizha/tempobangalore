@@ -155,7 +155,7 @@ export async function OwnerChecks() {
         </div>
       </div>
       {todo.length > 0 ? (
-        <ol className="mt-4 divide-y divide-line/70 border-t border-line/70">
+        <ol className="mt-4 divide-y divide-line border-t border-line">
           {todo.map((st, i) => (
             <li key={st.key} className="flex gap-3 px-4 py-3.5 sm:px-5">
               <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full border border-amber-400 text-[11px] font-medium text-amber-700 tabular-nums" aria-hidden>{i + 1}</span>
@@ -168,12 +168,12 @@ export async function OwnerChecks() {
           ))}
         </ol>
       ) : (
-        <p className="mt-4 flex items-center gap-2 border-t border-line/70 px-4 py-4 text-sm text-ink sm:px-5">
+        <p className="mt-4 flex items-center gap-2 border-t border-line px-4 py-4 text-sm text-ink sm:px-5">
           <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />Everything is set up.
         </p>
       )}
       {done.length > 0 && (
-        <details className="group border-t border-line/70">
+        <details className="group border-t border-line">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-3 text-xs font-medium text-muted hover:text-ink sm:px-5 [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />Done ({done.length})
           </summary>

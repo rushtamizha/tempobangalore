@@ -32,7 +32,7 @@ export function Block({ title, help, action, children }: { title: string; help?:
 /** One kind of trip. It counts as offered once its main price is filled in. */
 export function Trip({ title, offered, onClear, children }: { title: string; offered: boolean; onClear?: () => void; children: ReactNode }) {
   return (
-    <div className={cn("rounded-xl border", offered ? "border-line/80" : "border-dashed border-line")}>
+    <div className={cn("rounded-xl border", offered ? "border-line" : "border-dashed border-line")}>
       <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
         <p className="text-sm font-medium text-ink">{title}</p>
         <span className="flex items-center gap-2.5">
@@ -40,7 +40,7 @@ export function Trip({ title, offered, onClear, children }: { title: string; off
           {onClear && <button type="button" onClick={onClear} className="text-xs font-medium text-muted transition-colors hover:text-red-600">Clear</button>}
         </span>
       </div>
-      <div className="border-t border-line/60 px-3.5 py-3">{children}</div>
+      <div className="border-t border-line px-3.5 py-3">{children}</div>
     </div>
   );
 }

@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input, Textarea } from "@/components/ui/input";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/input";
+import { DateField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
-import { convertQuotationAction, saveQuotationAction, setQuotationStatusAction } from "@/modules/crm/actions/quotations";
+import { convertQuotationAction, deleteQuotationAction, saveQuotationAction, setQuotationStatusAction } from "@/modules/crm/actions/quotations";
 import { type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
-import { LinesEditor, TotalsPreview, type LineValue } from "./lines-editor";
+import { LinesEditor, OfferPriceField, TotalsPreview, offerDiscount, offerFor, type LineValue } from "./lines-editor";
 import { ShareMenu } from "./share-menu";
 import { CustomerFields, SERVICE_OPTIONS, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
 import { useCrmAction, useCrmForm } from "./use-crm-form";
@@ -35,17 +38,18 @@ export function QuotationForm({ id, initial, locked, models, airports, packages,
   airports: Airport[]; packages: LocalPackage[]; gst: { registered: boolean; rate: number };
 }) {
   const f = useCrmForm(initial, "qt");
+  const [offer, setOffer] = useState(() => offerFor(initial.lines, initial.discount));
   const { v, set, errors } = f;
   return (
     <form noValidate className="space-y-4 sm:space-y-6" onSubmit={(e) => {
       e.preventDefault();
-      f.save(() => saveQuotationAction({ id, ...v }), id ? "Quotation saved" : "Quotation created", (r) => (id ? f.router.refresh() : f.router.replace(`/admin/quotations/${r.id}`)));
+      f.save(() => saveQuotationAction({ id, ...v }), id ? "Saved. Send it from Send and follow up." : "Quotation created", (r) => (id ? f.router.refresh() : f.router.replace(`/admin/quotations/${r.id}`)));
     }}>
       <fieldset disabled={locked} className="min-w-0 space-y-4 sm:space-y-6">
-        <Panel title="Customer">
+        <Panel title="Customer" description="Found by mobile number. A new number adds a new customer.">
           <CustomerFields value={v.customer} onChange={(customer) => set({ customer })} errors={errors} prefix="qt" />
         </Panel>
-        <Panel title="Trip">
+        <Panel title="Trip" description="Service, vehicle type, places and times. The quotation prints these.">
           <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             <FormRow label="Service" htmlFor="qt-serviceType">
               <Select id="qt-serviceType" value={v.serviceType} disabled={locked} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
@@ -59,14 +63,13 @@ export function QuotationForm({ id, initial, locked, models, airports, packages,
         </Panel>
         <Panel title="Price" description={gst.registered ? `Amounts are before GST. ${gst.rate}% GST is added on top.` : "No GST is added."}>
           <div className="space-y-4">
-            <LinesEditor lines={v.lines} onChange={(lines) => set({ lines })} errors={errors} prefix="qt" />
+            <LinesEditor lines={v.lines} onChange={(lines) => set({ lines, discount: offerDiscount(lines, offer) })} errors={errors} prefix="qt" />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-4">
-                <FormRow label="Discount before GST (₹)" htmlFor="qt-discount" error={errors.discount}>
-                  <Input id="qt-discount" type="number" min={0} step="any" inputMode="decimal" value={v.discount} onChange={(e) => set({ discount: Number(e.target.value || 0) })} />
-                </FormRow>
+                <OfferPriceField id="qt-discount" value={offer} error={errors.discount} beforeGst={gst.registered}
+                  onChange={(o) => { setOffer(o); set({ discount: offerDiscount(v.lines, o) }); }} />
                 <FormRow label="Valid until" htmlFor="qt-validUntil" error={errors.validUntil}>
-                  <Input id="qt-validUntil" type="date" value={v.validUntil} onChange={(e) => set({ validUntil: e.target.value })} />
+                  <DateField id="qt-validUntil" value={v.validUntil} onChange={(validUntil) => set({ validUntil })} />
                 </FormRow>
               </div>
               <TotalsPreview lines={v.lines} discount={v.discount} registered={gst.registered} rate={gst.rate} />
@@ -88,27 +91,68 @@ export function QuotationForm({ id, initial, locked, models, airports, packages,
   );
 }
 
-/** Send it, record the answer, or turn an accepted quotation into a booking. */
-export function QuotationActions({ id, status, bookingId }: { id: string; status: string; bookingId: string | null }) {
+/** Send it, record the customer's answer, turn a yes into a booking, or delete it (an accepted one: the owner only). */
+export function QuotationActions({ id, status, bookingId, number = null, canDeleteAccepted = false }: {
+  id: string; status: string; bookingId: string | null; number?: string | null; canDeleteAccepted?: boolean;
+}) {
   const act = useCrmAction();
   const [confirmNow, setConfirmNow] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+  const closed = status === "rejected" || status === "expired";
   return (
     <Panel title="Send and follow up" bodyClassName="space-y-3">
       <ShareMenu type="quotation" id={id} />
+      {status === "draft" && <p className="text-xs text-muted">Not sent yet, or changed since it was last sent. Sending it marks it Sent.</p>}
       {bookingId ? (
-        <Button asChild size="sm"><Link href={`/admin/bookings/${bookingId}`}>Open the booking</Link></Button>
-      ) : (
-        <div className="space-y-3 border-t border-line/70 pt-3">
+        <div className="space-y-2.5 border-t border-line pt-3">
+          <p className="text-sm text-ink/85">
+            {status === "accepted" ? "The customer said yes. It belongs to the booking now." : "Sent from a booking. It turns Accepted when the booking is confirmed, and Rejected if the request is declined."}
+          </p>
+          <Button asChild size="sm"><Link href={`/admin/bookings/${bookingId}`}>Open the booking</Link></Button>
+        </div>
+      ) : status !== "accepted" && (
+        <div className="space-y-3 border-t border-line pt-3">
           <p className="text-sm font-semibold">Customer said yes?</p>
           <Checkbox checked={confirmNow} onCheckedChange={setConfirmNow} label="Mark the booking as confirmed" />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" loading={act.pending} onClick={() => act.run(() => convertQuotationAction({ id, confirm: confirmNow }), "Booking created", (r) => act.router.push(`/admin/bookings/${r.id}`))}>Make the booking</Button>
-            {status !== "rejected" && <Button size="sm" variant="outline" loading={act.pending} onClick={() => act.run(() => setQuotationStatusAction({ id, status: "rejected" }), "Marked as rejected")}>Customer said no</Button>}
-            {status === "rejected" && <Button size="sm" variant="ghost" loading={act.pending} onClick={() => act.run(() => setQuotationStatusAction({ id, status: "sent" }), "Reopened")}>Reopen</Button>}
+            {!closed && <Button size="sm" variant="outline" loading={act.pending} onClick={() => act.run(() => setQuotationStatusAction({ id, status: "rejected" }), "Marked as rejected")}>Customer said no</Button>}
+            {closed && <Button size="sm" variant="outline" loading={act.pending} onClick={() => act.run(() => setQuotationStatusAction({ id, status: "sent" }), "Reopened")}>Reopen</Button>}
           </div>
         </div>
       )}
+      {(status !== "accepted" || canDeleteAccepted) && (
+        <div className="border-t border-line pt-3">
+          <Button size="sm" variant="danger-ghost" onClick={() => setDeleting(true)}><Trash2 aria-hidden /> Delete quotation</Button>
+        </div>
+      )}
       {act.msg && <Alert tone={act.msg.ok ? "success" : "error"}>{act.msg.text}</Alert>}
+      <DeleteQuotationDialog target={deleting ? { id, number, accepted: status === "accepted" } : null} onClose={() => setDeleting(false)} onDeleted={() => act.router.replace("/admin/quotations")} />
     </Panel>
+  );
+}
+
+/** Confirm and delete a quotation in a pop-up (a sheet on phones). Used on the quotation page and in the list. */
+export function DeleteQuotationDialog({ target, onClose, onDeleted }: {
+  target: { id: string; number: string | null; accepted?: boolean } | null; onClose: () => void; onDeleted: () => void;
+}) {
+  const act = useCrmAction();
+  return (
+    <Dialog open={target !== null} onOpenChange={(o) => { if (!o) { act.setMsg(null); onClose(); } }}>
+      {target && (
+        <DialogContent side="bottom" title={target.number ? `Delete quotation ${target.number}?` : "Delete this quotation?"}
+          description={target.accepted
+            ? "The customer accepted it. The booking stays with its price, invoices and payments, and no longer shows a quotation. The quotation's link stops working for the customer. This can't be undone."
+            : "It leaves the list and its link stops working for the customer. The customer, and any enquiry or booking it came from, stay. This can't be undone."}>
+          <div className="space-y-4">
+            {act.msg && !act.msg.ok && <Alert tone="error">{act.msg.text}</Alert>}
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+              <DialogClose asChild><Button variant="ghost">Keep it</Button></DialogClose>
+              <Button variant="danger" loading={act.pending} onClick={() => act.run(() => deleteQuotationAction(target.id), "Quotation deleted", () => onDeleted())}>Delete quotation</Button>
+            </div>
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
   );
 }

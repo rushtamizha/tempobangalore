@@ -25,7 +25,7 @@ export function AccountForm() {
         });
       }}
     >
-      <Panel title="Change password" bodyClassName="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <Panel title="Change password" description="The password you use to sign in to this admin." bodyClassName="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FormRow label="Current password" htmlFor="acc-current" error={errors.current}>
           <Input id="acc-current" type="password" autoComplete="current-password" value={v.current} onChange={(e) => setV({ ...v, current: e.target.value })} />
         </FormRow>

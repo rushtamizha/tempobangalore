@@ -21,7 +21,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-    <PageHeader eyebrow="Step 3 of 4" title="Choose your vehicle" subtitle="Compare seating, amenities and the full fare breakdown for your trip.">
+    <PageHeader eyebrow="Step 3 of 4" title="Choose your vehicle" subtitle="Compare seats and the full fare for your trip.">
       <BookingSteps current={3} />
     </PageHeader>
     <div className="container-x py-8 sm:py-12">

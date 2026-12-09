@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/admin/confirm";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/misc";
@@ -25,10 +26,11 @@ export function TestEmailButton() {
 
 export function PurgeTestDataButton({ count }: { count: number }) {
   const act = useCrmAction();
+  const ask = useConfirm();
   return (
     <div className="space-y-2">
       <Button size="sm" variant="danger-soft" disabled={!count} loading={act.pending}
-        onClick={() => confirm(`Delete ${count} test booking${count === 1 ? "" : "s"} with their documents and payments? This can't be undone.`) && act.run(() => purgeTestDataAction(), "Test data removed")}>
+        onClick={async () => { if (await ask({ title: `Delete ${count} test booking${count === 1 ? "" : "s"}?`, description: "Their documents and payments go with them. This can't be undone.", confirmLabel: "Delete test data", danger: true })) act.run(() => purgeTestDataAction(), "Test data removed"); }}>
         Remove test data
       </Button>
       {act.msg && <Alert tone={act.msg.ok ? "success" : "error"}>{act.msg.text}</Alert>}

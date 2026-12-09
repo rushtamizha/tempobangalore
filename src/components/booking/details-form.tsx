@@ -94,14 +94,11 @@ export function DetailsForm({ journey, categories, models }: { journey: Journey;
               </div>
             )}
           </Field>
-          <Field label="Email" error={errors.email?.message} valid={ok("email")} required>
+          <Field label="Email" error={errors.email?.message} valid={ok("email")} required className="sm:col-span-2">
             {(a) => <Input {...a} {...register("email")} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" />}
           </Field>
-          <Field label="Pickup address" error={errors.pickupAddress?.message} valid={ok("pickupAddress")} required>
-            {(a) => <Input {...a} {...register("pickupAddress")} autoComplete="street-address" placeholder="House / building, street, area" />}
-          </Field>
           <Field label="Notes (optional)" error={errors.notes?.message} className="sm:col-span-2">
-            {(a) => <Textarea {...a} {...register("notes")} placeholder="Luggage, stops, special requests…" maxLength={1000} />}
+            {(a) => <Textarea {...a} {...register("notes")} placeholder="Landmark, luggage, stops or special requests" maxLength={1000} />}
           </Field>
         </div>
         <input type="text" {...register("website")} tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />

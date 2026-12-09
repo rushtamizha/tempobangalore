@@ -107,25 +107,3 @@ export function scoreSeo(i: SeoInput): SeoResult {
 export function scoreTone(score: number) {
   return score >= SEO_TARGET ? { tone: "green" as const, label: "Great" } : score >= 70 ? { tone: "amber" as const, label: "Almost there" } : { tone: "red" as const, label: "Needs work" };
 }
-
-const esc = (x: unknown) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const items = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]) : []);
-
-/** Shown blocks as rough HTML for the SEO score: block headings, text, links and photos as visitors see them. */
-export function blocksToHtml(blocks: { kind: string; heading: string | null; is_enabled: boolean; data: Record<string, unknown> | null }[]) {
-  return blocks.filter((b) => b.is_enabled).map((b) => {
-    const d = b.data ?? {};
-    const head = b.heading ? `<h2>${esc(b.heading)}</h2>` : "";
-    switch (b.kind) {
-      case "rich_text": return head + (typeof d.html === "string" ? d.html : "");
-      case "internal_links": return head + items(d.links).map((l) => `<p><a href="${esc(l.href)}">${esc(l.label)}</a></p>`).join("");
-      case "cta": return `<p>${esc(d.title)} ${esc(d.body)}</p>${typeof d.href === "string" ? `<p><a href="${esc(d.href)}">${esc(d.label)}</a></p>` : ""}`;
-      case "gallery": return head + items(d.images).map((i) => `<img src="${esc(i.url)}" alt="${esc(i.alt)}">`).join("");
-      case "attractions": return head + items(d.items).map((i) => `<p>${esc(i.name)} ${esc(i.description)}</p>${i.image ? `<img src="${esc(i.image)}" alt="${esc(i.name)}">` : ""}`).join("");
-      case "itinerary": return head + items(d.stops).map((i) => `<p>${esc(i.title)} ${esc(i.description)}</p>`).join("");
-      case "benefits": return head + items(d.items).map((i) => `<p>${esc(i.title)} ${esc(i.body)}</p>`).join("");
-      case "comparison": return head + (Array.isArray(d.rows) ? (d.rows as unknown[][]).map((r) => `<p>${r.map(esc).join(" ")}</p>`).join("") : "");
-      default: return head;
-    }
-  }).join("");
-}

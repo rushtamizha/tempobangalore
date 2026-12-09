@@ -2,7 +2,7 @@
 
 import * as D from "@radix-ui/react-dialog";
 import * as P from "@radix-ui/react-popover";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, MoreVertical, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, MoreVertical, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -19,11 +19,11 @@ export type TabItem = { href: string; label: string; count?: number; active: boo
 export function SegmentedTabs({ items, label }: { items: TabItem[]; label: string }) {
   return (
     <nav aria-label={label} className="max-w-full overflow-x-auto">
-      <div className="inline-flex gap-1 rounded-xl bg-white p-1 ring-1 ring-line/80">
+      <div className="inline-flex gap-1 rounded-xl bg-white p-1 ring-1 ring-line">
         {items.map((t) => (
           <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined}
             className={cn("flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm whitespace-nowrap transition-colors",
-              t.active ? "bg-surface font-medium text-ink ring-1 ring-line" : "text-muted hover:bg-surface/60 hover:text-ink")}>
+              t.active ? "bg-surface font-medium text-ink ring-1 ring-line" : "text-muted hover:bg-surface hover:text-ink")}>
             {t.label}
             {t.count !== undefined && (
               <span className={cn("min-w-5 rounded-md px-1.5 text-center text-xs tabular-nums", t.active ? "bg-white text-ink ring-1 ring-line" : t.count ? "bg-surface text-ink/70" : "text-muted/60")}>{t.count}</span>
@@ -37,19 +37,13 @@ export function SegmentedTabs({ items, label }: { items: TabItem[]; label: strin
 
 /* ---------- Avatar with initials ---------- */
 
-const TONES = [
-  "bg-brand-50 text-brand-700", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-800",
-  "bg-violet-50 text-violet-700", "bg-rose-50 text-rose-700", "bg-sky-50 text-sky-700", "bg-teal-50 text-teal-700",
-];
-
+/** Initials in a quiet grey circle: the name carries the meaning, so the circle stays neutral. */
 export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
   const clean = name.trim() || "?";
   const parts = clean.split(/\s+/);
   const initials = (parts.length > 1 ? parts[0]![0]! + parts[parts.length - 1]![0]! : clean.slice(0, 2)).toUpperCase();
-  let h = 0;
-  for (const c of clean) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return (
-    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-full font-semibold", TONES[h % TONES.length],
+    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-full bg-slate-100 font-medium text-slate-600 ring-1 ring-line",
       size === "sm" ? "size-8 text-[11px]" : size === "lg" ? "size-12 text-base" : "size-9 text-xs")}>
       {initials}
     </span>
@@ -69,7 +63,7 @@ export function SortHeader({ label, href, active, ascending, align = "left" }: {
 /** The grey header row used above list rows. Pass the same grid template the rows use. */
 export function ListHead({ cols, children }: { cols: string; children: ReactNode }) {
   return (
-    <div aria-hidden className={cn("grid items-center gap-x-4 rounded-lg bg-surface px-3 py-2.5 text-[11px] font-semibold tracking-wide text-muted uppercase", cols)}>
+    <div aria-hidden className={cn("grid items-center gap-x-4 rounded-lg bg-surface px-3 py-2.5 text-xs font-medium text-muted", cols)}>
       {children}
     </div>
   );
@@ -87,7 +81,7 @@ export function RowMenu({ items, label = "More actions" }: { items: MenuItem[]; 
         <MoreVertical className="size-4" aria-hidden />
       </P.Trigger>
       <P.Portal>
-        <P.Content align="end" sideOffset={6} className="popover-anim z-50 min-w-48 rounded-xl border border-line bg-white p-1.5 text-sm">
+        <P.Content align="end" sideOffset={6} className="popover-anim z-50 min-w-48 rounded-xl border border-line bg-white p-1.5 text-sm [box-shadow:var(--pop-shadow)]">
           {items.map((i) => {
             const cls = cn("flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors [&_svg]:size-4",
               i.tone === "danger" ? "text-red-600 hover:bg-red-50" : "text-ink hover:bg-surface [&_svg]:text-muted");
@@ -119,7 +113,7 @@ export function Pager({ page, pages, total, params, base }: { page: number; page
     ? <span aria-disabled="true" aria-label={label} className={cn(btn, "border-transparent text-muted/40")}>{children}</span>
     : <Link href={href(to)} aria-label={label} className={cn(btn, "border-transparent text-muted hover:bg-surface hover:text-ink")}>{children}</Link>;
   return (
-    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 px-4 py-3 text-sm">
+    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
       <span className="text-muted">Page {page} of {pages}{total !== undefined ? ` · ${total.toLocaleString("en-IN")} in all` : ""}</span>
       {pages > 1 && (
         <div className="flex items-center gap-1">
@@ -139,27 +133,41 @@ export function Pager({ page, pages, total, params, base }: { page: number; page
 
 /* ---------- Right-hand quick-view sheet ---------- */
 
-export function Sheet({ open, onOpenChange, title, subtitle, header, footer, children }: {
-  open: boolean; onOpenChange: (open: boolean) => void; title: string; subtitle?: ReactNode; header?: ReactNode; footer?: ReactNode; children: ReactNode;
+/**
+ * `onDelete` puts a Delete button in the header, beside Close, in the same place on every list's panel.
+ * `deleteLabel` names what goes, like "Delete this booking"; the button opens the usual confirm step.
+ */
+export function Sheet({ open, onOpenChange, title, subtitle, header, footer, onDelete, deleteLabel = "Delete", children }: {
+  open: boolean; onOpenChange: (open: boolean) => void; title: string; subtitle?: ReactNode; header?: ReactNode; footer?: ReactNode;
+  onDelete?: () => void; deleteLabel?: string; children: ReactNode;
 }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="dialog-overlay fixed inset-0 z-50 bg-ink/30" />
         <D.Content data-lenis-prevent aria-describedby={undefined}
-          className="drawer-right-anim fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-white focus:outline-none sm:max-w-[460px]">
-          <div className="flex items-start gap-3 border-b border-line/80 px-5 py-4">
+          // Phones: a sheet from the bottom. From 640px wide: a panel on the right.
+          className="drawer-right-anim fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full flex-col rounded-t-[var(--dlg-r)] border-t border-line bg-white [box-shadow:var(--pop-shadow)] focus:outline-none sm:inset-x-auto sm:top-0 sm:right-0 sm:max-h-none sm:max-w-[460px] sm:rounded-none sm:border-t-0 sm:border-l">
+          <div className="flex items-start gap-3 border-b border-line px-5 py-4">
             {header}
             <div className="min-w-0 flex-1">
               <D.Title className="truncate text-base font-semibold text-ink">{title}</D.Title>
               {subtitle && <div className="mt-0.5 text-xs text-muted">{subtitle}</div>}
             </div>
-            <D.Close className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-ink" aria-label="Close">
-              <X className="size-4" />
-            </D.Close>
+            <div className="flex shrink-0 items-center gap-1">
+              {onDelete && (
+                <button type="button" onClick={onDelete} aria-label={deleteLabel} title={deleteLabel}
+                  className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:bg-red-50 focus-visible:text-red-600">
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              )}
+              <D.Close className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-ink" aria-label="Close">
+                <X className="size-4" />
+              </D.Close>
+            </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-          {footer && <div className="flex flex-wrap items-center gap-2 border-t border-line/80 px-5 py-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>{footer}</div>}
+          {footer && <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>{footer}</div>}
         </D.Content>
       </D.Portal>
     </D.Root>
@@ -172,8 +180,8 @@ export function SheetSection({ title, rows }: { title: string; rows: { label: st
   if (!shown.length) return null;
   return (
     <section className="mb-5 last:mb-0">
-      <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-muted uppercase">{title}</h3>
-      <dl className="divide-y divide-line/70 rounded-xl border border-line/80">
+      <h3 className="mb-2 text-xs font-medium text-muted">{title}</h3>
+      <dl className="divide-y divide-line rounded-xl border border-line">
         {shown.map((r) => (
           <div key={r.label} className="flex items-start justify-between gap-4 px-3.5 py-2.5 text-sm">
             <dt className="shrink-0 text-muted">{r.label}</dt>

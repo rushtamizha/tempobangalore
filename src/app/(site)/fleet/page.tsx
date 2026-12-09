@@ -8,7 +8,7 @@ import Link from "next/link";
 
 export const revalidate = 3600;
 export const metadata: Metadata = siteMetadata({
-  title: "Our Fleet & Tariff",
+  title: "Tempo Traveller & Urbania Fleet and Tariff",
   description: "Tempo Traveller and Force Urbania fleet in Bangalore with seating options, amenities and current tariff for local, outstation and airport trips.",
   path: "/fleet",
 });
@@ -21,7 +21,7 @@ export default async function FleetPage() {
     <>
       <header className="page-hero">
         <div className="container-x pt-12 pb-4 sm:pt-16">
-  <SectionHeading as="h1" eyebrow="Fleet" title="Our Fleet & Tariff" subtitle="Choose the right vehicle for your group. All tariffs are maintained by our team and update automatically."  align="center" />
+          <SectionHeading as="h1" eyebrow="Fleet" title="Tempo Traveller & Urbania Fleet and Tariff" subtitle="Seats, amenities and current fares for every vehicle, for local, outstation and airport trips" align="center" />
         </div>
       </header>
     <div className="container-x py-10 sm:py-14">

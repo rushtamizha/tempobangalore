@@ -22,7 +22,7 @@ function Ring({ score, size = 64 }: { score: number; size?: number }) {
         <circle cx="32" cy="32" r={r} fill="none" strokeWidth="7" strokeLinecap="round" stroke="currentColor"
           strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} className={cn("transition-[stroke-dashoffset] duration-500", RING[tone])} />
       </svg>
-      <span className="font-display text-lg font-bold text-ink tabular-nums">{score}</span>
+      <span className="text-lg font-semibold text-ink tabular-nums">{score}</span>
     </span>
   );
 }

@@ -336,7 +336,7 @@ export function calculateFare(input: FareInput): FareResult {
       ),
       onDate,
     );
-    if (!fare) return quote("Airport transfer pricing for this vehicle is not published yet");
+    if (!fare) return quote("We confirm airport transfer prices once we know your exact pickup or drop place");
     refs.airportFareId = fare.id;
     lines.push({ label: j.direction === "pickup" ? "Airport pickup transfer" : "Airport drop transfer", amount: fare.price });
     taxPercent = fare.tax_percent;

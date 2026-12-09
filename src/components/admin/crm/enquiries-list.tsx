@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ExternalLink, FileText, MessageCircle, Phone } from "lucide-react";
+import { ArrowRight, ExternalLink, FileText, MessageCircle, Phone, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Avatar, ListHead, RowMenu, Sheet, SheetSection } from "@/components/admin/list-ui";
+import { ListDeleteDialog, type DeleteTarget } from "@/components/admin/list-delete";
+import { Avatar, ListHead, RowMenu, Sheet, SheetSection, type MenuItem } from "@/components/admin/list-ui";
 import { statusTone } from "@/components/admin/status-tone";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/misc";
-import { whatsappLink } from "@/modules/crm/shared";
-import { ContactButtons, RowFlag } from "./list-bits";
+import { deleteEnquiryAction } from "@/modules/crm/actions/enquiries";
+import { DELETE_TEXT, whatsappLink } from "@/modules/crm/shared";
+import { ContactButtons, RowFlag, SheetTrip, type TripRoute } from "./list-bits";
 
 export type EnquiryRow = {
   id: string; href: string; name: string; phone?: string; status: string; statusLabel: string; test: boolean;
-  trip: string; travel: string | null; follow: string | null; open: boolean; overdue: boolean; waiting: string | null;
-  received: string; receivedFull: string;
+  trip: string; route: TripRoute | null; people: string | null; travel: string | null; follow: string | null; open: boolean; overdue: boolean;
+  waiting: string | null; received: string; receivedFull: string;
 };
 
 const COLS = "grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_6.5rem]";
@@ -25,16 +27,22 @@ function Follow({ r }: { r: EnquiryRow }) {
     : <span className="text-muted">{r.open ? "Not set" : "—"}</span>;
 }
 
-/** Leads as rows; a row opens a quick view on the right with the next step and a link to the full enquiry. */
-export function EnquiriesList({ rows }: { rows: EnquiryRow[] }) {
+/**
+ * Leads as rows; a row opens a quick view on the right with the next step and a link to the full enquiry. The owner
+ * can delete.
+ */
+export function EnquiriesList({ rows, canDelete = false }: { rows: EnquiryRow[]; canDelete?: boolean }) {
   const [open, setOpen] = useState<EnquiryRow | null>(null);
-  const menu = (r: EnquiryRow) => [
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const remove = (r: EnquiryRow) => { setOpen(null); setDeleting({ id: r.id, name: `the lead from ${r.name}`, description: DELETE_TEXT.enquiry }); };
+  const menu = (r: EnquiryRow): MenuItem[] => [
     { label: "Open enquiry", href: r.href, icon: <ExternalLink /> },
     ...(r.open ? [{ label: "Make quotation", href: `/admin/quotations/new?enquiry=${r.id}`, icon: <FileText /> }] : []),
     ...(r.phone ? [
       { label: "Call", href: `tel:${r.phone.replace(/\s/g, "")}`, icon: <Phone /> },
       { label: "WhatsApp", href: whatsappLink(r.phone, message(r)), external: true, icon: <MessageCircle /> },
     ] : []),
+    ...(canDelete ? [{ label: "Delete lead", tone: "danger" as const, onSelect: () => remove(r), icon: <Trash2 /> }] : []),
   ];
   const Status = ({ r }: { r: EnquiryRow }) => (
     <div className="flex flex-wrap items-center gap-1.5"><Badge tone={statusTone(r.status)}>{r.statusLabel}</Badge>{r.test && <Badge tone="slate">Test</Badge>}</div>
@@ -43,9 +51,9 @@ export function EnquiriesList({ rows }: { rows: EnquiryRow[] }) {
   return (
     <>
       {/* Phones: one card per enquiry; tapping it opens the quick view. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -75,7 +83,7 @@ export function EnquiriesList({ rows }: { rows: EnquiryRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -98,7 +106,7 @@ export function EnquiriesList({ rows }: { rows: EnquiryRow[] }) {
         </div>
       </div>
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+      <Sheet open={Boolean(open)} onDelete={open && canDelete ? () => remove(open) : undefined} deleteLabel="Delete this lead" onOpenChange={(o) => { if (!o) setOpen(null); }}
         title={open?.name ?? ""} header={open ? <Avatar name={open.name} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span className="tabular-nums">{open.phone}</span><Badge tone={statusTone(open.status)}>{open.statusLabel}</Badge>{open.test && <Badge tone="slate">Test</Badge>}</span> : undefined}
         footer={open ? (
@@ -115,10 +123,11 @@ export function EnquiriesList({ rows }: { rows: EnquiryRow[] }) {
             </div>
             {open.waiting && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{open.waiting}. Call or WhatsApp them, then mark the enquiry as contacted.</p>}
             {open.overdue && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">The follow-up time has passed.</p>}
-            <SheetSection title="Trip" rows={[
-              { label: "Trip", value: open.trip },
-              { label: "Travel date", value: open.travel ?? "Not given" },
-            ]} />
+            {open.route ? (
+              <SheetTrip route={open.route} rows={[{ label: "Travel date", value: open.travel ?? "Not given" }, { label: "People", value: open.people }]} />
+            ) : (
+              <SheetSection title="Trip" rows={[{ label: "Trip", value: open.trip }, { label: "Travel date", value: open.travel ?? "Not given" }]} />
+            )}
             <SheetSection title="Follow-up" rows={[
               { label: "Next follow-up", value: <Follow r={open} /> },
               { label: "Stage", value: open.statusLabel },
@@ -127,6 +136,7 @@ export function EnquiriesList({ rows }: { rows: EnquiryRow[] }) {
           </>
         )}
       </Sheet>
+      {canDelete && <ListDeleteDialog target={deleting} noun="lead" check="enquiries" action={deleteEnquiryAction} onClose={() => setDeleting(null)} />}
     </>
   );
 }

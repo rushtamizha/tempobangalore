@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, ExternalLink, ListFilter, Plus } from "lucide-react";
+import { ArrowRight, CalendarCheck, ExternalLink, ListFilter, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ListDeleteDialog, type DeleteTarget } from "@/components/admin/list-delete";
 import { Avatar, ListHead, RowMenu, Sheet, SheetSection, type MenuItem } from "@/components/admin/list-ui";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
-import { rupees } from "@/modules/crm/shared";
+import { deleteVendorPaymentAction } from "@/modules/crm/actions/money";
+import { deleteVendorAction } from "@/modules/crm/actions/vendors";
+import { DELETE_TEXT, rupees } from "@/modules/crm/shared";
 import { ContactButtons, SheetContact } from "./list-bits";
 import { VendorPaymentSheet, type VendorOption } from "./vendor-payment-form";
 
@@ -40,19 +43,22 @@ const BAL_COLS = "grid-cols-[minmax(0,1.6fr)_minmax(0,0.5fr)_minmax(0,0.9fr)_min
 export function VendorBalancesList({ rows, vendors }: { rows: VendorBalanceRow[]; vendors: VendorOption[] }) {
   const [open, setOpen] = useState<VendorBalanceRow | null>(null);
   const [record, setRecord] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const canRecord = (r: VendorBalanceRow) => vendors.some((v) => v.id === r.id);
+  const remove = (r: VendorBalanceRow) => { setOpen(null); setDeleting({ id: r.id, name: r.name, description: DELETE_TEXT.vendor }); };
   const menu = (r: VendorBalanceRow): MenuItem[] => [
     ...(canRecord(r) ? [{ label: "Record payment", onSelect: () => setRecord(r.id), icon: <Plus /> }] : []),
     { label: "Show payments", href: r.paymentsHref, icon: <ListFilter /> },
     { label: "Open vendor", href: r.vendorHref, icon: <ExternalLink /> },
+    { label: "Delete vendor", tone: "danger", onSelect: () => remove(r), icon: <Trash2 /> },
   ];
 
   return (
     <>
       {/* Phones: one card per vendor; tapping it opens the quick view. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.name} />
               <div className="min-w-0 flex-1">
@@ -77,7 +83,7 @@ export function VendorBalancesList({ rows, vendors }: { rows: VendorBalanceRow[]
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${BAL_COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${BAL_COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -99,7 +105,7 @@ export function VendorBalancesList({ rows, vendors }: { rows: VendorBalanceRow[]
         </div>
       </div>
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+      <Sheet open={Boolean(open)} onDelete={open ? () => remove(open) : undefined} deleteLabel="Delete this vendor" onOpenChange={(o) => { if (!o) setOpen(null); }}
         title={open?.name ?? ""} header={open ? <Avatar name={open.name} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span className="tabular-nums">{open.phone ?? "No mobile"}</span>{!open.active && <Badge tone="slate">Inactive</Badge>}</span> : undefined}
         footer={open ? (
@@ -112,7 +118,7 @@ export function VendorBalancesList({ rows, vendors }: { rows: VendorBalanceRow[]
         ) : undefined}>
         {open && (
           <>
-            <div className="mb-5 rounded-xl border border-line/80 px-4 py-3">
+            <div className="mb-5 rounded-xl border border-line px-4 py-3">
               <p className="text-xs text-muted">Balance</p>
               <p className="mt-0.5 text-2xl"><Balance value={open.balance} /></p>
               <p className="mt-0.5 text-xs text-muted">
@@ -131,6 +137,7 @@ export function VendorBalancesList({ rows, vendors }: { rows: VendorBalanceRow[]
       </Sheet>
 
       {record !== null && <VendorPaymentSheet vendors={vendors} vendorId={record} onClose={() => setRecord(null)} />}
+      <ListDeleteDialog target={deleting} noun="vendor" check="vendors" action={deleteVendorAction} onClose={() => setDeleting(null)} />
     </>
   );
 }
@@ -147,19 +154,28 @@ function Paid({ r, className }: { r: VendorPaymentRow; className?: string }) {
 /** Payments made to vendors; a row opens a quick view with the trip it paid for. */
 export function VendorPaymentsList({ rows }: { rows: VendorPaymentRow[] }) {
   const [open, setOpen] = useState<VendorPaymentRow | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const remove = (r: VendorPaymentRow) => {
+    setOpen(null);
+    setDeleting({
+      id: r.id, name: "this payment",
+      description: `${rupees(r.amount)} paid to ${r.vendor} on ${r.dateFull}. ${r.voided ? "It was voided earlier, and deleting takes it off the list." : "It comes off what the vendor has been paid."}`,
+    });
+  };
   const menu = (r: VendorPaymentRow): MenuItem[] => [
     ...(r.bookingHref ? [{ label: "Open booking", href: r.bookingHref, icon: <CalendarCheck /> }] : []),
     ...(r.paymentsHref ? [{ label: `All payments to ${r.vendor}`, href: r.paymentsHref, icon: <ListFilter /> }] : []),
     ...(r.vendorHref ? [{ label: "Open vendor", href: r.vendorHref, icon: <ExternalLink /> }] : []),
+    { label: "Delete payment", tone: "danger", onSelect: () => remove(r), icon: <Trash2 /> },
   ];
   const forTrip = (r: VendorPaymentRow) => r.booking ? <><span className="font-mono">{r.booking}</span>{r.guest ? ` · ${r.guest}` : ""}</> : "Not for one trip";
 
   return (
     <>
       {/* Phones: one card per payment; tapping it opens the quick view. */}
-      <ul className="divide-y divide-line/70 md:hidden">
+      <ul className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface/60">
+          <li key={r.id} className="relative px-4 py-3.5 transition-colors hover:bg-surface">
             <div className="flex items-start gap-3">
               <Avatar name={r.vendor} />
               <div className="min-w-0 flex-1">
@@ -184,7 +200,7 @@ export function VendorPaymentsList({ rows }: { rows: VendorPaymentRow[] }) {
           </ListHead>
           <ul>
             {rows.map((r) => (
-              <li key={r.id} className={`relative grid ${PAY_COLS} items-center gap-x-4 border-b border-line/60 px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface/50`}>
+              <li key={r.id} className={`relative grid ${PAY_COLS} items-center gap-x-4 border-b border-line px-3 py-3 text-sm transition-colors last:border-0 hover:bg-surface`}>
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.vendor} />
                   <div className="min-w-0">
@@ -208,7 +224,7 @@ export function VendorPaymentsList({ rows }: { rows: VendorPaymentRow[] }) {
         </div>
       </div>
 
-      <Sheet open={Boolean(open)} onOpenChange={(o) => { if (!o) setOpen(null); }}
+      <Sheet open={Boolean(open)} onDelete={open ? () => remove(open) : undefined} deleteLabel="Delete this payment" onOpenChange={(o) => { if (!o) setOpen(null); }}
         title={open?.vendor ?? ""} header={open ? <Avatar name={open.vendor} size="lg" /> : undefined}
         subtitle={open ? <span className="flex flex-wrap items-center gap-2"><span>Paid {open.dateFull}</span>{open.voided && <Badge tone="red">Voided</Badge>}</span> : undefined}
         footer={open ? (
@@ -223,7 +239,7 @@ export function VendorPaymentsList({ rows }: { rows: VendorPaymentRow[] }) {
         ) : undefined}>
         {open && (
           <>
-            <div className="mb-5 rounded-xl border border-line/80 px-4 py-3">
+            <div className="mb-5 rounded-xl border border-line px-4 py-3">
               <p className="text-xs text-muted">Paid to the vendor</p>
               <p className="mt-0.5 text-2xl font-semibold"><Paid r={open} /></p>
               <p className="mt-0.5 text-xs text-muted">{open.mode} · {open.dateFull}</p>
@@ -242,6 +258,7 @@ export function VendorPaymentsList({ rows }: { rows: VendorPaymentRow[] }) {
           </>
         )}
       </Sheet>
+      <ListDeleteDialog target={deleting} noun="payment" action={deleteVendorPaymentAction} onClose={() => setDeleting(null)} />
     </>
   );
 }

@@ -8,12 +8,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const cfg = adminConfig();
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Please enter your details to sign in"
-      footer="Access is restricted to authorised administrators."
+      title="Sign in to the admin"
+      subtitle="For the TTBooking.in owner and staff"
+      footer="If you forget your password, ask the owner to reset it under Staff"
     >
       {!cfg.configured && (
-        <Alert tone="warn" className="mb-5">Sign-in is not configured yet. Add {cfg.missing.join(" and ")} to <code>.env</code>, then restart.</Alert>
+        <Alert tone="warn" className="mb-4">Sign-in is not configured yet. Add {cfg.missing.join(" and ")} to <code>.env</code>, then restart.</Alert>
       )}
       <LoginForm initialError={error === "forbidden" ? "This account is not authorised." : undefined} />
     </AuthShell>

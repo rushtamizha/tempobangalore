@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
+import { addressLine } from "@/modules/content/placeholders";
 import type { NavLink, Service, SiteSettings } from "@/modules/content/types";
 import { Logo } from "./logo";
 
@@ -53,7 +54,7 @@ export function Footer({ site, links, services = [] }: { site: SiteSettings; lin
           <h2 className="mb-4 font-sans text-sm font-semibold text-white">Contact</h2>
           <ul className="space-y-3 text-sm">
             <li className="flex gap-2.5"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-400" aria-hidden />
-              <span><strong className="block text-white">{site.legalName}</strong>{a.street}, {a.locality}, {a.region} {a.postalCode}</span></li>
+              <span><strong className="block text-white">{site.legalName}</strong>{addressLine(a)}</span></li>
             <li className="flex gap-2.5"><Phone className="size-4 shrink-0 text-brand-400" aria-hidden /><a href={`tel:${site.phone.replace(/\s/g, "")}`} className="hover:text-white">{site.phone}</a></li>
             <li className="flex gap-2.5"><Mail className="size-4 shrink-0 text-brand-400" aria-hidden /><a href={`mailto:${site.email}`} className="hover:text-white">{site.email}</a></li>
             <li className="flex gap-2.5"><Clock className="size-4 shrink-0 text-brand-400" aria-hidden />{site.hours}</li>

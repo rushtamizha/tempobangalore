@@ -2,7 +2,7 @@ import "server-only";
 import { serviceClient } from "@/lib/supabase/admin";
 import { getAirports } from "@/modules/content/queries";
 import {
-  SERVICE_LABEL, computeTotals, financialDocView, formatDateIN, quotationView, receiptView, supplierSnapshot, tripPairs,
+  SERVICE_LABEL, financialDocView, formatDateIN, quotationView, receiptView, supplierSnapshot, tripPairs,
   vehiclePairs, voucherView, type BillingSettings, type BookingSnapshot, type CustomerSnapshot, type DocData, type PaymentRow,
   type ServiceType, type TaxSetup,
 } from "../documents/model";
@@ -29,17 +29,33 @@ export async function loadDocBooking(id: string): Promise<DocBooking | null> {
   return data;
 }
 
+/** GST state codes, the first two digits of every GSTIN. */
+const GST_STATES: Record<string, string> = {
+  "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand", "06": "Haryana",
+  "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim", "12": "Arunachal Pradesh", "13": "Nagaland",
+  "14": "Manipur", "15": "Mizoram", "16": "Tripura", "17": "Meghalaya", "18": "Assam", "19": "West Bengal", "20": "Jharkhand",
+  "21": "Odisha", "22": "Chhattisgarh", "23": "Madhya Pradesh", "24": "Gujarat", "26": "Dadra and Nagar Haveli and Daman and Diu",
+  "27": "Maharashtra", "29": "Karnataka", "30": "Goa", "31": "Lakshadweep", "32": "Kerala", "33": "Tamil Nadu", "34": "Puducherry",
+  "35": "Andaman and Nicobar Islands", "36": "Telangana", "37": "Andhra Pradesh", "38": "Ladakh",
+};
+
+/**
+ * The bill-to details. Staff never type a state: it comes from the GSTIN. Without a billing name or address the
+ * invoice uses the name the customer gave and the pickup address.
+ */
 export function customerFromBooking(b: DocBooking): CustomerSnapshot {
   const lead = b.lead ?? {};
+  const gstin: string = b.billing_gstin || lead.gstin || "";
+  const stateCode: string = gstin ? (b.billing_state_code || lead.state_code || gstin.slice(0, 2)) : "";
   return {
     name: b.billing_name || b.guest_name,
     company: b.billing_company || lead.company || "",
     phone: b.guest_phone ?? "",
     email: b.contact_email ?? "",
-    address: b.billing_address || lead.billing_address || "",
-    gstin: b.billing_gstin || lead.gstin || "",
-    stateName: b.billing_state || lead.state || "",
-    stateCode: b.billing_state_code || lead.state_code || "",
+    address: b.billing_address || lead.billing_address || b.pickup_address || "",
+    gstin,
+    stateName: stateCode ? b.billing_state || lead.state || GST_STATES[stateCode] || "" : "",
+    stateCode,
   };
 }
 
@@ -151,9 +167,6 @@ export async function buildDocData(b: DocBooking, settings: BillingSettings): Pr
     terms: settings.invoiceTerms,
   };
 }
-
-export const totalsFor = (d: DocData) => computeTotals(d.lines, d.discount, d.tax);
-
 async function bookingPayments(bookingId: string, keep: (p: { id: string; document_id: string | null }) => boolean = () => true): Promise<PaymentRow[]> {
   const { data } = await serviceClient().from("payments")
     .select("id, document_id, paid_on, mode, reference, receipt_number, amount, kind").eq("booking_id", bookingId).is("voided_at", null).order("paid_on").order("created_at");

@@ -18,7 +18,7 @@ export function AdminFilterBar({ id, search, filters, activeCount = 0, actions, 
   children?: ReactNode;
 }) {
   return (
-    <form role="search" className="flex flex-col gap-2 border-b border-line/80 bg-surface/30 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <form role="search" className="flex flex-col gap-2 border-b border-line bg-surface/30 p-3 sm:flex-row sm:flex-wrap sm:items-center">
       {children}
       {search}
       {filters && (

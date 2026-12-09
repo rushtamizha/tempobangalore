@@ -1,11 +1,13 @@
-import Link from "next/link";
+import { RecordHeader } from "@/components/admin/ui";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
+import { DeleteRecord } from "@/components/admin/crm/delete-record";
 import { FleetForm, type FleetAirport, type FleetValue } from "@/components/admin/fleet-form";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/misc";
 import { env } from "@/lib/env";
 import { serviceClient } from "@/lib/supabase/admin";
+import { deleteFleetVehicleAction } from "@/modules/admin/fleet-actions";
+import { vehicleTypeImpact } from "@/modules/admin/in-use";
 import { requireAdmin } from "@/modules/auth/guard";
 import { getSettings } from "@/modules/content/queries";
 import { todayIST } from "@/modules/crm/shared";
@@ -78,22 +80,18 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
   };
   const canUpload = Boolean(env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET && env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME);
   const category = ((categories ?? []) as any[]).find((c) => c.id === model?.category_id)?.name;
+  const impact = model ? await vehicleTypeImpact(id) : null;
 
   return (
     <div className="max-w-6xl space-y-4 sm:space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <Link href="/admin/fleet" className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-brand-600 sm:text-sm">← Our vehicles</Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{isNew ? "New vehicle" : model.name}</h1>
-            {model && <Badge tone={model.availability === "available" ? "green" : model.availability === "hidden" ? "slate" : "amber"}>{AVAILABILITY_LABEL[model.availability] ?? model.availability}</Badge>}
-          </div>
-          <p className="mt-1 text-sm text-muted">{model ? [category, `${model.seats} seats`].filter(Boolean).join(" · ") : "Details, photos, number plates and prices, saved together."}</p>
-        </div>
-        {model && model.availability !== "hidden" && (
-          <Button asChild variant="outline" size="sm" className="h-10 rounded-xl bg-white"><a href={`/vehicles/${model.slug}`} target="_blank" rel="noopener"><ExternalLink aria-hidden /> View on website</a></Button>
-        )}
-      </div>
+      <RecordHeader back={{ href: "/admin/fleet", label: "Our vehicles" }} title={isNew ? "New vehicle" : model.name}
+        status={model ? { tone: model.availability === "available" ? "green" : model.availability === "hidden" ? "slate" : "amber", label: AVAILABILITY_LABEL[model.availability] ?? model.availability } : undefined}
+        subtitle={model ? [category, `${model.seats} seats`].filter(Boolean).join(" · ") : "Details, photos, number plates and prices, saved together."}
+        actions={model ? <>
+          {model.availability !== "hidden" && <Button asChild variant="outline" size="sm" className="h-10 bg-white max-sm:flex-1"><a href={`/vehicles/${model.slug}`} target="_blank" rel="noopener"><ExternalLink aria-hidden /> View on website</a></Button>}
+          <DeleteRecord noun="vehicle" name={model.name} impact={impact} action={deleteFleetVehicleAction.bind(null, id)} doneHref="/admin/fleet"
+            description="This removes the vehicle from the website with its photos, prices and number plates. Vendors' plates and rates for it go too, and the photos are deleted from storage." />
+        </> : undefined} />
       <FleetForm key={model?.updated_at ?? "new"} id={isNew ? null : id} slug={model?.slug ?? null} initial={initial}
         categories={(categories ?? []) as any[]} airports={(airports ?? []) as any[]} packages={settings.booking.localPackages} canUpload={canUpload} />
     </div>

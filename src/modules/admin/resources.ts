@@ -2,6 +2,7 @@
 // schema used on the server (unknown keys rejected → no mass assignment) and cache revalidation.
 import { z } from "zod";
 import type { Permission } from "@/modules/auth/permissions";
+import { DELETE_TEXT } from "@/modules/crm/shared";
 
 export type FieldType =
   | "text" | "textarea" | "richtext" | "number" | "money" | "boolean" | "select" | "multiselect" | "date" | "datetime"
@@ -29,6 +30,8 @@ export interface ResourceDef {
   table: string;
   title: string;
   singular: string;
+  /** One line under the list title and on a new record, like the description under Bookings. */
+  description?: string;
   group: "Operations" | "Accounts" | "Fleet" | "Pricing" | "Content" | "SEO" | "Marketing" | "System";
   fields: FieldDef[];
   columns: string[];
@@ -43,10 +46,11 @@ export interface ResourceDef {
   defaults?: Record<string, unknown>;
   canCreate?: boolean;
   canDelete?: boolean;
+  /** Who may delete, when it's narrower than who may open the list (customers: the owner only). */
+  deletePerm?: Permission;
+  /** What a delete takes with it, for the pop-up, when the record has more than its own row. */
+  deleteText?: string;
   readOnly?: boolean;
-  previewable?: boolean;
-  /** Rows this list leaves out, e.g. blog posts, which have their own editor. */
-  exclude?: { column: string; value: string };
   /** Only rows where this column is empty ("null") or filled ("not_null"), e.g. own vehicles vs vendor vehicles. */
   scope?: { column: string; is: "null" | "not_null" };
 }
@@ -78,7 +82,7 @@ const PRICING = ["pricing"];
 export const RESOURCES: ResourceDef[] = [
   // ---------------------------------------------------------------- Operations
   {
-    key: "enquiries", table: "enquiries", title: "Enquiries", singular: "Enquiry", group: "Operations",
+    key: "enquiries", table: "enquiries", title: "Enquiries", singular: "Enquiry", description: "Trip requests from the website and by phone, before they become bookings.", group: "Operations",
     fields: [
       { name: "status", label: "Status", type: "select", options: opts("new", "contacted", "quoted", "converted", "closed", "spam"), required: true },
       { name: "next_follow_up_at", label: "Follow up", type: "datetime", readOnly: true },
@@ -96,7 +100,7 @@ export const RESOURCES: ResourceDef[] = [
     dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: true,
   },
   {
-    key: "customers", table: "guest_leads", title: "Customers / Guest Leads", singular: "Guest", group: "Operations",
+    key: "customers", table: "guest_leads", title: "Customers / Guest Leads", singular: "Guest", description: "Everyone who has sent an enquiry or booked, matched by mobile number.", group: "Operations",
     fields: [
       { name: "full_name", label: "Name", type: "text", required: true, maxLength: 80 },
       { name: "phone", label: "Mobile", type: "text", readOnly: true },
@@ -108,9 +112,11 @@ export const RESOURCES: ResourceDef[] = [
     columns: ["full_name", "phone", "email", "enquiry_count", "booking_count", "last_seen_at"],
     searchable: ["full_name", "phone", "email"], dateField: "last_seen_at",
     defaultSort: { column: "last_seen_at", ascending: false }, tags: [], canCreate: false,
+    canDelete: true, deletePerm: "system",
+    deleteText: DELETE_TEXT.customer,
   },
   {
-    key: "vendors", table: "vendors", title: "Vendors", singular: "Vendor", group: "Accounts", perm: "vendors",
+    key: "vendors", table: "vendors", title: "Vendors", singular: "Vendor", description: "Businesses that supply vehicles and drivers, with their contact, bank and tax details.", group: "Accounts", perm: "vendors",
     fields: [
       { name: "name", label: "Vendor or business name", type: "text", required: true, maxLength: 120 },
       { name: "contact_person", label: "Contact person", type: "text", maxLength: 80 },
@@ -127,10 +133,12 @@ export const RESOURCES: ResourceDef[] = [
       { name: "notes", label: "Internal notes", type: "textarea", wide: true, section: "Tax and payment" },
     ],
     columns: ["name", "contact_person", "phone", "city", "is_active"], searchable: ["name", "contact_person", "phone", "city"],
-    defaultSort: { column: "name", ascending: true }, tags: [], canDelete: true, defaults: { is_active: true },
+    // Deleting goes through deleteVendorAction (also on the vendor's page), which removes their payments, vehicles and drivers too.
+    defaultSort: { column: "name", ascending: true }, tags: [], defaults: { is_active: true }, canDelete: true,
+    deleteText: DELETE_TEXT.vendor,
   },
   {
-    key: "drivers", table: "drivers", title: "Drivers", singular: "Driver", group: "Accounts", perm: "vendors",
+    key: "drivers", table: "drivers", title: "Drivers", singular: "Driver", description: "Our own drivers and vendors' drivers, with phone and licence number.", group: "Accounts", perm: "vendors",
     fields: [
       { name: "full_name", label: "Name", type: "text", required: true, maxLength: 80 },
       { name: "phone", label: "Phone", type: "text", required: true, maxLength: 20 },
@@ -140,10 +148,10 @@ export const RESOURCES: ResourceDef[] = [
       { name: "notes", label: "Internal notes", type: "textarea", wide: true },
     ],
     columns: ["full_name", "phone", "vendor_id", "is_active"], searchable: ["full_name", "phone", "license_no"],
-    defaultSort: { column: "full_name", ascending: true }, tags: [], canDelete: true, defaults: { is_active: true },
+    defaultSort: { column: "full_name", ascending: true }, tags: [], canDelete: true, defaults: { is_active: true }, deleteText: DELETE_TEXT.driver,
   },
   {
-    key: "fleet-units", table: "vehicles", title: "Our vehicles", singular: "Vehicle", group: "Fleet",
+    key: "fleet-units", table: "vehicles", title: "Our vehicles", singular: "Vehicle", description: "Number plates of the vehicles we own.", group: "Fleet",
     // Our own vehicles only; each vendor's vehicles are on that vendor's page.
     scope: { column: "vendor_id", is: "null" },
     fields: [
@@ -158,7 +166,7 @@ export const RESOURCES: ResourceDef[] = [
   },
   // ---------------------------------------------------------------- Fleet
   {
-    key: "categories", table: "vehicle_categories", title: "Vehicle Categories", singular: "Category", group: "Fleet",
+    key: "categories", table: "vehicle_categories", title: "Vehicle Categories", singular: "Category", description: "Vehicle groups on the website, such as Tempo Traveller and Urbania.", group: "Fleet",
     fields: [
       { name: "name", label: "Name", type: "text", required: true, maxLength: 60 },
       { name: "slug", label: "Slug", type: "slug", required: true },
@@ -170,10 +178,10 @@ export const RESOURCES: ResourceDef[] = [
       order,
     ],
     columns: ["name", "slug", "seat_range", "is_published", "sort_order"], searchable: ["name", "slug"],
-    defaultSort: { column: "sort_order", ascending: true }, tags: ["fleet", "home"],
+    defaultSort: { column: "sort_order", ascending: true }, tags: ["fleet", "home"], canDelete: true,
   },
   {
-    key: "vehicles", table: "vehicle_models", title: "Vehicles", singular: "Vehicle model", group: "Fleet",
+    key: "vehicles", table: "vehicle_models", title: "Vehicles", singular: "Vehicle model", description: "Vehicle models with seats, layout, amenities and what the fare includes.", group: "Fleet",
     fields: [
       { name: "name", label: "Name", type: "text", required: true, maxLength: 80 },
       { name: "slug", label: "Slug", type: "slug", required: true },
@@ -194,7 +202,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "sort_order", ascending: true }, tags: ["fleet", "pricing"],
   },
   {
-    key: "vehicle-images", table: "vehicle_images", title: "Vehicle Images", singular: "Image", group: "Fleet",
+    key: "vehicle-images", table: "vehicle_images", title: "Vehicle Images", singular: "Image", description: "Photos of each vehicle model, with the angle and caption.", group: "Fleet",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "url", label: "Image", type: "image", required: true },
@@ -209,7 +217,7 @@ export const RESOURCES: ResourceDef[] = [
   },
   // ---------------------------------------------------------------- Pricing
   {
-    key: "fare-rules", table: "fare_rules", title: "Km-based pricing", singular: "Km rate", group: "Pricing",
+    key: "fare-rules", table: "fare_rules", title: "Km-based pricing", singular: "Km rate", description: "Per-km rates, minimum km, and driver and night allowances for each vehicle.", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "trip_type", label: "Trip type", type: "select", options: opts("round_trip", "one_way"), required: true },
@@ -229,7 +237,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "effective_from", ascending: false }, tags: PRICING, canDelete: true,
   },
   {
-    key: "local-packages", table: "local_packages", title: "Hour-based packages", singular: "Hour package", group: "Pricing",
+    key: "local-packages", table: "local_packages", title: "Hour-based packages", singular: "Hour package", description: "City packages by hours and kilometres, with extra km and extra hour rates.", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "label", label: "Label", type: "text", required: true, help: "e.g. 8 hrs / 80 km. Must match a package in Settings → Booking." },
@@ -245,7 +253,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "sort_order", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "airports", table: "airports", title: "Airports", singular: "Airport", group: "Pricing",
+    key: "airports", table: "airports", title: "Airports", singular: "Airport", description: "Airports and terminals customers can pick for airport trips.", group: "Pricing",
     fields: [
       { name: "code", label: "IATA code", type: "text", required: true, maxLength: 8 },
       { name: "name", label: "Name", type: "text", required: true },
@@ -254,10 +262,10 @@ export const RESOURCES: ResourceDef[] = [
       { name: "is_active", label: "Active", type: "boolean" },
     ],
     columns: ["code", "name", "terminals", "is_active"], searchable: ["code", "name"],
-    defaultSort: { column: "code", ascending: true }, tags: PRICING,
+    defaultSort: { column: "code", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "airport-pricing", table: "airport_fares", title: "Airport pricing", singular: "Airport fare", group: "Pricing",
+    key: "airport-pricing", table: "airport_fares", title: "Airport pricing", singular: "Airport fare", description: "Saved airport transfer prices. The website no longer uses them: airport trips are priced by quotation.", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "airport_id", label: "Airport", type: "relation", relation: { table: "airports", label: "name" }, required: true },
@@ -273,7 +281,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "created_at", ascending: false }, tags: PRICING, canDelete: true,
   },
   {
-    key: "route-pricing", table: "route_fares", title: "Route Pricing", singular: "Route fare", group: "Pricing",
+    key: "route-pricing", table: "route_fares", title: "Route Pricing", singular: "Route fare", description: "Fixed one-way fares for set routes, with permit charges and tolls.", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "origin", label: "Origin", type: "text", required: true },
@@ -292,7 +300,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "destination", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "permits", table: "permit_charges", title: "Interstate Permits", singular: "Permit", group: "Pricing",
+    key: "permits", table: "permit_charges", title: "Interstate Permits", singular: "Permit", description: "Interstate permit charges added to trips into other states.", group: "Pricing",
     fields: [
       { name: "state_name", label: "State", type: "text", required: true },
       { name: "model_id", label: "Vehicle (optional)", type: "relation", relation: MODEL, help: "Empty = all vehicles" },
@@ -304,7 +312,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "state_name", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "discounts", table: "discount_rules", title: "Discounts & Coupons", singular: "Discount", group: "Pricing",
+    key: "discounts", table: "discount_rules", title: "Discounts & Coupons", singular: "Discount", description: "Coupon codes and automatic discounts, with their limits and dates.", group: "Pricing",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
       { name: "code", label: "Coupon code", type: "text", help: "Leave empty for an automatic discount", maxLength: 30 },
@@ -326,12 +334,12 @@ export const RESOURCES: ResourceDef[] = [
   },
   // ---------------------------------------------------------------- Content
   {
-    key: "services", table: "services", title: "Services", singular: "Service", group: "Content",
+    key: "services", table: "services", title: "Services", singular: "Service", description: "Service cards shown on the website.", group: "Content",
     fields: [
       { name: "title", label: "Title", type: "text", required: true },
       { name: "slug", label: "Slug", type: "slug", required: true },
       { name: "description", label: "Description", type: "textarea" },
-      { name: "image_url", label: "Image", type: "image" },
+      { name: "image_url", label: "Photo", type: "image", help: "Shown on the home page, the Services page and at the top of this service's own page. Wide photos fit best." },
       { name: "link_href", label: "Link", type: "url", help: "Internal path such as /book?trip=round_trip" },
       { name: "is_published", label: "Published", type: "boolean" },
       order,
@@ -340,79 +348,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "sort_order", ascending: true }, tags: ["home"], canDelete: true,
   },
   {
-    key: "pages", table: "pages", title: "SEO pages", singular: "Page", group: "SEO", previewable: true, exclude: { column: "type", value: "blog" },
-    fields: [
-      { name: "type", label: "Page type", type: "select", required: true, options: [
-        { value: "vehicle_category", label: "Vehicle category landing" }, { value: "vehicle", label: "Vehicle page" },
-        { value: "route", label: "City-to-city route" }, { value: "location", label: "Location landing" },
-        { value: "service", label: "Service" }, { value: "custom", label: "Custom landing" }] },
-      { name: "status", label: "Status", type: "select", required: true, options: opts("draft", "preview", "published", "unpublished") },
-      { name: "title", label: "Title (internal & links)", type: "text", required: true, maxLength: 120 },
-      { name: "slug", label: "URL slug", type: "slug", required: true, help: "The page lives at /slug. Blog posts are written under Content → Blog posts." },
-      { name: "h1", label: "H1 heading", type: "text", required: true, maxLength: 140, section: "Content" },
-      { name: "excerpt", label: "Excerpt", type: "textarea", maxLength: 300, section: "Content" },
-      { name: "intro", label: "Introduction", type: "textarea", section: "Content" },
-      { name: "body", label: "Body (H2/H3, paragraphs, lists)", type: "richtext", section: "Content", wide: true },
-      { name: "hero_image_url", label: "Hero image", type: "image", section: "Content" },
-      { name: "meta_title", label: "Meta title", type: "text", maxLength: 70, section: "SEO" },
-      { name: "meta_description", label: "Meta description", type: "textarea", maxLength: 170, section: "SEO" },
-      { name: "canonical_url", label: "Canonical URL", type: "url", section: "SEO" },
-      { name: "og_image_url", label: "Open Graph image", type: "image", section: "SEO" },
-      { name: "robots_index", label: "Allow indexing", type: "boolean", section: "SEO" },
-      { name: "robots_follow", label: "Follow links", type: "boolean", section: "SEO" },
-      { name: "structured_data", label: "Custom JSON-LD (optional)", type: "json", section: "SEO", wide: true },
-      { name: "category_id", label: "Vehicle category", type: "relation", relation: { table: "vehicle_categories", label: "name" }, section: "Context" },
-      { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, section: "Context" },
-      { name: "prefill_trip_type", label: "Booking form trip type", type: "select", options: TRIP, section: "Context" },
-      { name: "route_origin", label: "Route origin", type: "text", section: "Route" },
-      { name: "route_destination", label: "Route destination", type: "text", section: "Route" },
-      { name: "route_distance_km", label: "Distance (km)", type: "number", section: "Route" },
-      { name: "route_duration_text", label: "Drive time", type: "text", section: "Route" },
-      { name: "route_verified", label: "Distance & time verified", type: "boolean", section: "Route" },
-      { name: "author_name", label: "Author", type: "text", section: "Blog" },
-      { name: "tags", label: "Tags", type: "tags", section: "Blog" },
-      { name: "show_in_directory", label: "Show in homepage/footer directories", type: "boolean", section: "Linking" },
-      { name: "featured", label: "Featured", type: "boolean", section: "Linking" },
-      { ...order, section: "Linking" },
-    ],
-    columns: ["title", "type", "slug", "status", "updated_at"], searchable: ["title", "slug", "h1"],
-    filters: [
-      { name: "type", label: "Type", options: opts("vehicle_category", "vehicle", "route", "location", "service", "custom") },
-      { name: "status", label: "Status", options: opts("draft", "preview", "published", "unpublished") },
-    ],
-    dateField: "updated_at", defaultSort: { column: "updated_at", ascending: false }, tags: ["pages"], canDelete: true,
-  },
-  {
-    key: "redirects", table: "redirects", title: "Redirects", singular: "Redirect", group: "SEO",
-    fields: [
-      { name: "from_path", label: "From path", type: "text", required: true, help: "Starts with /" },
-      { name: "to_path", label: "To path or URL", type: "text", required: true },
-      { name: "permanent", label: "Permanent (308)", type: "boolean" },
-      { name: "is_active", label: "Active", type: "boolean" },
-    ],
-    columns: ["from_path", "to_path", "permanent", "is_active"], searchable: ["from_path", "to_path"],
-    defaultSort: { column: "from_path", ascending: true }, tags: ["pages"], canDelete: true,
-  },
-  {
-    key: "homepage", table: "homepage_sections", title: "Homepage Builder", singular: "Homepage section", group: "Content",
-    fields: [
-      { name: "key", label: "Section", type: "text", readOnly: true },
-      { name: "is_enabled", label: "Enabled", type: "boolean" },
-      { name: "sort_order", label: "Order", type: "number" },
-      { name: "heading", label: "Heading", type: "text" },
-      { name: "subheading", label: "Description", type: "textarea" },
-      { name: "background_image_url", label: "Background image", type: "image" },
-      { name: "display_style", label: "Display style", type: "select", options: opts("default", "compact", "grid", "carousel") },
-      { name: "cta_label", label: "CTA label", type: "text" },
-      { name: "cta_href", label: "CTA link", type: "url" },
-      { name: "max_items", label: "Max items", type: "number", min: 1, max: 48 },
-      { name: "config", label: "Advanced config", type: "json", wide: true, help: 'fleet: {"categories":["tempo-traveller"]} · seo_directory: {"types":["route","location"],"perType":8} · why_us: {"items":[{"title":"","body":""}]}' },
-    ],
-    columns: ["key", "heading", "is_enabled", "sort_order"], searchable: ["heading"],
-    defaultSort: { column: "sort_order", ascending: true }, tags: ["home"], canCreate: false,
-  },
-  {
-    key: "faqs", table: "faqs", title: "FAQs", singular: "FAQ", group: "Content",
+    key: "faqs", table: "faqs", title: "FAQs", singular: "FAQ", description: "Questions and answers on the website, for the whole site or one page.", group: "Content",
     fields: [
       { name: "question", label: "Question", type: "text", required: true, maxLength: 200 },
       { name: "answer", label: "Answer", type: "textarea", required: true, maxLength: 2000 },
@@ -424,7 +360,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "sort_order", ascending: true }, tags: ["faqs", "pages"], canDelete: true,
   },
   {
-    key: "testimonials", table: "testimonials", title: "Testimonials", singular: "Testimonial", group: "Marketing",
+    key: "testimonials", table: "testimonials", title: "Testimonials", singular: "Testimonial", description: "Customer reviews on the website, kept word for word.", group: "Marketing",
     fields: [
       { name: "customer_name", label: "Customer name", type: "text", required: true },
       { name: "location", label: "Location", type: "text" },
@@ -440,7 +376,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "sort_order", ascending: true }, tags: ["social"], canDelete: true,
   },
   {
-    key: "partners", table: "partners", title: "Partners / Client Logos", singular: "Partner", group: "Marketing",
+    key: "partners", table: "partners", title: "Partners / Client Logos", singular: "Partner", description: "Client logos shown on the website, with written permission to show them.", group: "Marketing",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
       { name: "logo_url", label: "Logo", type: "image", required: true },
@@ -452,34 +388,9 @@ export const RESOURCES: ResourceDef[] = [
     columns: ["name", "permission_confirmed", "is_published"], searchable: ["name"],
     defaultSort: { column: "sort_order", ascending: true }, tags: ["social"], canDelete: true,
   },
-  {
-    key: "navigation", table: "navigation_links", title: "Navigation", singular: "Link", group: "Content",
-    fields: [
-      { name: "location", label: "Location", type: "select", options: opts("header", "footer", "footer_legal"), required: true },
-      { name: "group_label", label: "Footer column", type: "text" },
-      { name: "label", label: "Label", type: "text", required: true },
-      { name: "href", label: "Link", type: "url", required: true },
-      { name: "is_published", label: "Published", type: "boolean" },
-      order,
-    ],
-    columns: ["location", "group_label", "label", "href", "is_published"], searchable: ["label", "href"],
-    filters: [{ name: "location", label: "Location", options: opts("header", "footer", "footer_legal") }],
-    defaultSort: { column: "sort_order", ascending: true }, tags: ["nav"], canDelete: true,
-  },
-  {
-    key: "newsletter", table: "newsletter_subscribers", title: "Newsletter Subscribers", singular: "Subscriber", group: "Marketing",
-    fields: [
-      { name: "email", label: "Email", type: "text", readOnly: true },
-      { name: "status", label: "Status", type: "select", options: opts("subscribed", "unsubscribed"), required: true },
-      { name: "created_at", label: "Subscribed", type: "datetime", readOnly: true },
-    ],
-    columns: ["email", "status", "created_at"], searchable: ["email"], dateField: "created_at",
-    filters: [{ name: "status", label: "Status", options: opts("subscribed", "unsubscribed") }],
-    defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false, canDelete: true,
-  },
   // ---------------------------------------------------------------- System
   {
-    key: "email-logs", table: "email_outbox", title: "Email Logs", singular: "Email", group: "System", readOnly: true,
+    key: "email-logs", table: "email_outbox", title: "Email Logs", singular: "Email", description: "Emails the system sent or tried to send, with any errors.", group: "System", readOnly: true,
     fields: [
       { name: "to_email", label: "To", type: "text", readOnly: true },
       { name: "subject", label: "Subject", type: "text", readOnly: true },
@@ -492,10 +403,10 @@ export const RESOURCES: ResourceDef[] = [
     ],
     columns: ["created_at", "to_email", "subject", "status", "attempts"], searchable: ["to_email", "subject"], dateField: "created_at",
     filters: [{ name: "status", label: "Status", options: opts("queued", "sending", "sent", "failed", "dead") }],
-    defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false,
+    defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false, canDelete: true,
   },
   {
-    key: "audit-logs", table: "audit_logs", title: "Audit Logs", singular: "Audit entry", group: "System", readOnly: true,
+    key: "audit-logs", table: "audit_logs", title: "Audit Logs", singular: "Audit entry", description: "Who changed what in the admin, and when.", group: "System", readOnly: true,
     fields: [
       { name: "created_at", label: "When", type: "datetime", readOnly: true },
       { name: "actor_email", label: "Admin", type: "text", readOnly: true },
@@ -506,7 +417,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "diff", label: "Changes", type: "json", readOnly: true, wide: true },
     ],
     columns: ["created_at", "actor_email", "action", "entity", "entity_id"], searchable: ["actor_email", "action", "entity", "entity_id"],
-    dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false,
+    dateField: "created_at", defaultSort: { column: "created_at", ascending: false }, tags: [], canCreate: false, canDelete: true,
   },
 ];
 
@@ -576,5 +487,3 @@ export function resourceSchema(def: ResourceDef) {
   for (const f of def.fields) if (!f.readOnly) shape[f.name] = fieldSchema(f);
   return z.object(shape).strict();
 }
-
-export const sectionFieldSchema = fieldSchema;

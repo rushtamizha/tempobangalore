@@ -77,7 +77,7 @@ export interface Service {
 
 export type HomeSectionKey =
   | "hero" | "services" | "fleet" | "why_us" | "testimonials" | "google_reviews" | "partners"
-  | "faqs" | "seo_directory" | "newsletter" | "contact_cta";
+  | "faqs" | "seo_directory" | "contact_cta";
 
 export interface HomeSection {
   key: HomeSectionKey;
@@ -140,6 +140,8 @@ export interface CmsPage {
   published_at: string | null;
   updated_at: string;
   featured: boolean;
+  /** Blog posts: the post's blocks as saved (read with readBlocks). Empty for older posts, which show `body`. */
+  blocks?: unknown;
   sections: PageSection[];
   faqs: Faq[];
 }

@@ -9,6 +9,11 @@ export const Dialog = D.Root;
 export const DialogTrigger = D.Trigger;
 export const DialogClose = D.Close;
 
+/**
+ * Every dialog is a sheet from the bottom on phones and a centred pop-up from 640px wide (tablets, laptops and the
+ * app's own browser pane). `side` only sets how wide the pop-up may grow: "center" for large forms, "bottom" for
+ * short confirmations.
+ */
 export function DialogContent({ title, description, children, side = "center", className }: { title: string; description?: string; children: ReactNode; side?: "center" | "bottom"; className?: string }) {
   return (
     <D.Portal>
@@ -16,19 +21,18 @@ export function DialogContent({ title, description, children, side = "center", c
       <D.Content
         data-lenis-prevent
         className={cn(
-          "fixed z-50 max-h-[92dvh] overflow-y-auto bg-white p-5 focus:outline-none sm:p-6",
-          side === "center"
-            ? "top-1/2 left-1/2 w-[calc(100vw-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 rounded-3xl"
-            : "inset-x-0 bottom-0 rounded-t-3xl md:top-1/2 md:right-auto md:bottom-auto md:left-1/2 md:w-[calc(100vw-3rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl",
+          "fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-[var(--dlg-r)] bg-white p-5 [box-shadow:var(--pop-shadow)] focus:outline-none",
+          "sm:top-1/2 sm:right-auto sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--dlg-r)] sm:p-6",
+          side === "center" ? "sm:w-[calc(100vw-2rem)] sm:max-w-3xl" : "sm:w-[calc(100vw-3rem)] sm:max-w-lg",
           className,
         )}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <D.Title className="font-display text-xl font-bold">{title}</D.Title>
+            <D.Title className="[font-family:var(--dlg-title-font)] [font-size:var(--dlg-title-fs)] leading-snug [font-weight:var(--dlg-title-fw)] text-ink">{title}</D.Title>
             {description && <D.Description className="mt-1 text-sm text-muted">{description}</D.Description>}
           </div>
-          <D.Close className="grid size-9 place-items-center rounded-full hover:bg-surface" aria-label="Close">
+          <D.Close className="grid size-9 place-items-center rounded-[var(--dlg-close-r)] text-muted transition-colors hover:bg-surface hover:text-ink" aria-label="Close">
             <X className="size-5" />
           </D.Close>
         </div>

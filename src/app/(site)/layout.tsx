@@ -4,14 +4,15 @@ import { SmoothScroll } from "@/components/site/smooth-scroll";
 import { Footer } from "@/components/site/footer";
 import { getFleet, getNavigation, getServices, getSettings } from "@/modules/content/queries";
 import { heroFolderImages } from "@/lib/hero-images";
+import imageLoader from "@/lib/image-loader";
 import { localBusinessJsonLd, JsonLd } from "@/modules/cms/seo";
 
 /**
- * Header and footer background. Local photos go through the image optimiser (WebP/AVIF, 1920px wide) instead of
- * the raw file, which for the current PNG cuts about 2.4 MB from every inner page.
+ * Inner-page header background. A Cloudinary photo is sized to 1920px by Cloudinary; a local photo is used as it
+ * is, so keep files in public/images/hero/ web-sized (the current one is a 160 KB WebP).
  */
 function heroBackground(src: string) {
-  return src.startsWith("/") && !src.endsWith(".svg") ? `/_next/image?url=${encodeURIComponent(src)}&w=1920&q=75` : encodeURI(src);
+  return encodeURI(imageLoader({ src, width: 1920 }));
 }
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {

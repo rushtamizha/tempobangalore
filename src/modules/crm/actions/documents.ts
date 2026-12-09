@@ -241,11 +241,37 @@ export async function deleteDraftAction(docId: string): Promise<Result> {
   const db = serviceClient();
   const { data: doc } = await db.from("documents").select("status, booking_id").eq("id", docId).maybeSingle();
   if (!doc) return fail("Document not found.");
-  if (doc.status !== "draft") return fail("Issued documents are kept for the records.");
+  if (doc.status !== "draft") return fail("This document is issued. The owner can delete it from its own page.");
   const { error } = await db.from("documents").delete().eq("id", docId);
   if (error) return fail(dbError(error.message, "Could not delete the draft."));
   await audit(admin, "delete_draft", "documents", docId, null);
   refreshBooking(doc.booking_id);
+  return { ok: true };
+}
+
+/**
+ * Delete an issued invoice, proforma, credit note or debit note (owner only, to free space). Its credit and debit
+ * notes go with it. Payments shown on it stay on the booking, no longer tied to an invoice.
+ */
+export async function deleteDocumentAction(docId: string): Promise<Result> {
+  const admin = await requireAdmin("system");
+  if (!id.safeParse(docId).success) return fail("Invalid document.");
+  const db = serviceClient();
+  const { data: doc } = await db.from("documents").select("kind, number, status, total, booking_id").eq("id", docId).maybeSingle();
+  if (!doc) return fail("This document is already deleted.");
+  for (const step of [
+    () => db.from("documents").delete().eq("parent_id", docId),
+    () => db.from("documents").delete().eq("id", docId),
+  ]) {
+    const { error } = await step();
+    if (error) {
+      console.error("delete document", docId, error.message);
+      return fail(dbError(error.message, "Could not delete the document. Try again."));
+    }
+  }
+  await audit(admin, "delete", "documents", docId, { kind: doc.kind, number: doc.number, status: doc.status, total: doc.total });
+  refreshBooking(doc.booking_id);
+  revalidatePath("/admin/invoices");
   return { ok: true };
 }
 
@@ -292,6 +318,11 @@ export async function shareLinkAction(raw: unknown): Promise<Result<{ url: strin
   const { site } = await getSettings();
   const message = `Hi ${s.name}, here is your ${s.title.toLowerCase()} ${s.number}${s.amount != null ? ` for ${inr(s.amount)}` : ""} from ${site.name}: ${s.url}`;
   await audit(admin, "share_link", p.data.type, p.data.id, null);
+  // Sharing on WhatsApp or copying the link sends a quotation, the same as emailing it.
+  if (p.data.type === "quotation") {
+    const { data: sent } = await serviceClient().from("quotations").update({ status: "sent" }).eq("id", p.data.id).eq("status", "draft").select("id");
+    if (sent?.length) { revalidatePath(`/admin/quotations/${p.data.id}`); revalidatePath("/admin/quotations"); refreshBooking(s.bookingId); }
+  }
   return { ok: true, data: { url: s.url, message, phone: s.phone } };
 }
 

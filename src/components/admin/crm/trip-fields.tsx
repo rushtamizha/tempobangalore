@@ -1,6 +1,7 @@
 "use client";
 
 import { Input, Textarea } from "@/components/ui/input";
+import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
 import { SERVICE_LABEL, SERVICE_TYPES, TRIP_EXTRA_FIELDS, type CustomerValue, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { FormRow } from "../ui";
@@ -35,17 +36,12 @@ export function CustomerFields({ value, onChange, errors, prefix, billing = true
           <FormRow label="Company name (for company bookings)" htmlFor={id("company")} error={err("company")}>
             <Input id={id("company")} value={value.company} maxLength={120} onChange={(e) => set({ company: e.target.value })} />
           </FormRow>
+          {/* No state or state code to fill in: a GSTIN starts with its state code, and anyone else is billed in Karnataka. */}
           <FormRow label="Company GSTIN" htmlFor={id("gstin")} error={err("gstin")} help="Only for companies that want GST credit.">
-            <Input id={id("gstin")} value={value.gstin} maxLength={15} className="uppercase" onChange={(e) => set({ gstin: e.target.value.toUpperCase(), stateCode: e.target.value.length >= 2 && !value.stateCode ? e.target.value.slice(0, 2) : value.stateCode })} />
+            <Input id={id("gstin")} value={value.gstin} maxLength={15} className="uppercase" onChange={(e) => { const g = e.target.value.toUpperCase(); set({ gstin: g, stateCode: /^\d{2}/.test(g) ? g.slice(0, 2) : "" }); }} />
           </FormRow>
-          <FormRow label="Billing address" htmlFor={id("address")} error={err("address")} wide>
+          <FormRow label="Billing address" htmlFor={id("address")} error={err("address")} help="Leave empty to use the pickup address." wide>
             <Textarea id={id("address")} rows={2} value={value.address} maxLength={400} onChange={(e) => set({ address: e.target.value })} />
-          </FormRow>
-          <FormRow label="State" htmlFor={id("state")} error={err("state")}>
-            <Input id={id("state")} value={value.state} maxLength={40} placeholder="Karnataka" onChange={(e) => set({ state: e.target.value })} />
-          </FormRow>
-          <FormRow label="State code" htmlFor={id("stateCode")} error={err("stateCode")} help="Two digits. Karnataka is 29.">
-            <Input id={id("stateCode")} value={value.stateCode} maxLength={2} inputMode="numeric" onChange={(e) => set({ stateCode: e.target.value.replace(/\D/g, "") })} />
           </FormRow>
         </>
       )}
@@ -104,12 +100,12 @@ export function TripFields({ service, value, onChange, errors, prefix, airports,
       )}
       {core && (
         <FormRow label={service === "airport" && value.direction === "pickup" ? "Pickup date and time (flight arrival)" : service === "local" ? "Reporting date and time" : "Start date and time"} htmlFor={id("startAt")} required error={err("startAt")}>
-          <Input id={id("startAt")} type="datetime-local" value={value.startAt} onChange={(e) => set({ startAt: e.target.value })} />
+          <DateTimeField id={id("startAt")} title="Start date and time" value={value.startAt} onChange={(startAt) => set({ startAt })} />
         </FormRow>
       )}
       {core && showEnd && (
         <FormRow label={service === "round_trip" ? "Return date and time" : "End date and time"} htmlFor={id("endAt")} error={err("endAt")}>
-          <Input id={id("endAt")} type="datetime-local" value={value.endAt} min={value.startAt || undefined} onChange={(e) => set({ endAt: e.target.value })} />
+          <DateTimeField id={id("endAt")} title="Return date and time" value={value.endAt} min={value.startAt || undefined} onChange={(endAt) => set({ endAt })} />
         </FormRow>
       )}
       {core && (

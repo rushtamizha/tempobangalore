@@ -37,7 +37,7 @@ export function FieldInput({ f, value, onChange, options, id }: { f: FieldDef; v
   switch (f.type) {
     case "boolean":
       return (
-        <div className="flex min-h-12 items-center rounded-xl border border-line/80 bg-surface/40 px-3.5 py-2.5">
+        <div className="flex min-h-12 items-center rounded-xl border border-line bg-surface/40 px-3.5 py-2.5">
           <Switch id={id} checked={Boolean(value)} disabled={ro} onCheckedChange={onChange} label={f.label} description={f.help} />
         </div>
       );
@@ -97,7 +97,7 @@ export function Repeater({ f, value, onChange, options }: { f: FieldDef; value: 
   return (
     <div className="space-y-3">
       {value.map((item, i) => (
-        <div key={i} className="rounded-xl border border-line/80 bg-surface/40 p-3">
+        <div key={i} className="rounded-xl border border-line bg-surface/40 p-3">
           <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted">
             <span>#{i + 1}</span>
             <div className="flex gap-1">

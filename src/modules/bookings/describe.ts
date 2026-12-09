@@ -1,6 +1,14 @@
 import { formatDateTime, istLocalToISO } from "@/lib/utils";
 import { TRIP_LABELS, type Journey } from "./schemas";
 
+/**
+ * The customer's address for the trip, from the place picked in the search: where the trip starts, or the city end of
+ * an airport trip. Saved as the pickup address so the booking form doesn't ask for it a second time.
+ */
+export function pickupAddressOf(j: Journey): string {
+  return j.tripType === "airport" ? j.location.label : j.pickup.label;
+}
+
 /** Human-readable [label, value] pairs for a journey (used in UI summaries and emails). */
 export function describeJourney(j: Journey): [string, string][] {
   const at = (local: string) => formatDateTime(istLocalToISO(local));

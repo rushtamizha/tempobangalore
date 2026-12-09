@@ -1,4 +1,5 @@
 import { escapeHtml, sanitizeRichText } from "@/lib/security/sanitize";
+import type { Block } from "./blog-blocks";
 
 /*
  * Helpers for blog post HTML. The render helpers run on sanitized HTML, so the markup they match is
@@ -33,17 +34,14 @@ export function renderRichText(html: string) {
 
 const WIDTHS = [640, 828, 1200, 1920];
 
-/** Resized copies of an image: Cloudinary transformations for Cloudinary, the Next.js optimiser for local files. */
+/**
+ * Resized copies of a Cloudinary image, made by Cloudinary. Other images, local files included, stay as they are:
+ * Vercel's image optimiser isn't used.
+ */
 function resizer(src: string): ((w: number) => string) | null {
   if (src.startsWith("https://res.cloudinary.com/") && src.includes("/upload/")) {
     const format = src.includes("f_auto") ? "" : "f_auto,q_auto,";
     return (w) => src.replace("/upload/", `/upload/${format}c_limit,w_${w}/`);
-  }
-  if (src.startsWith("/") && !src.startsWith("//") && !/\.svg(\?|$)/i.test(src)) {
-    let path = src;
-    try { path = decodeURI(src); } catch { /* keep the raw path */ }
-    const url = encodeURIComponent(path);
-    return (w) => `/_next/image?url=${url}&w=${w}&q=75`;
   }
   return null;
 }
@@ -120,4 +118,99 @@ export function legacySectionsToHtml(sections: LegacySection[]) {
       }
     })
     .join("");
+}
+
+// "&amp;" goes last, so "&amp;lt;" becomes "&lt;" and not "<".
+const decode = (s: string) =>
+  s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&");
+const attr = (tag: string, name: string) => decode(tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? "");
+const toText = (html: string) => decode(html.replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+const safeUrl = (u: string) => u.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\s/g, "%20");
+
+/** Inline HTML in the blocks' markup: a link becomes [text](url), strong **text**, em *text*, <br> a new line. */
+function toInline(html: string) {
+  const out = html
+    .replace(/<\/?p(?:\s[^>]*)?>/g, " ")
+    .replace(/<br\s*\/?>/g, "\n")
+    .replace(/<a\s[^>]*>([\s\S]*?)<\/a>/g, (a, inner: string) => {
+      const href = attr(a, "href");
+      const label = toText(inner).replace(/[[\]]/g, "");
+      return href && label ? `[${label}](${safeUrl(href)})` : label;
+    })
+    .replace(/<(strong|b)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g, (_, _tag, inner: string) => (toText(inner) ? `**${toText(inner)}**` : ""))
+    .replace(/<(em|i)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g, (_, _tag, inner: string) => (toText(inner) ? `*${toText(inner)}*` : ""))
+    .replace(/<[^>]+>/g, "");
+  return decode(out).replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
+}
+
+const TOP_LEVEL = /<(h[234]|p|ul|ol|table|blockquote|figure|pre)(?:\s[^>]*)?>([\s\S]*?)<\/\1>|<img\s[^>]*>/g;
+
+/**
+ * An older post's HTML as blocks, so it opens in the block editor. Headings, paragraphs, lists, tables,
+ * photos, quotes and Book buttons come across; any other markup keeps its words.
+ */
+export function htmlToBlocks(html: string): Block[] {
+  const blocks: Block[] = [];
+  const image = (tag: string, caption = "") => {
+    const src = attr(tag, "src");
+    if (src) blocks.push({ type: "image", src, alt: attr(tag, "alt"), caption });
+  };
+  for (const m of sanitizeRichText(html).matchAll(TOP_LEVEL)) {
+    const [whole, tag, inner = ""] = m;
+    switch (tag) {
+      case undefined:
+        image(whole);
+        break;
+      case "h2":
+      case "h3":
+      case "h4": {
+        const text = toText(inner);
+        if (text) blocks.push({ type: "heading", level: tag === "h2" ? 2 : 3, text });
+        break;
+      }
+      case "p": {
+        const button = inner.match(/^\s*(<a\s[^>]*\bclass="cta-button"[^>]*>)([\s\S]*?)<\/a>\s*$/);
+        if (button) {
+          blocks.push({ type: "button", label: toText(button[2]!) || "Check fares", href: attr(button[1]!, "href") || "/book" });
+          break;
+        }
+        for (const img of inner.match(/<img\s[^>]*>/g) ?? []) image(img);
+        const text = toInline(inner.replace(/<img\s[^>]*>/g, ""));
+        if (text) blocks.push({ type: "paragraph", text });
+        break;
+      }
+      case "ul":
+      case "ol": {
+        const items = [...inner.matchAll(/<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/g)].map((li) => toInline(li[1]!)).filter(Boolean);
+        if (items.length) blocks.push({ type: "list", ordered: tag === "ol", items: items.slice(0, 100) });
+        break;
+      }
+      case "table": {
+        const rows = [...inner.matchAll(/<tr(?:\s[^>]*)?>([\s\S]*?)<\/tr>/g)].map((r) =>
+          [...r[1]!.matchAll(/<(t[hd])(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)].map((c) => ({ head: c[1] === "th", html: c[2]! })).slice(0, 8));
+        const first = rows[0] ?? [];
+        const hasHead = rows.length > 1 && first.length > 0 && first.every((c) => c.head);
+        const body = (hasHead ? rows.slice(1) : rows).map((r) => r.map((c) => toInline(c.html))).filter((r) => r.some(Boolean)).slice(0, 60);
+        if (body.length) blocks.push({ type: "table", caption: "", columns: hasHead ? first.map((c) => toText(c.html)) : [], rows: body });
+        break;
+      }
+      case "blockquote": {
+        const paras = inner.match(/<p(?:\s[^>]*)?>[\s\S]*?<\/p>/g) ?? [inner];
+        const text = paras.map(toInline).filter(Boolean).join("\n");
+        if (text) blocks.push({ type: "quote", text, cite: "" });
+        break;
+      }
+      case "figure": {
+        const img = inner.match(/<img\s[^>]*>/)?.[0];
+        if (img) image(img, toText(inner.match(/<figcaption(?:\s[^>]*)?>([\s\S]*?)<\/figcaption>/)?.[1] ?? ""));
+        break;
+      }
+      case "pre": {
+        const text = decode(inner.replace(/<[^>]+>/g, "")).trim();
+        if (text) blocks.push({ type: "paragraph", text });
+        break;
+      }
+    }
+  }
+  return blocks;
 }

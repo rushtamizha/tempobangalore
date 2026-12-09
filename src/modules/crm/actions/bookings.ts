@@ -1,16 +1,19 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
 import { audit } from "@/modules/admin/audit";
+import { purgeBooking } from "@/modules/admin/purge";
 import { processOutbox } from "@/modules/email/outbox";
 import { SERVICE_TYPES, type TripForm } from "../shared";
 import { createStaffBooking, normalisePhone } from "../server/bookings";
 import { dbError, fail, invalid, refreshBooking, type Result } from "../server/common";
 import { customerSchema, tripFormSchema } from "../schemas";
+import { deleteEnquiryAction } from "./enquiries";
 
 const id = z.string().uuid();
 const money = z.coerce.number().min(0, "Can't be negative").max(10_000_000, "Too large");
@@ -35,6 +38,10 @@ export async function moveBookingAction(raw: unknown): Promise<Result> {
   const db = serviceClient();
   const { error } = await db.rpc("move_booking", { p_booking: bookingId, p_to: to, p_actor: admin.email, p_note: note || p.data.cancellationReason || null });
   if (error) return fail(dbError(error.message, "Could not update the booking."));
+  // A quotation sent from this booking follows it: confirming means the customer said yes, declining means no.
+  if (to === "confirmed" || to === "declined") {
+    await db.from("quotations").update({ status: to === "confirmed" ? "accepted" : "rejected" }).eq("booking_id", bookingId).in("status", ["draft", "sent"]);
+  }
   if (to === "cancelled" || to === "declined") {
     await db.from("bookings").update({ cancellation_reason: p.data.cancellationReason || null, cancellation_charge: p.data.cancellationCharge ?? null }).eq("id", bookingId);
   }
@@ -77,8 +84,6 @@ const saveSchema = z.object({
   endedAt: localTime,
   internalNotes: z.string().max(5000),
 }).strict().superRefine((v, ctx) => {
-  if (v.billingGstin && !v.billingStateCode) ctx.addIssue({ code: "custom", path: ["billingStateCode"], message: "Add the state code for this GSTIN" });
-  if (v.billingGstin && v.billingStateCode && v.billingGstin.slice(0, 2) !== v.billingStateCode) ctx.addIssue({ code: "custom", path: ["billingStateCode"], message: "The GSTIN starts with a different state code" });
   if (v.startKm != null && v.endKm != null && v.endKm < v.startKm) ctx.addIssue({ code: "custom", path: ["endKm"], message: "Must be more than the opening reading" });
   if (v.startedAt && v.endedAt && v.endedAt < v.startedAt) ctx.addIssue({ code: "custom", path: ["endedAt"], message: "Must be after the start" });
 });
@@ -120,7 +125,9 @@ export async function saveBookingAction(raw: unknown): Promise<Result> {
   const update: Record<string, unknown> = {
     service_type: v.serviceType, passenger_count: v.passengerCount, customer_total: v.customerTotal,
     billing_name: v.billingName || null, billing_company: v.billingCompany || null, billing_address: v.billingAddress || null,
-    billing_gstin: v.billingGstin || null, billing_state: v.billingState || null, billing_state_code: v.billingStateCode || null,
+    // The state code comes from the GSTIN (its first two digits). Without a GSTIN the customer is billed in our state.
+    billing_gstin: v.billingGstin || null, billing_state: v.billingGstin ? v.billingState || null : null,
+    billing_state_code: v.billingGstin ? v.billingGstin.slice(0, 2) : null,
     trip_details: Object.fromEntries(Object.entries({ ...(current.trip_details ?? {}), ...v.tripDetails }).filter(([, x]) => x !== "")),
     vehicle_id: v.vehicleId, vehicle_reg: v.vehicleId ? null : v.vehicleReg || null,
     driver_id: v.driverId, driver_name: driverName || null, driver_phone: driverPhone ? normalisePhone(driverPhone) : null,
@@ -184,6 +191,39 @@ export async function deleteChargeAction(chargeId: string): Promise<Result> {
   if (error) return fail("Could not remove the charge.");
   await audit(admin, "delete_charge", "booking_charges", chargeId, c);
   refreshBooking(c.booking_id);
+  return { ok: true };
+}
+
+/**
+ * Delete a booking (owner only), whatever its status. Its invoices and other documents, payments, vendor and driver
+ * payments, quotation, tasks and history go with it, and so do the enquiry and the customer when nothing else of
+ * theirs is left. Its emails stay in Email logs.
+ */
+export async function deleteBookingAction(bookingId: string): Promise<Result> {
+  const admin = await requireAdmin("system");
+  if (!id.safeParse(bookingId).success) return fail("Invalid booking.");
+  const db = serviceClient();
+  const { data: b } = await db.from("bookings").select("id, reference, status, enquiry_id, lead_id").eq("id", bookingId).maybeSingle();
+  if (!b) return fail("This booking is already deleted.");
+  const failed = await purgeBooking(bookingId);
+  if (failed) return fail(failed);
+  await audit(admin, "delete", "bookings", bookingId, { reference: b.reference, status: b.status });
+  // The enquiry behind it (and the customer) goes too when nothing else is linked; otherwise only the customer check runs.
+  // An enquiry that another booking was also made from stays with that booking.
+  const { count: sameEnquiry } = b.enquiry_id
+    ? await db.from("bookings").select("id", { count: "exact", head: true }).eq("enquiry_id", b.enquiry_id)
+    : { count: 0 };
+  if (b.enquiry_id && !sameEnquiry) {
+    await deleteEnquiryAction(b.enquiry_id);
+  } else if (b.lead_id) {
+    const [{ count: e }, { count: k }, { count: q }] = await Promise.all([
+      db.from("enquiries").select("id", { count: "exact", head: true }).eq("lead_id", b.lead_id),
+      db.from("bookings").select("id", { count: "exact", head: true }).eq("lead_id", b.lead_id),
+      db.from("quotations").select("id", { count: "exact", head: true }).eq("lead_id", b.lead_id),
+    ]);
+    if (!e && !k && !q) await db.from("guest_leads").delete().eq("id", b.lead_id);
+  }
+  revalidatePath("/admin", "layout");
   return { ok: true };
 }
 

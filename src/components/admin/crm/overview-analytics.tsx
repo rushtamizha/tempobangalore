@@ -30,31 +30,31 @@ export function OverviewAnalytics({ metrics, range }: { metrics: Metric[]; range
   const per = stepFor(range) === 7 ? "week" : "day";
 
   return (
-    <section aria-labelledby="analytics-h" className="overflow-hidden rounded-2xl border border-line/80 bg-white">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-4">
+    <section aria-labelledby="analytics-h" className="overflow-hidden rounded-2xl border border-line bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line px-4 py-3 sm:px-5 sm:py-4">
         <div className="min-w-0">
           <h2 id="analytics-h" className="text-sm font-semibold text-ink sm:text-[15px]">Analytics</h2>
           <p className="mt-0.5 text-xs text-muted">Last {range} days, India time. Test records are not counted.</p>
         </div>
-        <nav aria-label="Period" className="flex shrink-0 rounded-xl border border-line p-0.5">
+        <nav aria-label="Period" className="flex shrink-0 gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-line">
           {RANGES.map((r) => (
             <Link key={r} href={`/admin?range=${r}`} scroll={false} aria-current={r === range ? "page" : undefined}
               className={cn("rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors",
-                r === range ? "bg-ink text-white" : "text-muted hover:text-ink")}>
+                r === range ? "bg-surface text-ink ring-1 ring-line" : "text-muted hover:bg-surface hover:text-ink")}>
               {r} days
             </Link>
           ))}
         </nav>
       </header>
 
-      <div role="tablist" aria-label="What the chart shows" className="flex overflow-x-auto border-b border-line/80">
+      <div role="tablist" aria-label="What the chart shows" className="flex overflow-x-auto border-b border-line">
         {metrics.map((m) => {
           const on = m.key === active;
           const c = changeVs(m.total, m.previous);
           const Icon = c.dir === "up" ? ArrowUp : c.dir === "down" ? ArrowDown : Minus;
           return (
             <button key={m.key} type="button" role="tab" aria-selected={on} aria-controls="analytics-chart" title={`${m.hint}. Previous ${range} days: ${formatValue(m.previous, m.money)}`} onClick={() => setActive(m.key)}
-              className={cn("relative min-w-36 flex-1 border-r border-line/80 px-4 py-3 text-left transition-colors last:border-r-0 sm:px-5 sm:py-4",
+              className={cn("relative min-w-36 flex-1 border-r border-line px-4 py-3 text-left transition-colors last:border-r-0 sm:px-5 sm:py-4",
                 on ? "bg-white" : "bg-surface/60 hover:bg-surface")}>
               {on && <span className="absolute inset-x-0 top-0 h-0.5 bg-brand-600" aria-hidden />}
               <span className={cn("block text-xs sm:text-sm", on ? "font-medium text-ink" : "text-muted")}>{m.label}</span>

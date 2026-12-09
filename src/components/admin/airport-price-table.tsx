@@ -75,8 +75,8 @@ export function AirportPriceTable({ airportId, airportLabel, initial, tax }: { a
 
   return (
     <form noValidate onSubmit={save} className="space-y-4 sm:space-y-6">
-      <section className="overflow-hidden rounded-2xl border border-line/80 bg-white">
-        <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line/80 px-4 py-3 sm:px-5 sm:py-4">
+      <section className="overflow-hidden rounded-2xl border border-line bg-white">
+        <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-4">
           <div className="min-w-0 flex-1 basis-60">
             <h2 className="text-sm font-semibold text-ink sm:text-[15px]">{airportLabel}</h2>
             <p className="mt-0.5 text-xs text-muted">{offered} of {v.rows.length} vehicles priced. Leave a vehicle blank if you don&apos;t offer it here.</p>
@@ -90,13 +90,13 @@ export function AirportPriceTable({ airportId, airportLabel, initial, tax }: { a
           <div className="hidden md:block">
             <ListHead cols={COLS}><span>Vehicle</span>{FIELDS.map((x) => <span key={x.key}>{x.label}</span>)}</ListHead>
           </div>
-          <ul className="divide-y divide-line/70 md:divide-y-0">
+          <ul className="divide-y divide-line md:divide-y-0">
             {v.rows.map((r, i) => {
               const rowErrors = FIELDS.some((x) => e[`rows.${i}.${x.key}`]);
               return (
-                <li key={r.model_id} className={cn(`grid grid-cols-1 gap-3 px-4 py-3.5 md:grid ${COLS} md:items-start md:gap-x-4 md:border-b md:border-line/60 md:px-3 md:py-3 md:last:border-0`, rowErrors && "bg-red-50/40")}>
+                <li key={r.model_id} className={cn(`grid grid-cols-1 gap-3 px-4 py-3.5 md:grid ${COLS} md:items-start md:gap-x-4 md:border-b md:border-line md:px-3 md:py-3 md:last:border-0`, rowErrors && "bg-red-50/40")}>
                   <div className="flex min-w-0 items-center gap-3 md:pt-1">
-                    <span className="grid h-9 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface text-muted ring-1 ring-line/70">
+                    <span className="grid h-9 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface text-muted ring-1 ring-line">
                       {r.cover ? <img src={thumb(r.cover)} alt="" className="size-full object-cover" /> : <Bus className="size-4" aria-hidden />}
                     </span>
                     <div className="min-w-0">

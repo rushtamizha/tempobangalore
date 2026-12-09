@@ -33,10 +33,10 @@ export function NewBookingForm({ models, airports, packages }: { models: { id: s
       e.preventDefault();
       f.save(() => createBookingAction(v), "Booking added", (r) => f.router.replace(`/admin/bookings/${r.id}`));
     }}>
-      <Panel title="Customer">
+      <Panel title="Customer" description="Found by mobile number. A new number adds a new customer.">
         <CustomerFields value={v.customer} onChange={(customer) => set({ customer })} errors={errors} prefix="nb" />
       </Panel>
-      <Panel title="Trip">
+      <Panel title="Trip" description="Service, vehicle type, places and times. The voucher and invoices print these.">
         <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Service" htmlFor="nb-serviceType">
             <Select id="nb-serviceType" value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
@@ -48,7 +48,7 @@ export function NewBookingForm({ models, airports, packages }: { models: { id: s
         </div>
         <TripFields service={v.serviceType} value={v.trip} onChange={(trip) => set({ trip })} errors={errors} prefix="nb" airports={airports} packages={packages} />
       </Panel>
-      <Panel title="Price and source">
+      <Panel title="Price and source" description="The agreed price includes GST. Invoices use it.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Agreed price, including GST (₹)" htmlFor="nb-customerTotal" error={errors.customerTotal} help="Leave empty if the price isn't agreed yet.">
             <Input id="nb-customerTotal" type="number" min={0} step="any" inputMode="decimal" value={v.customerTotal ?? ""} onChange={(e) => set({ customerTotal: e.target.value === "" ? null : Number(e.target.value) })} />

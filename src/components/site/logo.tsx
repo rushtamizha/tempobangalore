@@ -13,7 +13,7 @@ export function Logo({ site, light }: { site: SiteSettings; light?: boolean }) {
       ) : (
         // The source artwork is a 1080px presentation square (mark + caption); zoom in so only the mark shows.
         <span className={`relative size-9 shrink-0 overflow-hidden rounded-xl bg-[#1877f2] ${hover}`}>
-          <Image src="/images/logo.png" alt="" fill sizes="36px" priority className="scale-[1.9] object-cover" />
+          <Image src="/images/logo.png" alt="" fill unoptimized sizes="36px" priority className="scale-[1.9] object-cover" />
         </span>
       )}
       <span className={`font-display text-[17px] leading-none font-bold ${light ? "text-white" : "text-ink"}`}>

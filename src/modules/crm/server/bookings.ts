@@ -32,9 +32,10 @@ export async function upsertLead(c: CustomerInput): Promise<string> {
   const db = serviceClient();
   const phone = normalisePhone(c.phone);
   const { data: found } = await db.from("guest_leads").select("id, email, company, billing_address, gstin, state, state_code").eq("phone", phone).maybeSingle();
+  // Nobody types a state code: a GSTIN starts with it, and customers without one are billed in our own state.
   const billing = {
     company: c.company || undefined, billing_address: c.address || undefined, gstin: c.gstin || undefined,
-    state: c.state || undefined, state_code: c.stateCode || undefined,
+    state: c.gstin ? c.state || undefined : undefined, state_code: /^\d{2}/.test(c.gstin) ? c.gstin.slice(0, 2) : undefined,
   };
   if (found) {
     await db.from("guest_leads").update({ email: found.email ?? (c.email || null), ...billing, last_seen_at: new Date().toISOString() }).eq("id", found.id);
@@ -146,7 +147,7 @@ export async function getBookingWorkspace(id: string, role: Role) {
     db.from("bookings").select("vehicle_id, reference").in("status", ["confirmed", "assigned", "in_progress"]).neq("id", id)
       .not("vehicle_id", "is", null).lte("start_at", b.end_at).gte("end_at", b.start_at),
     db.from("booking_charges").select("id, kind, description, qty, rate, amount, bill_customer, cost_to, created_at").eq("booking_id", id).order("created_at"),
-    db.from("payments").select("id, kind, amount, paid_on, mode, reference, notes, receipt_number, share_token, voided_at, void_reason, created_by").eq("booking_id", id).order("paid_on").order("created_at"),
+    db.from("payments").select("id, kind, amount, paid_on, mode, reference, notes, receipt_number, share_token, document_id, voided_at, void_reason, created_by").eq("booking_id", id).order("paid_on").order("created_at"),
     db.from("documents").select("id, kind, number, status, doc_date, total, parent_id, share_token, issued_at, cancel_reason, created_at, purpose:data->>purpose").eq("booking_id", id).order("created_at"),
     db.from("tasks").select("id, title, kind, priority, status, due_at, assigned_to, completed_at").eq("booking_id", id).order("due_at", { nullsFirst: false }),
     db.from("booking_finance").select("*").eq("booking_id", id).maybeSingle(),
@@ -176,7 +177,7 @@ export async function getBookingWorkspace(id: string, role: Role) {
   const f = (finance.data ?? {}) as Record<string, unknown>;
   const money = {
     expectedTotal: num(f.expected_total), billed: num(f.billed), received: num(f.received), refunded: num(f.refunded), balanceDue: num(f.balance_due),
-    ...(seesVendors ? { vendorPayable: num(f.vendor_payable), vendorPaid: num(f.vendor_paid), vendorBalance: num(f.vendor_balance) } : {}),
+    ...(seesVendors ? { vendorPayable: num(f.vendor_payable), vendorPaid: num(f.vendor_paid), vendorBalance: num(f.vendor_balance), driverPaid: num(f.driver_paid) } : {}),
     ...(seesProfit ? { revenue: num(f.revenue), companyCost: num(f.company_cost), profit: num(f.profit) } : {}),
   };
   const booking = { ...b } as Record<string, any>;

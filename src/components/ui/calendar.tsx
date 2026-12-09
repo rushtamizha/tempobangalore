@@ -98,11 +98,11 @@ export function DatePicker({ value, defaultValue, onChange, name, placeholder = 
           id={id}
           aria-label={ariaLabel}
           className={cn(
-            "flex w-full items-center gap-2 rounded-xl border border-line bg-white pr-8 pl-3 text-left outline-none transition-colors hover:border-brand-300 focus-visible:border-brand-500 focus-visible:ring-4 focus-visible:ring-brand-100 data-[state=open]:border-brand-500 data-[state=open]:ring-4 data-[state=open]:ring-brand-100",
-            size === "sm" ? "h-10 text-sm" : "h-12 text-[15px]",
+            "flex w-full items-center gap-2 rounded-[var(--ctl-r)] border border-line bg-white pr-8 pl-3 text-left outline-none transition-colors hover:border-brand-300 focus-visible:border-brand-500 focus-visible:ring-4 focus-visible:ring-brand-100 data-[state=open]:border-brand-500 data-[state=open]:ring-4 data-[state=open]:ring-brand-100",
+            size === "sm" ? "h-10 text-sm" : "h-[var(--ctl-h)] text-[length:var(--ctl-fs)]",
           )}
         >
-          <CalendarDays className="size-4 shrink-0 text-amber-500" aria-hidden />
+          <CalendarDays className="size-4 shrink-0 text-[color:var(--ctl-icon)]" aria-hidden />
           <span className={cn("truncate", current ? "text-ink" : "text-muted/70")}>{current ? formatDay(current) : placeholder}</span>
         </P.Trigger>
         {clearable && current && (
@@ -112,7 +112,7 @@ export function DatePicker({ value, defaultValue, onChange, name, placeholder = 
         )}
       </div>
       <P.Portal>
-        <P.Content align="start" sideOffset={6} collisionPadding={12} className="popover-anim z-[60] w-72 rounded-2xl border border-line bg-white p-3">
+        <P.Content align="start" sideOffset={6} collisionPadding={12} className="popover-anim z-[60] w-72 rounded-2xl border border-line bg-white p-3 [box-shadow:var(--pop-shadow)]">
           <Calendar value={current || undefined} min={min} max={max} today={ymd(new Date())} onSelect={(d) => { set(d); setOpen(false); }} />
         </P.Content>
       </P.Portal>

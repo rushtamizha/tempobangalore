@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
+import { BlogPostView } from "@/components/blog/post-view";
 import { CmsPageView } from "@/components/cms/page-view";
 import { LegalFallback, LEGAL_FALLBACK } from "@/components/cms/legal-fallback";
-import { ATTACHED_PAGE_TYPES, pageMetadata, siteMetadata } from "@/modules/cms/seo";
+import { ATTACHED_PAGE_TYPES, pageMetadata, pagePath, siteMetadata } from "@/modules/cms/seo";
 import { previewToken } from "@/modules/cms/preview";
+import type { CmsPage } from "@/modules/content/types";
 import {
-  getAirports, getAllPublishedPaths, getFleet, getPageLinks, getPreviewPage, getPricing, getPublishedPage, getRedirect, getSettings,
+  getAirports, getAllPublishedPaths, getFleet, getPageLinks, getPreviewPage, getPricing, getPublishedPage, getRedirect, getServices, getSettings,
 } from "@/modules/content/queries";
 
 export const revalidate = 3600;
@@ -15,7 +17,17 @@ type Props = { params: Promise<{ slug: string[] }> };
 
 export async function generateStaticParams() {
   const paths = await getAllPublishedPaths();
-  return paths.filter((p) => p.type !== "blog" && !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => ({ slug: p.slug.split("/") }));
+  return paths.filter((p) => !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => ({ slug: p.slug.split("/") }));
+}
+
+/**
+ * A service page shows the photo set for that service under Admin → Services (its card on the home and Services
+ * pages), so one upload covers all three. A photo saved on the page itself still wins.
+ */
+async function withServicePhoto(page: CmsPage): Promise<CmsPage> {
+  if (page.type !== "service" || page.hero_image_url) return page;
+  const photo = (await getServices()).find((s) => s.link_href === pagePath(page))?.image_url;
+  return photo ? { ...page, hero_image_url: photo } : page;
 }
 
 async function load(slugParts: string[]) {
@@ -23,11 +35,11 @@ async function load(slugParts: string[]) {
   const token = await previewToken();
   if (token) {
     const p = await getPreviewPage(slug, token);
-    if (p) return { page: p, preview: true };
+    if (p) return { page: await withServicePhoto(p), preview: true };
   }
   const page = await getPublishedPage(slug);
-  // Blog posts live under /blog; vehicle type and vehicle pages show on the fleet and vehicle pages.
-  return page && page.type !== "blog" && !ATTACHED_PAGE_TYPES.includes(page.type) ? { page, preview: false } : null;
+  // Vehicle type and vehicle pages show on the fleet and vehicle pages, so they have no address of their own.
+  return page && !ATTACHED_PAGE_TYPES.includes(page.type) ? { page: await withServicePhoto(page), preview: false } : null;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -48,6 +60,8 @@ export default async function CmsCatchAll({ params }: Props) {
     if (LEGAL_FALLBACK[slug.join("/")]) return <LegalFallback slug={slug.join("/")} />;
     notFound();
   }
+  // Blog posts sit at the top level too, at /<slug>.
+  if (r.page.type === "blog") return <BlogPostView page={r.page} preview={r.preview} />;
   const [{ site, booking }, airports, fleet, pricing, links] = await Promise.all([getSettings(), getAirports(), getFleet(), getPricing(), getPageLinks([r.page.type])]);
   const related = links.filter((l) => l.slug !== r.page.slug).slice(0, 8);
   return (
