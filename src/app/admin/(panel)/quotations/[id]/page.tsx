@@ -53,6 +53,8 @@ export default async function QuotationPage({ params, searchParams }: { params: 
     const t = (q.trip ?? {}) as Record<string, unknown>;
     initial = {
       enquiryId: q.enquiry_id, isTest: q.is_test, serviceType: q.service_type, modelId: q.model_id, discount: Number(q.discount), validUntil: q.valid_until ?? todayIST(), notes: q.notes ?? "",
+      // Its own terms, or for a quotation saved before it had any, the default terms it has been printing.
+      terms: (Array.isArray(t.terms) ? t.terms.map(String) : billing.quotationTerms).join("\n"),
       customer: { ...emptyCustomer(), name: q.customer_name, phone: q.customer_phone ?? "", email: q.customer_email ?? "", company: String(t.company ?? ""), address: String(t.address ?? ""), gstin: String(t.gstin ?? "") },
       trip: tripFormFrom(t),
       lines: (q.lines as { label: string; detail?: string; qty?: number | null; rate?: number | null; amount: number }[]).map((l) => ({ label: l.label, detail: l.detail ?? "", qty: l.qty ?? null, rate: l.rate ?? null, amount: Number(l.amount) })),
@@ -66,7 +68,7 @@ export default async function QuotationPage({ params, searchParams }: { params: 
     const model = (models ?? []).find((m) => m.id === e?.model_id);
     initial = {
       enquiryId: e?.id ?? null, isTest: e?.is_test ?? false, serviceType: service, modelId: e?.model_id ?? null, discount: 0,
-      validUntil: addDays(todayIST(), billing.quoteValidDays), notes: "",
+      validUntil: addDays(todayIST(), billing.quoteValidDays), notes: "", terms: billing.quotationTerms.join("\n"),
       customer: { ...emptyCustomer(), name: lead.full_name ?? "", phone: lead.phone ?? "", email: lead.email ?? "", company: lead.company ?? "", address: lead.billing_address ?? "", gstin: lead.gstin ?? "", state: lead.state ?? "", stateCode: lead.state_code ?? "" },
       trip: e ? { ...tripFromJourney(e.journey, e.pickup_address), passengers: e.passenger_count ?? e.capacity ?? null, extra: (e.journey?.extra as Record<string, string>) ?? {} } : emptyTrip(),
       lines: [{ label: `${SERVICE_LABEL[service]}${model ? ` · ${model.name}` : ""}`, detail: "", qty: null, rate: null, amount: 0 }],
@@ -84,7 +86,7 @@ export default async function QuotationPage({ params, searchParams }: { params: 
         <div className="min-w-0">
           {/* A different customer means a fresh form, so the key changes with the chosen enquiry. */}
           <QuotationForm key={initial.enquiryId ?? (manual === "1" ? "manual" : "blank")} id={q?.id ?? null} initial={initial} locked={locked} models={models ?? []} airports={airports} packages={bookingSettings.localPackages}
-            gst={{ registered: billing.gstRegistered, rate: billing.gstRegistered ? billing.gstRate : 0 }} />
+            gst={{ registered: billing.gstRegistered, rate: billing.gstRegistered ? billing.gstRate : 0 }} canSaveTerms={can(admin.role, "system")} />
         </div>
         {q && <div className="min-w-0"><QuotationActions id={q.id} status={q.status} bookingId={q.booking_id} number={q.number} canDeleteAccepted={can(admin.role, "system")} /></div>}
       </div>

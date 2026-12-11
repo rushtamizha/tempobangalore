@@ -6,7 +6,7 @@ import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import type { Result } from "@/modules/crm/server/common";
 import { focusField } from "../ui";
 
-export type Msg = { ok: boolean; text: string } | null;
+export type Msg = { ok: boolean; text: string; /** A failed save that pointed at fields. */ fields?: boolean } | null;
 
 /** Form state for CRM screens: values, dirty check, field errors and one save message. */
 export function useCrmForm<T>(initial: T, idPrefix: string, warnOnLeave = true) {
@@ -41,9 +41,9 @@ export function useCrmForm<T>(initial: T, idPrefix: string, warnOnLeave = true) 
     router.start(async () => {
       const r = await action();
       if (!r.ok) {
-        setErrors(r.fieldErrors ?? {});
-        setMsg({ ok: false, text: r.error });
         const first = Object.keys(r.fieldErrors ?? {})[0];
+        setErrors(r.fieldErrors ?? {});
+        setMsg({ ok: false, text: r.error, fields: Boolean(first) });
         if (first) focusField(`${idPrefix}-${first}`);
         return;
       }
@@ -55,7 +55,10 @@ export function useCrmForm<T>(initial: T, idPrefix: string, warnOnLeave = true) 
     });
   };
 
-  return { v, setV, set, reset, errors, clearErrors, msg, setMsg, dirty, pending: router.pending, save, router, fid: (k: string) => `${idPrefix}-${k}` };
+  // A failed save's message goes once the fields it pointed at are fixed or removed.
+  const shown = msg && !msg.ok && msg.fields && !Object.keys(errors).length ? null : msg;
+
+  return { v, setV, set, reset, errors, clearErrors, msg: shown, setMsg, dirty, pending: router.pending, save, router, fid: (k: string) => `${idPrefix}-${k}` };
 }
 
 /** Run a one-off action (issue, record, void…) with its own pending state and message. */

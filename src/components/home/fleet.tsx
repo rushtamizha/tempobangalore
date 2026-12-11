@@ -1,18 +1,25 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { CategoryCard, glass } from "@/components/fleet/category-card";
+import { glass } from "@/components/fleet/category-card";
 import { SectionHeading } from "@/components/ui/misc";
+import { categoryCardData } from "@/modules/content/category-cards";
 import type { PricingData } from "@/modules/fares/engine";
 import type { Category, HomeSection, VehicleModel } from "@/modules/content/types";
+import { FleetRow } from "./fleet-row";
+
+/** Cards in the page itself; the row fetches the rest this many at a time as it nears its end. */
+const BATCH = 3;
 
 /**
- * Homepage fleet showcase: dark photo band (same treatment as page headers) with one white card per category.
- * Prices come from the live tariff; categories without published rates show "On request".
+ * Homepage fleet showcase: dark photo band (same treatment as page headers) with one white card per category, in the
+ * order set in Admin → Vehicle Categories. The cards sit in a row that moves on by itself and has large Previous and
+ * Next buttons, so nobody has to swipe across them. Every published category shows here: the page brings the first
+ * three and the row loads the rest as it nears its end. Prices come from the live tariff; categories without
+ * published rates, or with no vehicle yet, show "On request".
  */
 export function FleetSection({ section, categories, models, pricing }: { section: HomeSection; categories: Category[]; models: VehicleModel[]; pricing: PricingData }) {
-  const wanted = (section.config.categories as string[] | undefined) ?? [];
-  const cats = (wanted.length ? categories.filter((c) => wanted.includes(c.slug)) : categories).slice(0, section.max_items);
-  if (!cats.length) return null;
+  if (!categories.length) return null;
+  const first = categories.slice(0, BATCH).map((c) => categoryCardData(c, models, pricing));
 
   return (
     <section className="page-hero section" aria-labelledby="fleet-h">
@@ -26,9 +33,7 @@ export function FleetSection({ section, categories, models, pricing }: { section
           )}
         </div>
 
-        <div className={`grid gap-5 sm:gap-6 ${cats.length > 1 ? "lg:grid-cols-2" : ""}`}>
-          {cats.map((c) => <CategoryCard key={c.id} category={c} models={models} pricing={pricing} />)}
-        </div>
+        <FleetRow initial={first} total={categories.length} batch={BATCH} />
       </div>
     </section>
   );

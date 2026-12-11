@@ -4,6 +4,9 @@ import { z } from "zod";
 
 const optText = (max: number) => z.string().trim().max(max).optional().default("");
 const local = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick a date and time");
+/** Terms printed on one quotation or invoice: one per line, the same limits as the default terms in Billing. */
+export const termsSchema = z.array(z.string().trim().min(1).max(400, "Keep each line under 400 characters")).max(12, "Up to 12 lines");
+
 export const tripFormSchema = z.object({
   pickup: z.string().trim().min(2, "Add the pickup location").max(300),
   destination: z.string().trim().max(300).default(""),

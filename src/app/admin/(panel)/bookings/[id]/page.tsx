@@ -193,16 +193,24 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
       main = { key: "close", profit: m.profit ?? null, revenue: m.revenue ?? null, costs: m.revenue != null && m.profit != null ? m.revenue - m.profit : null };
     }
     // Our own driver's pay is optional (some are on a salary), so it waits beside the main step until something is paid.
-    if (w.can.vendors && !b.vendor_id && b.driver_id && !m.driverPaid) side = { key: "pay_driver", driverId: b.driver_id, driverName: b.driver_name || "Driver" };
+    if (w.can.vendors && !b.vendor_id && b.driver_id && !m.driverPaid) {
+      const owed = w.driverPrices.find((p) => p.driverId === b.driver_id && p.vehicleId === b.vehicle_id)?.cost ?? null;
+      side = { key: "pay_driver", driverId: b.driver_id, driverName: b.driver_name || "Driver", owed };
+    }
   }
 
   // While the booking is a request: Create quotation, then Send quotation, plain once the advance step takes over.
+  // A booking confirmed without one (taken by phone and marked confirmed) can still get one until the trip starts:
+  // a plain Create quotation beside the next step, gone once the quotation exists.
   let quotationButton: ReactNode = null;
-  if (b.status === "pending_confirmation") {
+  if (st === "pending_confirmation" || st === "confirmed" || st === "assigned") {
+    const quotation = b.quotation as { id: string; number: string | null } | null;
+    const confirmed = st !== "pending_confirmation";
     const fleet = await getFleet();
+    // Website fares fill the form, so they are only worked out while a quotation can still be made.
     const fares = new Map<string, number>();
-    const parsed = journeySchema.safeParse(b.journey);
-    if (parsed.success) {
+    const parsed = quotation ? null : journeySchema.safeParse(b.journey);
+    if (parsed?.success) {
       try {
         const { results } = await quoteAll(parsed.data);
         for (const r of results) if (r.fare.kind === "priced") fares.set(r.model.id, billing.gstRegistered ? r.fare.taxableAmount : r.fare.total);
@@ -210,7 +218,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         console.error("Website fares unavailable", err instanceof Error ? err.message : err);
       }
     }
-    const quotation = b.quotation as { id: string; number: string | null } | null;
+    // A price agreed when the booking was added includes GST; the quotation's lines are before GST.
+    const agreed = b.customer_total != null ? Number(b.customer_total) : null;
     const quote: QuickQuotationProps = {
       target: { kind: "booking", id: b.id },
       vehicles: fleet.models.filter((vm) => vm.availability !== "hidden").map((vm) => ({ id: vm.id, name: vm.name, seats: vm.seats, fare: fares.get(vm.id) ?? null })),
@@ -220,17 +229,25 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         [SERVICE_LABEL[service], listRoute(b.journey)].filter(Boolean).join(" · "),
         `${whenLabel(b.start_at)}${b.trip_type === "round_trip" ? ` to ${whenLabel(b.end_at)}` : ""}`,
         b.passenger_count ? `${b.passenger_count} people` : "",
+        agreed != null ? `Agreed price ${rupees(agreed)}${billing.gstRegistered ? " including GST" : ""}` : "",
       ].filter(Boolean),
       gst: { registered: billing.gstRegistered, rate: billing.gstRate },
       validDays: billing.quoteValidDays || 7,
+      terms: billing.quotationTerms,
+      canSaveTerms: can(admin.role, "system"),
+      agreedPrice: agreed == null ? null : billing.gstRegistered ? Math.round((agreed / (1 + billing.gstRate / 100)) * 100) / 100 : agreed,
+      confirmed,
     };
-    quotationButton = <QuotationButton quotation={quotation ? { id: quotation.id, number: quotation.number ?? "draft" } : null} quote={quote} secondary={Boolean(quotation) && main !== null} />;
+    quotationButton = (
+      <QuotationButton quotation={quotation ? { id: quotation.id, number: quotation.number ?? "draft" } : null} quote={quote}
+        secondary={confirmed || (Boolean(quotation) && main !== null)} createOnly={confirmed} />
+    );
   }
 
   const flowCtx: FlowContext = {
     bookingId: b.id, reference: b.reference, customer: { name: lead.full_name, phone: b.guest_phone }, siteName: site.name,
     upi: { id: billing.bank?.upiId ?? "", name: billing.bank?.accountName || site.name },
-    canVendors: w.can.vendors, vehicles: w.vehicles, drivers: w.drivers, vendors: w.vendors, vendorPrices: w.vendorPrices,
+    canVendors: w.can.vendors, vehicles: w.vehicles, drivers: w.drivers, vendors: w.vendors, vendorPrices: w.vendorPrices, driverPrices: w.driverPrices,
   };
   // Always rendered in the same places, so a step's dialog stays open on its "done" panel while the page refreshes.
   const next = (

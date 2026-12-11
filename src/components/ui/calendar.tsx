@@ -22,7 +22,10 @@ export const formatDay = (d: string) => {
 export function Calendar({ value, onSelect, min, max, today }: {
   value?: string; onSelect: (day: string) => void; min?: string; max?: string; today?: string;
 }) {
-  const [month, setMonth] = useState((value ?? min ?? today ?? ymd(new Date())).slice(0, 7));
+  // With nothing picked yet, open on today's month, moved into the allowed range. Opening on `min` showed admin
+  // forms January 2000 (their earliest allowed date), and a quick click saved a trip in the year 2000.
+  const now = today ?? ymd(new Date());
+  const [month, setMonth] = useState((value ?? (min && now < min ? min : max && now > max ? max : now)).slice(0, 7));
   useEffect(() => { if (value) setMonth(value.slice(0, 7)); }, [value]);
 
   const grid = useMemo(() => {

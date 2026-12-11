@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, FileText, MessageCircle, Plus, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
@@ -10,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { shareLinkAction } from "@/modules/crm/actions/documents";
 import { createBookingQuotationAction, createLeadQuotationAction } from "@/modules/crm/actions/quotations";
 import { computeTotals } from "@/modules/crm/documents/model";
-import { rupees, whatsappLink } from "@/modules/crm/shared";
+import { rupees, termLines, termsError, whatsappLink } from "@/modules/crm/shared";
 import { FormRow } from "../ui";
 import { useCrmAction } from "./use-crm-form";
 
@@ -28,6 +29,14 @@ export interface QuickQuotationProps {
   trip: string[];
   gst: { registered: boolean; rate: number };
   validDays: number;
+  /** The default quotation terms from Billing. The form starts with them; staff can change them for this quotation. */
+  terms: string[];
+  /** The owner can also make the edited terms the default for new quotations. */
+  canSaveTerms?: boolean;
+  /** The price already agreed on this booking, before GST. The first line starts with it for the booked vehicle. */
+  agreedPrice?: number | null;
+  /** The booking is already confirmed: the quotation records the agreed price and is saved as accepted. */
+  confirmed?: boolean;
 }
 
 type Line = { label: string; amount: string };
@@ -54,13 +63,20 @@ export function ShareButtons({ s }: { s: Shared }) {
 /** The quotation form: vehicle, price lines with an amount each (no quantity), offer price and the live final amount. */
 function QuoteForm({ q, onDone }: { q: QuickQuotationProps; onDone: (s: Shared) => void }) {
   const first = q.vehicles.find((x) => x.id === q.defaultVehicleId) ?? q.vehicles[0];
-  const lineFor = (vh: QuoteVehicle | undefined): Line => ({ label: `${q.serviceLabel}${vh ? ` · ${vh.name}` : ""}`, amount: vh?.fare != null ? String(vh.fare) : "" });
+  // The agreed price belongs to the booked vehicle; another vehicle starts from its website fare.
+  const priceFor = (vh: QuoteVehicle | undefined) => (vh && vh.id === q.defaultVehicleId && q.agreedPrice != null ? q.agreedPrice : vh?.fare ?? null);
+  const lineFor = (vh: QuoteVehicle | undefined): Line => {
+    const price = priceFor(vh);
+    return { label: `${q.serviceLabel}${vh ? ` · ${vh.name}` : ""}`, amount: price != null ? String(price) : "" };
+  };
   const [vehicleId, setVehicleId] = useState(first?.id ?? "");
   const [lines, setLines] = useState<Line[]>([lineFor(first)]);
   const [touched, setTouched] = useState(false);
   const [offer, setOffer] = useState("");
   const [days, setDays] = useState(String(q.validDays));
   const [notes, setNotes] = useState("");
+  const [terms, setTerms] = useState(q.terms.join("\n"));
+  const [saveTerms, setSaveTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const act = useCrmAction();
 
@@ -84,6 +100,7 @@ function QuoteForm({ q, onDone }: { q: QuickQuotationProps; onDone: (s: Shared) 
       const fields = {
         modelId: vehicleId, lines: lines.map((l) => ({ label: l.label, amount: num(l.amount) })),
         offer: offer.trim() === "" ? null : num(offer), validDays: Number(days), notes,
+        terms: termLines(terms), saveTermsAsDefault: saveTerms || undefined,
       };
       const r = q.target.kind === "booking"
         ? await createBookingQuotationAction({ bookingId: q.target.id, ...fields })
@@ -154,6 +171,11 @@ function QuoteForm({ q, onDone }: { q: QuickQuotationProps; onDone: (s: Shared) 
         <Textarea id="qq-notes" rows={2} value={notes} maxLength={2000} placeholder="Tolls and parking are extra." onChange={(e) => setNotes(e.target.value)} />
       </FormRow>
 
+      <FormRow label="Terms and cancellation policy (one per line)" htmlFor="qq-terms" error={termsError(errors)} help="Printed on this quotation. Changes here apply to this quotation only.">
+        <Textarea id="qq-terms" rows={4} value={terms} maxLength={4800} onChange={(e) => { setTerms(e.target.value); setErrors({}); }} />
+      </FormRow>
+      {q.canSaveTerms && <Checkbox checked={saveTerms} onCheckedChange={setSaveTerms} label="Use these terms for future quotations too" />}
+
       {act.msg && !act.msg.ok && <Alert tone="error">{act.msg.text}</Alert>}
       <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
         <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>
@@ -166,14 +188,19 @@ function QuoteForm({ q, onDone }: { q: QuickQuotationProps; onDone: (s: Shared) 
 /**
  * The lead screen's blue button. Before a quotation exists it is Create quotation (the form above); after, it is
  * Send quotation (WhatsApp, PDF, copy link). One component for both, so the "ready to send" panel stays open while
- * the page refreshes behind it.
+ * the page refreshes behind it. With `createOnly` (a confirmed booking) the button goes once the quotation exists,
+ * but a panel that is open stays until it is closed.
  */
-export function QuotationButton({ quotation, quote, secondary = false }: { quotation: { id: string; number: string } | null; quote: QuickQuotationProps | null; secondary?: boolean }) {
+export function QuotationButton({ quotation, quote, secondary = false, createOnly = false }: {
+  quotation: { id: string; number: string } | null; quote: QuickQuotationProps | null; secondary?: boolean; createOnly?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState<Shared | null>(null);
   const [shared, setShared] = useState<Shared | null>(null);
   const act = useCrmAction();
   if (!quotation && !quote) return null;
+  const hidden = createOnly && Boolean(quotation);
+  if (hidden && !open) return null;
 
   const onOpenChange = (o: boolean) => {
     setOpen(o);
@@ -188,15 +215,18 @@ export function QuotationButton({ quotation, quote, secondary = false }: { quota
   const creating = !made && !quotation && quote;
   const title = made ? `Quotation ${made.number} is ready` : quotation ? `Send quotation ${quotation.number}` : "Create quotation";
   const description = made
-    ? `${made.total != null ? `${rupees(made.total)}. ` : ""}It is marked Quoted now. Send it to the customer.`
+    ? `${made.total != null ? `${rupees(made.total)}. ` : ""}${quote?.confirmed ? "" : "It is marked Quoted now. "}Send it to the customer.`
     : quotation ? "Share it with the customer, then follow up until they agree."
-      : `The customer and trip come from this ${quote?.target.kind === "booking" ? "booking" : "lead"}. Enter the price; the final amount is worked out for you.`;
+      : quote?.agreedPrice != null ? "The customer, trip and agreed price come from this booking. Change the price if you need to."
+        : `The customer and trip come from this ${quote?.target.kind === "booking" ? "booking" : "lead"}. Enter the price; the final amount is worked out for you.`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant={secondary ? "outline" : "primary"} className={secondary ? "h-10 bg-white" : "h-10"}>{quotation ? <><Send aria-hidden /> Send quotation</> : <><FileText aria-hidden /> Create quotation</>}</Button>
-      </DialogTrigger>
+      {!hidden && (
+        <DialogTrigger asChild>
+          <Button size="sm" variant={secondary ? "outline" : "primary"} className={secondary ? "h-10 bg-white" : "h-10"}>{quotation ? <><Send aria-hidden /> Send quotation</> : <><FileText aria-hidden /> Create quotation</>}</Button>
+        </DialogTrigger>
+      )}
       <DialogContent title={title} description={description} side="bottom" className={creating ? "dialog-anim sm:max-w-2xl" : "dialog-anim sm:max-w-lg"}>
         {creating ? <QuoteForm q={quote} onDone={setMade} /> : (
           <div className="space-y-4">

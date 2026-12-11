@@ -1,7 +1,8 @@
 /*
- * Document model shared by invoices, notes, quotations, receipts and vouchers. Pure functions only (no database),
- * so the same code builds the PDF, the on-screen preview and the totals saved with each document.
+ * Document model shared by invoices, notes, quotations, receipts, vouchers and customer statements. Pure functions
+ * only (no database), so the same code builds the PDF, the on-screen preview and the totals saved with each document.
  */
+import { properCase } from "../pdf/tidy";
 import { rupeesInWords } from "../pdf/words";
 import type { DocLine, DocType, DocView, Pair } from "../pdf/types";
 
@@ -81,6 +82,11 @@ export interface DocData {
   tax: TaxSetup;
   notes: string[];
   terms: string[];
+  /**
+   * Invoices and proformas: set once staff save the draft with its terms box. Until then, issuing prints the current
+   * default invoice terms, so a change made in Billing meanwhile still reaches the invoice.
+   */
+  termsEdited?: boolean;
   against?: { number: string; date: string };
   /** Invoices only: what this invoice covers. Missing means a final (full) invoice. */
   purpose?: InvoicePurpose;
@@ -285,16 +291,26 @@ export interface PaymentRow { date: string; mode: string; reference: string; rec
 const MODE_LABEL: Record<string, string> = { cash: "Cash", upi: "UPI", bank_transfer: "Bank transfer", card: "Card", cheque: "Cheque", other: "Other" };
 export const modeLabel = (m: string) => MODE_LABEL[m] ?? m;
 
+/** "Karnataka (29)" */
+const stateText = (name: string, code: string) => (name ? `${name}${code ? ` (${code})` : ""}` : "");
+
+/**
+ * The From and Bill to boxes: one labelled row per detail, so a customer can tell the business name, a person's name,
+ * the address, a phone number and a tax number apart at a glance. The main name comes first and prints in bold. The
+ * brand name sits in the letterhead and the website in the footer, so the From box keeps the legal details.
+ */
 function supplierParty(sup: DocData["supplier"]) {
   return {
     heading: "From",
     name: sup.legalName,
-    // The brand name sits in the header and the website in the footer, so the box keeps only what the law asks for.
-    lines: [...sup.address.split("\n"), [sup.phone, sup.email].filter(Boolean).join(" · ")].filter(Boolean),
-    pairs: filled([
+    rows: filled([
+      ["Business name", sup.legalName],
+      ["Address", sup.address],
+      ["Phone", sup.phone],
+      ["Email", sup.email],
       ["GSTIN", sup.gstRegistered ? sup.gstin : ""],
       ["PAN", sup.gstRegistered ? "" : sup.pan], // a GSTIN already contains the PAN
-      ["State", sup.stateName ? `${sup.stateName}${sup.stateCode ? ` (${sup.stateCode})` : ""}` : ""],
+      ["State", stateText(sup.stateName, sup.stateCode)],
     ]),
   };
 }
@@ -303,10 +319,14 @@ function customerParty(c: CustomerSnapshot, tax: TaxSetup | null, heading = "Bil
   return {
     heading,
     name: c.company || c.name,
-    lines: [c.company ? `Attn: ${c.name}` : "", ...c.address.split("\n"), [c.phone, c.email].filter(Boolean).join(" · ")].filter(Boolean),
-    pairs: filled([
+    // A company booking bills the company; the person who booked is its contact.
+    rows: filled([
+      ...(c.company ? [["Company", c.company], ["Contact person", c.name]] satisfies Pair[] : [["Name", c.name]] satisfies Pair[]),
+      ["Address", c.address],
+      ["Phone", c.phone],
+      ["Email", c.email],
       ["GSTIN", c.gstin],
-      ["State", c.stateName ? `${c.stateName}${c.stateCode ? ` (${c.stateCode})` : ""}` : ""],
+      ["State", stateText(c.stateName, c.stateCode)],
       ["Place of supply", tax?.registered ? tax.placeOfSupply : ""],
     ]),
   };
@@ -392,7 +412,7 @@ export function financialDocView(i: FinancialDocInput): DocView {
   const { data } = i;
   const t = computeTotals(data.lines, data.discount, data.tax);
   const numberLabel = i.number ?? "Draft";
-  const labelNo = i.kind === "invoice" ? "Invoice No." : i.kind === "proforma" ? "Proforma No." : "Note No.";
+  const labelNo = i.kind === "invoice" ? "Invoice no." : i.kind === "proforma" ? "Proforma no." : "Note no.";
   return {
     type: i.kind,
     title: KIND_TITLE[i.kind](data.tax.registered),
@@ -460,6 +480,8 @@ export interface QuotationViewInput {
   gstRate: number;
   enquiryRef: string;
   notes: string[];
+  /** The terms written on this quotation; without them it prints the default quotation terms. */
+  terms?: string[];
   settings: BillingSettings;
   test: boolean;
   logoPath: string | null;
@@ -475,7 +497,7 @@ export function quotationView(q: QuotationViewInput): DocView {
     title: "QUOTATION",
     subtitle: q.validUntil ? `Valid until ${formatDateIN(q.validUntil)}` : undefined,
     number,
-    meta: filled([["Quotation No.", number], ["Date", formatDateIN(q.date)], ["Enquiry", q.enquiryRef]]),
+    meta: filled([["Quotation no.", number], ["Date", formatDateIN(q.date)], ["Enquiry", q.enquiryRef]]),
     brand: { name: sup.brandName, tagline: sup.tagline, logoPath: q.logoPath },
     supplier: supplierParty(sup),
     customer: customerParty(q.customer, null, "Prepared for"),
@@ -486,7 +508,7 @@ export function quotationView(q: QuotationViewInput): DocView {
     showQty: hasQty(printedLines(q.lines)),
     totals: { rows: totalsRows(t, tax), totalLabel: "Quoted total", total: t.total, words: rupeesInWords(t.total) },
     payment: null,
-    terms: q.settings.quotationTerms,
+    terms: q.terms ?? q.settings.quotationTerms,
     declarations: [tax.registered ? `GST at ${q.gstRate}% is included in the quoted total.` : "No GST is charged.", "This is a computer-generated document."],
     notes: q.notes,
     signatory: { forName: sup.legalName, name: sup.signatoryName, title: sup.signatoryTitle || "Authorised signatory" },
@@ -514,7 +536,7 @@ export function receiptView(r: ReceiptViewInput): DocView {
     type: "receipt",
     title: refund ? "REFUND VOUCHER" : "RECEIPT",
     number: r.receiptNumber,
-    meta: filled([["Receipt No.", r.receiptNumber], ["Date", formatDateIN(r.payment.date)], ["Booking ID", r.booking.reference], ["Invoice", r.booking.documentNumber]]),
+    meta: filled([["Receipt no.", r.receiptNumber], ["Date", formatDateIN(r.payment.date)], ["Booking ID", r.booking.reference], ["Invoice", r.booking.documentNumber]]),
     brand: { name: sup.brandName, tagline: sup.tagline, logoPath: r.logoPath },
     supplier: supplierParty(sup),
     customer: customerParty(r.customer, null, refund ? "Paid to" : "Received from"),
@@ -569,6 +591,106 @@ export function voucherView(v: VoucherViewInput): DocView {
     signatory: { forName: sup.legalName, name: sup.signatoryName, title: sup.signatoryTitle || "Authorised signatory" },
     footer: { thanks: sup.thanks || "Thank you for travelling with us.", contact: [sup.website, sup.phone, sup.email].filter(Boolean) },
     watermark: v.test ? "TEST" : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Statement: every booking of one customer and every payment against them, on one document
+// ---------------------------------------------------------------------------
+
+/** Bookings that charge their price. A cancelled or declined booking charges only its cancellation charge. */
+const CHARGES_PRICE = new Set(["pending_confirmation", "confirmed", "assigned", "in_progress", "completed"]);
+
+/**
+ * What one booking adds to the customer's statement, GST included. `expectedTotal` is booking_finance.expected_total:
+ * the agreed price, or the invoiced total less credit notes once the final invoice is out.
+ */
+export function statementAmount(status: string, expectedTotal: number, cancellationCharge: number) {
+  return r2(CHARGES_PRICE.has(status) ? expectedTotal : cancellationCharge);
+}
+
+/** A booking goes on the statement when it charges something or money moved on it. */
+export const onStatement = (amount: number, payments: number) => amount > 0.5 || payments > 0;
+
+/** Printed after a booking whose trip isn't simply going ahead. */
+const STATEMENT_NOTE: Record<string, string> = { pending_confirmation: "Not confirmed yet", cancelled: "Cancelled", declined: "Declined" };
+
+/** "Theni to Bengaluru", "BLR Terminal 2 to Whitefield" or "MG Road · 8 hrs / 80 km": where a trip went, in one line. */
+export function tripRoute(serviceType: ServiceType, journey: Record<string, unknown>, pickupAddress: string) {
+  const j = journey;
+  const from = properCase(place(j.pickup) || pickupAddress);
+  if (serviceType === "airport") {
+    const airport = [str(j.airportCode), str(j.terminal)].filter(Boolean).join(" ");
+    const there = properCase(place(j.location) || pickupAddress);
+    return (j.direction === "drop" ? [there, airport] : [airport, there]).filter(Boolean).join(" to ");
+  }
+  if (serviceType === "local") {
+    const [hours, km] = str(j.packageKey).split("-").map(Number);
+    return [from, hours ? `${hours} hrs / ${km} km` : ""].filter(Boolean).join(" · ");
+  }
+  return [from, properCase(place(j.destination))].filter(Boolean).join(" to ");
+}
+
+export interface StatementBooking {
+  reference: string;
+  serviceType: ServiceType;
+  status: string;
+  startAt: string;
+  endAt: string | null;
+  journey: Record<string, unknown>;
+  pickupAddress: string;
+  vehicle: string;
+  /** statementAmount() of the booking. */
+  amount: number;
+}
+
+export interface StatementViewInput {
+  date: string; // the day the statement is made, ISO date
+  customer: CustomerSnapshot;
+  bookings: StatementBooking[]; // oldest trip first
+  payments: (PaymentRow & { booking: string })[]; // oldest first, voided payments left out
+  settings: BillingSettings;
+  test: boolean;
+  logoPath: string | null;
+}
+
+export function statementView(s: StatementViewInput): DocView {
+  const sup = supplierSnapshot(s.settings);
+  const date = formatDateIN(s.date);
+  const lines: DocLine[] = s.bookings.map((b) => {
+    const start = formatDateIN(b.startAt);
+    const end = b.endAt ? formatDateIN(b.endAt) : "";
+    return {
+      label: `${b.reference} · ${SERVICE_LABEL[b.serviceType] ?? "Trip"}`,
+      detail: [end && end !== start ? `${start} to ${end}` : start, tripRoute(b.serviceType, b.journey, b.pickupAddress), b.vehicle, STATEMENT_NOTE[b.status] ?? ""]
+        .filter(Boolean).join(" · "),
+      amount: b.amount,
+    };
+  });
+  const total = r2(lines.reduce((sum, l) => sum + l.amount, 0));
+  const totalLabel = "Total for all bookings";
+  return {
+    type: "statement",
+    title: "STATEMENT OF ACCOUNT",
+    subtitle: `Bookings and payments up to ${date}`,
+    number: date,
+    meta: filled([["Statement date", date], ["Bookings", s.bookings.length], ["Payments", s.payments.length]]),
+    brand: { name: sup.brandName, tagline: sup.tagline, logoPath: s.logoPath },
+    supplier: supplierParty(sup),
+    customer: customerParty(s.customer, null, "Statement for"),
+    reference: [],
+    trip: { heading: "", pairs: [] },
+    vehicle: [],
+    lines,
+    showQty: false,
+    totals: { rows: [], totalLabel, total, words: rupeesInWords(total) },
+    payment: paymentBlock(total, s.payments, 0, sup, true, totalLabel),
+    terms: [],
+    declarations: [sup.gstRegistered ? "Amounts include GST." : "", "Computer-generated statement, no signature needed."].filter(Boolean),
+    notes: [],
+    signatory: null,
+    footer: { thanks: sup.thanks || "Thank you for travelling with us.", contact: [sup.website, sup.phone, sup.email].filter(Boolean) },
+    watermark: s.test ? "TEST" : null,
   };
 }
 

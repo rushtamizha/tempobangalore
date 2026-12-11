@@ -1,5 +1,5 @@
 /** Everything one printed document shows. Builders fill it; the master template prints only what's filled. */
-export type DocType = "invoice" | "proforma" | "credit_note" | "debit_note" | "quotation" | "receipt" | "voucher";
+export type DocType = "invoice" | "proforma" | "credit_note" | "debit_note" | "quotation" | "receipt" | "voucher" | "statement";
 
 export type Pair = [label: string, value: string];
 
@@ -13,9 +13,13 @@ export interface DocLine {
 
 export interface DocParty {
   heading: string;
+  /** The business or customer name, for the PDF's details. */
   name: string;
-  lines: string[]; // address, phone, email … already formatted
-  pairs: Pair[]; // GSTIN, PAN, state and code, place of supply …
+  /**
+   * One labelled row per detail, labels in a column: the main name first, then a contact person, the address (may hold
+   * line breaks), phone, email, GSTIN or PAN, state and place of supply.
+   */
+  rows: Pair[];
 }
 
 export interface DocView {
@@ -41,13 +45,15 @@ export interface DocView {
   payment: {
     summary: Pair[];
     status: "Paid" | "Partially paid" | "Unpaid" | "Refunded" | null;
-    rows: { date: string; mode: string; reference: string; receipt: string; amount: number }[];
+    /** `booking` is set on a statement, which lists payments for several bookings. */
+    rows: { date: string; mode: string; reference: string; receipt: string; amount: number; booking?: string }[];
     instructions: Pair[]; // bank and UPI details when money is still due
   } | null;
   terms: string[];
   declarations: string[];
   notes: string[];
-  signatory: { forName: string; name: string; title: string };
+  /** Null on a computer-generated statement, which carries no signature. */
+  signatory: { forName: string; name: string; title: string } | null;
   footer: { thanks: string; contact: string[] };
   watermark: "DRAFT" | "CANCELLED" | "TEST" | null;
 }

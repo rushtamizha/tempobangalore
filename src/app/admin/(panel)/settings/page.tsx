@@ -1,19 +1,17 @@
 import { PageTitle } from "@/components/admin/ui";
-import { BookingSettingsForm, SiteSettingsForm } from "@/components/admin/settings-form";
+import { SiteSettingsForm } from "@/components/admin/settings-form";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
-import { demoBookingSettings, demoSettings } from "@/modules/content/demo";
-import type { BookingSettings, SiteSettings } from "@/modules/content/types";
+import { demoSettings } from "@/modules/content/demo";
+import type { SiteSettings } from "@/modules/content/types";
 
 export default async function SettingsPage() {
   await requireAdmin("system");
-  const { data } = await serviceClient().from("settings").select("key, value").in("key", ["site", "booking"]);
-  const get = (k: string) => data?.find((r) => r.key === k)?.value;
+  const { data } = await serviceClient().from("settings").select("value").eq("key", "site").maybeSingle();
   return (
     <div className="max-w-4xl space-y-4 sm:space-y-6">
-      <PageTitle title="Settings" description="Business details, contact info and booking rules shown across the site." />
-      <SiteSettingsForm initial={{ ...demoSettings, ...(get("site") as Partial<SiteSettings>) }} />
-      <BookingSettingsForm initial={{ ...demoBookingSettings, ...(get("booking") as Partial<BookingSettings>) }} />
+      <PageTitle title="Settings" description="Business details and contact info shown across the site." />
+      <SiteSettingsForm initial={{ ...demoSettings, ...(data?.value as Partial<SiteSettings> | undefined) }} />
       <section className="panel space-y-2 p-4 sm:p-5 text-sm">
         <h2 className="text-[15px] font-semibold">Security & operations</h2>
         <ul className="list-disc space-y-1 pl-5 text-muted">

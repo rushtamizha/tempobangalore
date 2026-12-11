@@ -25,9 +25,6 @@ export const demoSettings: SiteSettings = {
 };
 
 export const demoBookingSettings: BookingSettings = {
-  minLeadHours: 3,
-  maxAdvanceDays: 365,
-  maxTripDays: 30,
   localPackages: [
     { label: "4 hrs / 40 km", hours: 4, km: 40 },
     { label: "8 hrs / 80 km", hours: 8, km: 80 },

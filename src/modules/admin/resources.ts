@@ -138,7 +138,7 @@ export const RESOURCES: ResourceDef[] = [
     deleteText: DELETE_TEXT.vendor,
   },
   {
-    key: "drivers", table: "drivers", title: "Drivers", singular: "Driver", description: "Our own drivers and vendors' drivers, with phone and licence number.", group: "Accounts", perm: "vendors",
+    key: "drivers", table: "drivers", title: "Drivers", singular: "Driver", description: "Our own drivers and vendors' drivers, with their phone, licence and the vehicles they drive.", group: "Accounts", perm: "vendors",
     fields: [
       { name: "full_name", label: "Name", type: "text", required: true, maxLength: 80 },
       { name: "phone", label: "Phone", type: "text", required: true, maxLength: 20 },

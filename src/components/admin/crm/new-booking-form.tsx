@@ -25,7 +25,7 @@ interface Value {
 export function NewBookingForm({ models, airports, packages }: { models: { id: string; name: string; seats: number }[]; airports: Airport[]; packages: LocalPackage[] }) {
   const f = useCrmForm<Value>({
     customer: emptyCustomer(), serviceType: "round_trip", modelId: "", trip: emptyTrip(), customerTotal: null,
-    source: "phone", notes: "", isTest: false, confirm: true,
+    source: "phone", notes: "", isTest: false, confirm: false,
   }, "nb");
   const { v, set, errors } = f;
   return (
@@ -60,7 +60,7 @@ export function NewBookingForm({ models, airports, packages }: { models: { id: s
             <Textarea id="nb-notes" rows={2} value={v.notes} maxLength={2000} onChange={(e) => set({ notes: e.target.value })} />
           </FormRow>
           <div className="space-y-3 md:col-span-2">
-            <Checkbox checked={v.confirm} onCheckedChange={(c) => set({ confirm: c })} label="Mark as confirmed now" description="Leave unticked to keep it waiting for confirmation." />
+            <Checkbox checked={v.confirm} onCheckedChange={(c) => set({ confirm: c })} label="Mark as confirmed now" description="Leave unticked to send a quotation first. The booking then waits for the customer to agree." />
             <Checkbox checked={v.isTest} onCheckedChange={(c) => set({ isTest: c })} label="This is a test booking" description="Test bookings use TEST- document numbers and can be wiped with one click later." />
           </div>
         </div>

@@ -19,10 +19,17 @@ function heroImages(): string[] {
 
 const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : "";
 
-/** What the PDF renderer reads from disk (src/modules/crm/pdf/render.ts): the font weights it registers and the logo. */
+/**
+ * What the PDF renderer reads from disk (src/modules/crm/pdf/render.ts): the font weights it registers, the logo, and
+ * pdfkit's 14 built-in fonts with the glyph table they share (standard-fonts/chunks/). pdfkit, which react-pdf draws
+ * with, starts every document in Helvetica and loads those fonts with a require that file tracing can't follow, so
+ * without them every PDF fails on Vercel. The braces cover both installed copies: react-pdf's own pdfkit and the
+ * newer one nested under @react-pdf/font.
+ */
 const PDF_FILES = [
   "./node_modules/@expo-google-fonts/space-grotesk/{400Regular,500Medium,600SemiBold,700Bold}/*.ttf",
   "./node_modules/@expo-google-fonts/bricolage-grotesque/{600SemiBold,700Bold,800ExtraBold}/*.ttf",
+  "./node_modules/{,@react-pdf/*/node_modules/}pdfkit/js/standard-fonts/**/*.cjs",
   "./public/images/logo.png",
 ];
 
@@ -81,13 +88,12 @@ const config: NextConfig = {
     optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   // PDF documents (invoices, quotations, receipts, vouchers) render on the server with react-pdf, which reads
-  // the website's font files (Space Grotesk, Bricolage Grotesque) and the logo from disk. Keep react-pdf out of
-  // the bundle and ship those files with the routes that render PDFs.
+  // font files and the logo from disk. Keep react-pdf out of the bundle and ship those files with the two routes
+  // that render PDFs: the admin's Open PDF and the customer's document link. No admin page renders one itself.
   serverExternalPackages: ["@react-pdf/renderer"],
   outputFileTracingIncludes: {
     "/api/admin/documents/**": PDF_FILES,
     "/api/d/**": PDF_FILES,
-    "/admin/**": PDF_FILES,
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

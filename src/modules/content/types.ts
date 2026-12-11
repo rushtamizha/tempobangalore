@@ -19,10 +19,12 @@ export interface SiteSettings {
   defaultExclusions: string[];
 }
 
+/**
+ * What the booking forms offer. The local packages are every hours and km pair priced on at least one vehicle
+ * (Fleet → a vehicle → Local packages), so nothing here is set by hand. The booking limits (notice, how far ahead,
+ * trip length) are fixed in BOOKING_RULES in src/modules/bookings/schemas.ts.
+ */
 export interface BookingSettings {
-  minLeadHours: number;
-  maxAdvanceDays: number;
-  maxTripDays: number;
   localPackages: { label: string; hours: number; km: number }[];
 }
 

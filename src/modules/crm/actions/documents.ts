@@ -5,12 +5,14 @@ import { after } from "next/server";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
+import { can } from "@/modules/auth/permissions";
 import { audit } from "@/modules/admin/audit";
 import { getSettings } from "@/modules/content/queries";
 import { processOutbox } from "@/modules/email/outbox";
 import { documentEmail } from "@/modules/email/templates";
 import { SERVICE_LABEL, computeTotals, documentSeries, formatDateIN, inr, supplierSnapshot, type DocData, type InvoicePurpose } from "../documents/model";
-import { getBillingSettings } from "../server/billing";
+import { termsSchema } from "../schemas";
+import { getBillingSettings, saveDefaultTerms } from "../server/billing";
 import { dbError, fail, invalid, newShareToken, nextNumber, num, refreshBooking, shareUrl, type Result, type ShareKind } from "../server/common";
 import { bookingSnapshot, buildDocData, chargeLines, loadDocBooking, taxSetupFor } from "../server/documents";
 import { invoiceOptionsFor } from "../server/invoicing";
@@ -142,7 +144,14 @@ const draftSchema = z.object({
   lines: z.array(lineSchema).min(1, "Add at least one line").max(30),
   discount: z.coerce.number().min(0).max(10_000_000),
   notes: z.array(z.string().trim().max(400)).max(8),
+  /** Invoices and proformas: the terms printed on this one, starting from the default invoice terms. */
+  terms: termsSchema.optional(),
+  /** The owner can make these terms the default for new invoices from the same screen. */
+  saveTermsAsDefault: z.boolean().optional(),
 }).strict();
+
+/** Invoices and proformas print the invoice terms; credit and debit notes keep their invoice's. */
+const TERMED = ["invoice", "proforma"];
 
 export async function saveDraftAction(raw: unknown): Promise<Result> {
   const admin = await requireAdmin("billing");
@@ -150,9 +159,10 @@ export async function saveDraftAction(raw: unknown): Promise<Result> {
   if (!p.success) return invalid(p.error);
   const v = p.data;
   const db = serviceClient();
-  const { data: doc } = await db.from("documents").select("status, data, booking_id").eq("id", v.id).maybeSingle();
+  const { data: doc } = await db.from("documents").select("kind, status, data, booking_id").eq("id", v.id).maybeSingle();
   if (!doc) return fail("Document not found.");
   if (doc.status !== "draft") return fail("Issued documents can't be changed. Use a credit or debit note.");
+  const terms = TERMED.includes(doc.kind) ? v.terms : undefined;
   const subtotal = v.lines.reduce((s, l) => s + l.amount, 0);
   if (v.discount > subtotal) return fail("The discount is more than the lines add up to.", { discount: "Too much" });
   const data: DocData = {
@@ -160,10 +170,16 @@ export async function saveDraftAction(raw: unknown): Promise<Result> {
     lines: v.lines.map((l) => ({ label: l.label, detail: l.detail || undefined, qty: l.qty ?? null, rate: l.rate ?? null, amount: l.amount })),
     discount: v.discount,
     notes: v.notes.filter(Boolean),
+    ...(terms ? { terms, termsEdited: true } : {}),
   };
   const { error } = await db.from("documents").update({ doc_date: v.docDate, data, ...totalsColumns(data) }).eq("id", v.id);
   if (error) return fail(dbError(error.message, "Could not save the draft."));
   await audit(admin, "update_draft", "documents", v.id, { lines: v.lines.length, discount: v.discount });
+  // "Use these terms for future invoices too": the owner only, because the defaults belong to Billing.
+  if (terms && v.saveTermsAsDefault && can(admin.role, "system") && (await saveDefaultTerms("invoiceTerms", terms))) {
+    await audit(admin, "update", "settings", "billing", { invoiceTerms: terms });
+    revalidatePath("/admin/billing");
+  }
   refreshBooking(doc.booking_id);
   return { ok: true };
 }
@@ -189,7 +205,8 @@ export async function issueDocumentAction(docId: string): Promise<Result> {
     supplier: supplierSnapshot(settings),
     tax: taxSetupFor(settings, prev.customer),
     booking: doc.parent_id ? prev.booking : await bookingSnapshot(b, false),
-    terms: doc.kind === "invoice" || doc.kind === "proforma" ? settings.invoiceTerms : prev.terms,
+    // The terms staff saved on the draft, or else the current default invoice terms.
+    terms: TERMED.includes(doc.kind) ? (prev.termsEdited ? prev.terms : settings.invoiceTerms) : prev.terms,
   };
   const totals = totalsColumns(data);
   if (totals.total <= 0) return fail("The total is zero. Add the amounts before issuing.");

@@ -67,12 +67,15 @@ export const TASK_KINDS = [
 ] as const;
 export const TASK_KIND_LABEL: Record<string, string> = Object.fromEntries(TASK_KINDS.map((m) => [m.value, m.label]));
 
-/** Extra trip fields per service type. Keys match what the printed documents read (documents/model.ts tripPairs). */
-export const TRIP_EXTRA_FIELDS: Record<ServiceType, { key: string; label: string; type?: "number" | "textarea"; placeholder?: string }[]> = {
+/**
+ * Extra trip fields per service type. Keys match what the printed documents read (documents/model.ts tripPairs).
+ * "place" fields search Google like pickup and destination; a route of several stops stays plain text.
+ */
+export const TRIP_EXTRA_FIELDS: Record<ServiceType, { key: string; label: string; type?: "number" | "textarea" | "place"; placeholder?: string }[]> = {
   airport: [
     { key: "flightNumber", label: "Flight number", placeholder: "6E 2134" },
     { key: "flightTime", label: "Flight time", placeholder: "06:10 arrival" },
-    { key: "dropAddress", label: "Drop address" },
+    { key: "dropAddress", label: "Drop address", type: "place" },
     { key: "waiting", label: "Waiting time", placeholder: "45 minutes" },
   ],
   // Extra km and extra hours are only known once the trip ends, so Complete trip asks for them and bills them.
@@ -86,7 +89,7 @@ export const TRIP_EXTRA_FIELDS: Record<ServiceType, { key: string; label: string
   one_way: [],
   package: [
     { key: "packageName", label: "Package name" },
-    { key: "destination", label: "Destination" },
+    { key: "destination", label: "Destination", type: "place" },
     { key: "daysNights", label: "Days and nights", placeholder: "3 days, 2 nights" },
     { key: "inclusions", label: "Inclusions", type: "textarea" },
   ],
@@ -156,6 +159,11 @@ export interface TripForm {
   passengers: number | null;
   extra: Record<string, string>;
 }
+
+/** The terms box on a quotation or invoice: one printed term per line, blank lines dropped. */
+export const termLines = (text: string) => text.split("\n").map((x) => x.trim()).filter(Boolean);
+/** The first error on the terms box, whichever line it is on. */
+export const termsError = (errors: Record<string, string>) => errors.terms ?? Object.entries(errors).find(([k]) => k.startsWith("terms."))?.[1];
 
 /** Customer fields used by the enquiry, quotation and new-booking forms. Kept here so server pages can build them too. */
 export interface CustomerValue { name: string; phone: string; email: string; company: string; address: string; gstin: string; state: string; stateCode: string }
@@ -247,6 +255,6 @@ export const DELETE_TEXT = {
   enquiry: "This removes the enquiry, its follow-up tasks and any quotation not yet booked. The customer is removed too if they have nothing else with us.",
   customer: "This removes the customer with their bookings, invoices, payments, enquiries, quotations and follow-up tasks. Emails already sent stay in Email Logs.",
   vendor: "This removes the vendor with their payments, vehicles, drivers, prices and photos. The photos are deleted from storage too.",
-  driver: "This removes the driver and the payments made to them. Their trips stay and keep the driver's name.",
+  driver: "This removes the driver and the payments made to them. Their trips and vehicles stay, and the trips keep the driver's name.",
   post: "This removes the post with its FAQs. A published post comes off the website and its address stops working. Its photos are deleted from storage too, unless something else on the website uses them.",
 };

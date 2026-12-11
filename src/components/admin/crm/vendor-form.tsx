@@ -13,12 +13,9 @@ import { Badge } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { saveVendorAction, verifyVendorPhotoAction } from "@/modules/crm/actions/vendors";
-import {
-  blankAirport, blankLocal, blankOneWay, blankRoundTrip, emptyFleetItem, MAX_PHOTOS, priceLines, tripsPriced,
-  type FleetItem, type LocalPrice, type Num, type VendorPlate,
-} from "@/modules/crm/vendor-fleet";
+import { emptyFleetItem, MAX_PHOTOS, priceLines, tripsPriced, type FleetItem, type VendorPlate } from "@/modules/crm/vendor-fleet";
 import { ActionBar, focusField, FormRow, Panel, SaveStatus } from "../ui";
-import { Block, hasValues, NumField, priced, Trip } from "./price-fields";
+import { Block, TripPriceFields, type PackagePreset } from "./price-fields";
 import { useCrmForm, type Msg } from "./use-crm-form";
 
 export interface VendorValue {
@@ -27,7 +24,7 @@ export interface VendorValue {
   fleet: FleetItem[];
 }
 type Model = { id: string; name: string; seats: number };
-type Pkg = { label: string; hours: number; km: number };
+type Pkg = PackagePreset;
 type Change = (fn: (x: FleetItem) => FleetItem) => void;
 
 const STATUS = [{ value: "active", label: "Active" }, { value: "maintenance", label: "In repair" }, { value: "retired", label: "Not used any more" }];
@@ -194,35 +191,12 @@ function FleetCard({ item, index: i, open, onToggle, onChange, onRemove, models,
 
   /** Change one field and drop its error. */
   const change = (path: string, fn: (x: FleetItem) => FleetItem) => { onChange(fn); clearErrors((k) => k === at(path)); };
-  const setPrice = (trip: "round_trip" | "one_way" | "airport", field: string, val: Num) =>
-    change(`${trip}.${field}`, (x) => ({ ...x, [trip]: { ...x[trip], [field]: val } }));
-  const clearTrip = (trip: "round_trip" | "one_way" | "airport" | "local") => {
-    onChange((x) => ({ ...x, round_trip: trip === "round_trip" ? blankRoundTrip() : x.round_trip, one_way: trip === "one_way" ? blankOneWay() : x.one_way,
-      airport: trip === "airport" ? blankAirport() : x.airport, local: trip === "local" ? [] : x.local }));
-    clearErrors((k) => k.startsWith(at(`${trip}.`)));
-  };
   const setPlate = (j: number, patch: Partial<VendorPlate>) =>
     change(`vehicles.${j}.registration_no`, (x) => ({ ...x, vehicles: x.vehicles.map((p, n) => (n === j ? { ...p, ...patch } : p)) }));
   const removePlate = (j: number) => {
     onChange((x) => ({ ...x, vehicles: x.vehicles.filter((_, n) => n !== j) }));
     clearErrors((k) => k.startsWith(at("vehicles.")));
   };
-  const setLocal = (k: number, field: keyof LocalPrice, val: Num) =>
-    change(`local.${k}.${field}`, (x) => ({ ...x, local: x.local.map((p, n) => (n === k ? { ...p, [field]: val } : p)) }));
-  const addLocal = (hours: Num = null, km: Num = null) => {
-    const k = item.local.length;
-    onChange((x) => ({ ...x, local: [...x.local, blankLocal(hours, km)] }));
-    setTimeout(() => focusField(fid(at(`local.${k}.${hours ? "package_price" : "package_hours"}`))), 50);
-  };
-  const removeLocal = (k: number) => {
-    onChange((x) => ({ ...x, local: x.local.filter((_, n) => n !== k) }));
-    clearErrors((key) => key.startsWith(at("local.")));
-  };
-  const quick = packages.filter((p) => !item.local.some((l) => l.package_hours === p.hours && l.package_km === p.km));
-  const field = (trip: "round_trip" | "one_way" | "airport", name: string, label: string, unit: { prefix?: string; suffix?: string; whole?: boolean } = { prefix: "₹" }) => (
-    <NumField id={fid(at(`${trip}.${name}`))} label={label} value={(item[trip] as unknown as Record<string, Num>)[name] ?? null} error={err(`${trip}.${name}`)}
-      onChange={(val) => setPrice(trip, name, val)} {...unit} />
-  );
 
   return (
     <article className={cn("@container overflow-hidden rounded-2xl border bg-white", errCount ? "border-red-300" : "border-line")}>
@@ -295,59 +269,7 @@ function FleetCard({ item, index: i, open, onToggle, onChange, onRemove, models,
           </Block>
 
           <Block title="Prices" help="What the vendor charges us for this vehicle, before GST. Fill in the trips they offer and leave the rest blank.">
-            <div className="space-y-3">
-              <Trip title="Outstation round trip" offered={priced(item.round_trip.per_km)} onClear={hasValues(item.round_trip) ? () => clearTrip("round_trip") : undefined}>
-                <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-                  {field("round_trip", "per_km", "Per km")}
-                  {field("round_trip", "min_km_per_day", "Minimum km per day", { suffix: "km", whole: true })}
-                  {field("round_trip", "driver_allowance_per_day", "Driver allowance per day")}
-                  {field("round_trip", "night_allowance", "Night allowance")}
-                </div>
-              </Trip>
-              <Trip title="Outstation one way" offered={priced(item.one_way.per_km)} onClear={hasValues(item.one_way) ? () => clearTrip("one_way") : undefined}>
-                <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-                  {field("one_way", "per_km", "Per km")}
-                  {field("one_way", "min_km_one_way", "Minimum km", { suffix: "km", whole: true })}
-                  {field("one_way", "driver_allowance_per_day", "Driver allowance per day")}
-                  {field("one_way", "extra_km_rate", "Extra km")}
-                </div>
-              </Trip>
-              <Trip title="Local packages" offered={item.local.some((p) => priced(p.package_price))} onClear={item.local.length ? () => clearTrip("local") : undefined}>
-                <div className="space-y-2.5">
-                  {item.local.map((p, k) => (
-                    <div key={p.id ?? `new-${k}`} className="rounded-lg bg-surface/60 p-3">
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold text-ink/80">{p.package_hours && p.package_km ? `${p.package_hours} hrs / ${p.package_km} km` : `Package ${k + 1}`}</span>
-                        <button type="button" onClick={() => removeLocal(k)} className="text-xs font-medium text-muted transition-colors hover:text-red-600">Remove</button>
-                      </div>
-                      <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-5">
-                        {(["package_hours", "package_km", "package_price", "extra_km_rate", "extra_hour_rate"] as const).map((name) => (
-                          <NumField key={name} id={fid(at(`local.${k}.${name}`))} value={p[name]} error={err(`local.${k}.${name}`)} onChange={(val) => setLocal(k, name, val)}
-                            {...({ package_hours: { label: "Hours", suffix: "hrs", whole: true }, package_km: { label: "Km", suffix: "km", whole: true }, package_price: { label: "Price", prefix: "₹" },
-                              extra_km_rate: { label: "Extra km", prefix: "₹" }, extra_hour_rate: { label: "Extra hour", prefix: "₹" } } as const)[name]} />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {quick.map((q) => (
-                      <button key={q.label} type="button" onClick={() => addLocal(q.hours, q.km)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink/80 transition-colors hover:border-ink/20 hover:bg-surface">
-                        <Plus className="size-3.5" aria-hidden /> {q.hours} hrs / {q.km} km
-                      </button>
-                    ))}
-                    <Button type="button" variant="ghost" size="sm" onClick={() => addLocal()}><Plus aria-hidden /> {quick.length ? "Other package" : "Add a package"}</Button>
-                  </div>
-                </div>
-              </Trip>
-              <Trip title="Airport transfer" offered={priced(item.airport.airport_price)} onClear={hasValues(item.airport) ? () => clearTrip("airport") : undefined}>
-                <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-                  {field("airport", "airport_price", "Transfer price")}
-                  {field("airport", "airport_included_km", "Km included", { suffix: "km", whole: true })}
-                  {field("airport", "extra_km_rate", "Extra km")}
-                </div>
-              </Trip>
-            </div>
+            <TripPriceFields value={item} onChange={(fn) => onChange((x) => ({ ...x, ...fn(x) }))} at={at} errors={errors} fid={fid} clearErrors={clearErrors} packages={packages} />
           </Block>
         </div>
       )}

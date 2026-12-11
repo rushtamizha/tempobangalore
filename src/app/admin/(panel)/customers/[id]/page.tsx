@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BadgeIndianRupee, CalendarCheck, CircleAlert, Clock, Inbox, MessageCircle, Phone, Wallet } from "lucide-react";
+import { BadgeIndianRupee, CalendarCheck, CircleAlert, Clock, FileText, Inbox, MessageCircle, Phone, Wallet } from "lucide-react";
 import { PropertyGrid, SummaryStrip } from "@/components/admin/crm/booking-overview";
 import { CustomerForm } from "@/components/admin/crm/customer-form";
 import { DeleteRecord } from "@/components/admin/crm/delete-record";
@@ -17,6 +17,7 @@ import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
 import { TRIP_LABELS, type TripType } from "@/modules/bookings/schemas";
 import { deleteCustomerAction } from "@/modules/crm/actions/customers";
+import { onStatement, statementAmount } from "@/modules/crm/documents/model";
 import { BOOKING_STATUS_LABEL, DELETE_TEXT, ENQUIRY_STATUS_LABEL, rupees, whatsappLink } from "@/modules/crm/shared";
 
 export const metadata = { title: "Customer" };
@@ -38,7 +39,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const db = serviceClient();
   const [{ data: c }, { data: bookingRows }, { data: enquiryRows }] = await Promise.all([
     db.from("guest_leads").select("id, full_name, phone, email, company, gstin, state, billing_address, created_at, last_seen_at").eq("id", id).maybeSingle(),
-    db.from("bookings").select("id, reference, status, quotation_id, start_at, trip_type, journey, is_test, model:vehicle_models(name)").eq("lead_id", id).order("start_at", { ascending: false }),
+    db.from("bookings").select("id, reference, status, quotation_id, start_at, trip_type, journey, is_test, cancellation_charge, model:vehicle_models(name)").eq("lead_id", id).order("start_at", { ascending: false }),
     db.from("enquiries").select("id, status, trip_type, journey, pickup_address, created_at").eq("lead_id", id).order("created_at", { ascending: false }),
   ]);
   if (!c) notFound();
@@ -58,6 +59,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime())[0];
   const openEnquiries = enquiries.filter((e) => OPEN_ENQUIRY.has(e.status)).length;
   const tripOf = (r: any) => [TRIP_LABELS[r.trip_type as TripType], routeOf(r.journey) || r.pickup_address].filter(Boolean).join(" · ");
+  // The statement PDF lists the same bookings: the ones that charge something or had money move on them.
+  const hasStatement = bookings.some((b) => {
+    const f = fin.get(b.id);
+    return onStatement(statementAmount(b.status, num(f?.expected_total), num(b.cancellation_charge)), num(f?.received) + num(f?.refunded) > 0 ? 1 : 0);
+  });
   // Only the owner deletes customers.
   const canDelete = can(admin.role, "system");
   const impact = canDelete ? await customerImpact(id) : null;
@@ -122,6 +128,10 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           actions={<>
             <a href={`tel:${c.phone}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-10 bg-white max-sm:flex-1")}><Phone aria-hidden /> Call</a>
             <a href={whatsappLink(c.phone, `Hi ${c.full_name}, `)} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: "success", size: "sm" }), "h-10 max-sm:flex-1")}><MessageCircle aria-hidden /> WhatsApp</a>
+            {hasStatement && (
+              <a href={`/api/admin/documents/statement/${c.id}`} target="_blank" rel="noopener" title="Every booking and payment in one PDF"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-10 bg-white max-sm:flex-1")}><FileText aria-hidden /> Statement</a>
+            )}
             {canDelete && <DeleteRecord noun="customer" name={c.full_name} impact={impact} action={deleteCustomerAction.bind(null, id)} doneHref="/admin/customers"
               description={DELETE_TEXT.customer} />}
           </>} />

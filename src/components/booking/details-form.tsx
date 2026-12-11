@@ -10,6 +10,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { seatOptions } from "@/modules/content/fleet";
 import { submitEnquiry } from "@/modules/bookings/actions";
 import { enquirySchema, type EnquiryInput, type Journey } from "@/modules/bookings/schemas";
 import type { Category, VehicleModel } from "@/modules/content/types";
@@ -17,7 +18,11 @@ import { useTransitionRouter } from "@/lib/use-transition-router";
 
 const ICON: Record<string, typeof Bus> = { "tempo-traveller": Bus, urbania: Crown, cabs: Car };
 
-export function DetailsForm({ journey, categories, models }: { journey: Journey; categories: Category[]; models: VehicleModel[] }) {
+export function DetailsForm({ journey, categories, models, defaultClass }: {
+  journey: Journey; categories: Category[]; models: VehicleModel[];
+  /** Category slug to start with, when the visitor came from that vehicle type's page. */
+  defaultClass?: string;
+}) {
   const { pending, start, push } = useTransitionRouter();
   const [error, setError] = useState<string | null>(null);
   const startedAt = useRef(Date.now());
@@ -26,13 +31,12 @@ export function DetailsForm({ journey, categories, models }: { journey: Journey;
   const { register, handleSubmit, watch, setValue, setError: setFieldError, formState: { errors, touchedFields, isSubmitted } } = useForm<EnquiryInput>({
     resolver: zodResolver(enquirySchema),
     mode: "onTouched",
-    defaultValues: { idempotencyKey, journey, categorySlug: categories[0]?.slug, website: "" },
+    defaultValues: { idempotencyKey, journey, categorySlug: defaultClass ?? categories[0]?.slug, website: "" },
   });
   const cat = watch("categorySlug");
   const capacityOptions = useMemo(() => {
     const c = categories.find((x) => x.slug === cat);
-    const seats = models.filter((m) => !c || m.category_id === c.id).map((m) => m.seats);
-    return [...new Set(seats)].sort((a, b) => a - b);
+    return c ? seatOptions(c, models) : [];
   }, [cat, categories, models]);
   const ok = (k: keyof EnquiryInput) => Boolean((touchedFields[k] || isSubmitted) && !errors[k] && watch(k));
 

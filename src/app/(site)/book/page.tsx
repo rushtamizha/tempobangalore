@@ -25,6 +25,8 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
   const parsed = raw ? journeySchema.safeParse(raw) : null;
   const tripType = TRIP_TYPES.includes(sp.trip as TripType) ? (sp.trip as TripType) : undefined;
   const prefill = { tripType, ...(sp.to ? { destination: { label: sp.to.slice(0, 200) } } : {}) };
+  // A vehicle type's page sends its own class along, so the next step starts with it chosen.
+  const vehicleClass = categories.some((c) => c.slug === sp.class) ? sp.class : undefined;
 
   return (
     <>
@@ -40,7 +42,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <div className="space-y-6">
             <JourneySummary journey={parsed.data} airports={airports} booking={booking} mode="start" />
-            <DetailsForm journey={parsed.data} categories={categories} models={models.filter((m) => m.availability !== "hidden")} />
+            <DetailsForm journey={parsed.data} categories={categories} models={models.filter((m) => m.availability !== "hidden")} defaultClass={vehicleClass} />
           </div>
           <aside className="hidden lg:block">
             <div className="card sticky top-24 space-y-3 p-5 text-sm">
@@ -57,7 +59,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
       ) : (
         <>
           {raw && parsed && !parsed.success && <Alert tone="warn" className="mb-4">Some trip details need updating (for example, dates in the past).</Alert>}
-          <BookingForm initial={(raw as object) ?? prefill} airports={airports} booking={booking} />
+          <BookingForm initial={(raw as object) ?? prefill} airports={airports} booking={booking} vehicleClass={vehicleClass} />
         </>
       )}
     </div>

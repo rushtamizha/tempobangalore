@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateFare, pickEffective, startingPrice, tripDays, type PricingData } from "@/modules/fares/engine";
+import { calculateFare, packageChoices, pickEffective, startingPrice, tripDays, type PricingData } from "@/modules/fares/engine";
 import type { Journey } from "@/modules/bookings/schemas";
 
 const M = "model-17";
@@ -140,5 +140,28 @@ describe("fare engine", () => {
     expect(pickEffective([{ id: "x", is_active: false, effective_from: "2020-01-01", effective_to: null }], "2026-01-01")).toBeUndefined();
     expect(startingPrice(M, pricing(), "2026-12-01")).toMatchObject({ perKm: 25, localFrom: { price: 5500 } });
     expect(startingPrice("none", pricing(), "2026-12-01")).toMatchObject({ perKm: null, localFrom: null });
+  });
+});
+
+describe("local packages offered in the booking forms", () => {
+  const row = (hours: number, km: number, extra: Partial<{ is_active: boolean; effective_to: string | null }> = {}) => ({ hours, km, is_active: true, effective_to: null, ...extra });
+
+  it("lists each hours and km pair once, shortest first", () => {
+    const rows = [row(8, 80), row(4, 40), row(8, 80), row(12, 120), row(4, 40), row(8, 100)];
+    expect(packageChoices(rows, "2026-12-10")).toEqual([
+      { label: "4 hrs / 40 km", hours: 4, km: 40 },
+      { label: "8 hrs / 80 km", hours: 8, km: 80 },
+      { label: "8 hrs / 100 km", hours: 8, km: 100 },
+      { label: "12 hrs / 120 km", hours: 12, km: 120 },
+    ]);
+  });
+
+  it("leaves out packages that are switched off or whose price has ended", () => {
+    const rows = [row(4, 40, { is_active: false }), row(6, 60, { effective_to: "2026-12-09" }), row(10, 100, { effective_to: "2026-12-10" })];
+    expect(packageChoices(rows, "2026-12-10")).toEqual([{ label: "10 hrs / 100 km", hours: 10, km: 100 }]);
+  });
+
+  it("says hr for a one-hour package", () => {
+    expect(packageChoices([row(1, 10)], "2026-12-10")[0]?.label).toBe("1 hr / 10 km");
   });
 });

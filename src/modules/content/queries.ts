@@ -1,7 +1,8 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { publicClient } from "@/lib/supabase/public";
-import type { PricingData } from "@/modules/fares/engine";
+import { istDate } from "@/lib/utils";
+import { packageChoices, type PricingData } from "@/modules/fares/engine";
 import * as demo from "./demo";
 import type {
   Airport, BookingSettings, Category, CmsPage, Faq, HomeSection, NavLink, PageLink, PageType, Partner, Service,
@@ -33,16 +34,20 @@ function must<T>(res: { data: T | null; error: { message: string } | null }, wha
   return res.data as T;
 }
 
+// The booking forms' local packages come from the vehicles' tariff (Fleet → a vehicle → Local packages), hence the
+// pricing tag: saving a vehicle's packages updates every form. The demo list only fills in before any vehicle has one.
 export const getSettings = cached(async (): Promise<{ site: SiteSettings; booking: BookingSettings }> => {
   const db = publicClient();
   if (!db) return { site: demo.demoSettings, booking: demo.demoBookingSettings };
-  const rows = must(await db.from("settings").select("key, value").in("key", ["site", "booking"]), "settings") as { key: string; value: unknown }[];
-  const get = (k: string) => rows.find((r) => r.key === k)?.value as Record<string, unknown> | undefined;
+  const [res, pricing] = await Promise.all([db.from("settings").select("key, value").eq("key", "site"), getPricing()]);
+  const rows = must(res, "settings") as { key: string; value: unknown }[];
+  const site = rows.find((r) => r.key === "site")?.value as Record<string, unknown> | undefined;
+  const offered = packageChoices(pricing.localPackages, istDate(new Date()));
   return {
-    site: { ...demo.demoSettings, ...get("site") } as SiteSettings,
-    booking: { ...demo.demoBookingSettings, ...get("booking") } as BookingSettings,
+    site: { ...demo.demoSettings, ...site } as SiteSettings,
+    booking: { localPackages: offered.length ? offered : demo.demoBookingSettings.localPackages },
   };
-}, "settings", [TAGS.settings]);
+}, "settings", [TAGS.settings, TAGS.pricing]);
 
 export const getFleet = cached(async (): Promise<{ categories: Category[]; models: VehicleModel[] }> => {
   const db = publicClient();

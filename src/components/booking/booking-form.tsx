@@ -83,7 +83,7 @@ function ModeToggle<T extends string>({ label, layoutId, value, onChange, option
 }
 
 export function BookingForm({
-  initial, airports, booking, mode = "start", onDone, compact, onJourney, layout = "row",
+  initial, airports, booking, mode = "start", onDone, compact, onJourney, layout = "row", vehicleClass,
 }: {
   initial?: Partial<Journey> & { tripType?: TripType };
   airports: Airport[];
@@ -95,6 +95,8 @@ export function BookingForm({
   compact?: boolean;
   /** "row": one line on desktop (hero/pages). "stack": even two-column grid for narrow containers such as modals. */
   layout?: "row" | "stack";
+  /** Category slug to have chosen on the next step: a vehicle type's own page passes its own. */
+  vehicleClass?: string;
 }) {
   const { pending, start, push, refresh } = useTransitionRouter();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export function BookingForm({
     try { sessionStorage.setItem("tib:journey", JSON.stringify(journey)); } catch { /* private mode */ }
     if (mode === "start" && onJourney) return onJourney(journey);
     if (mode === "start") {
-      push(`/book?j=${encodeJourney(journey)}`);
+      push(`/book?j=${encodeJourney(journey)}${vehicleClass ? `&class=${encodeURIComponent(vehicleClass)}` : ""}`);
       return;
     }
     start(async () => {

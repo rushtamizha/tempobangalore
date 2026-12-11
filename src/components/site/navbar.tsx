@@ -51,7 +51,7 @@ export function TopBar({ site }: { site: SiteSettings }) {
 export function Navbar({ site, links, fleet, services }: {
   site: SiteSettings; links: NavLink[]; fleet: { categories: Category[]; models: VehicleModel[] }; services: Service[];
 }) {
-  const cats = fleet.categories.filter((c) => fleet.models.some((m) => m.category_id === c.id && m.availability !== "hidden"));
+  const cats = fleet.categories;
   // Category links live inside the Fleet dropdown, so skip duplicate top-level ones.
   const top = links.filter((l) => !(cats.length && l.href.startsWith("/fleet/")));
   const fleetIdx = top.findIndex((l) => l.href === "/fleet");

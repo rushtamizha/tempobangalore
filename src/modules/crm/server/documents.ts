@@ -2,12 +2,12 @@ import "server-only";
 import { serviceClient } from "@/lib/supabase/admin";
 import { getAirports } from "@/modules/content/queries";
 import {
-  SERVICE_LABEL, financialDocView, formatDateIN, quotationView, receiptView, supplierSnapshot, tripPairs,
-  vehiclePairs, voucherView, type BillingSettings, type BookingSnapshot, type CustomerSnapshot, type DocData, type PaymentRow,
-  type ServiceType, type TaxSetup,
+  SERVICE_LABEL, financialDocView, formatDateIN, onStatement, quotationView, receiptView, statementAmount, statementView,
+  supplierSnapshot, tripPairs, vehiclePairs, voucherView, type BillingSettings, type BookingSnapshot, type CustomerSnapshot,
+  type DocData, type PaymentRow, type ServiceType, type TaxSetup,
 } from "../documents/model";
 import type { DocLine, DocView } from "../pdf/types";
-import { CHARGE_KIND_LABEL, BOOKING_STATUS_LABEL } from "../shared";
+import { CHARGE_KIND_LABEL, BOOKING_STATUS_LABEL, todayIST } from "../shared";
 import { getBillingSettings } from "./billing";
 import { num } from "./common";
 
@@ -254,8 +254,65 @@ export async function quotationViewFor(id: string): Promise<{ view: DocView; fil
     serviceType: q.service_type, trip: t.trip, vehicle: t.vehicle, lines: q.lines ?? [], discount: num(q.discount), gstRate: num(q.gst_rate),
     enquiryRef: q.enquiry_id ? `ENQ-${String(q.enquiry_id).slice(0, 8).toUpperCase()}` : "",
     notes: q.notes ? String(q.notes).split("\n").filter(Boolean) : [], settings, test: Boolean(q.is_test), logoPath: await LOGO_PATH(),
+    // Its own terms, written when it was made; older quotations print the current default terms.
+    terms: Array.isArray(q.trip?.terms) ? (q.trip.terms as unknown[]).map(String) : undefined,
   });
   return { view, filename: `${(q.number ?? "quotation").replace(/\//g, "-")}.pdf` };
+}
+
+/**
+ * One customer's statement: every booking that charges something or had money move on it, oldest trip first, and every
+ * payment against those bookings. Test bookings stay off a real customer's statement; a customer who has only test
+ * bookings gets those, marked TEST. Vendor costs are never selected.
+ */
+export async function statementViewFor(customerId: string): Promise<{ view: DocView; filename: string } | null> {
+  const db = serviceClient();
+  const [{ data: c }, { data: rows }, settings] = await Promise.all([
+    db.from("guest_leads").select("full_name, phone, email, company, gstin, state, state_code, billing_address").eq("id", customerId).maybeSingle(),
+    db.from("bookings")
+      .select("id, reference, status, service_type, trip_type, journey, pickup_address, start_at, end_at, cancellation_charge, is_test, model:vehicle_models(name)")
+      .eq("lead_id", customerId).order("start_at").order("created_at"),
+    getBillingSettings(),
+  ]);
+  if (!c || !rows?.length) return null;
+  const bookings = rows as DocBooking[];
+  const ids = bookings.map((b) => b.id as string);
+  const [{ data: fin }, { data: pays }] = await Promise.all([
+    db.from("booking_finance").select("booking_id, expected_total").in("booking_id", ids),
+    db.from("payments").select("booking_id, paid_on, mode, reference, receipt_number, amount, kind")
+      .in("booking_id", ids).is("voided_at", null).order("paid_on").order("created_at"),
+  ]);
+  const expected = new Map((fin ?? []).map((f) => [f.booking_id as string, num(f.expected_total)]));
+  const paymentCount = new Map<string, number>();
+  for (const p of pays ?? []) paymentCount.set(p.booking_id, (paymentCount.get(p.booking_id) ?? 0) + 1);
+  const listed = bookings
+    .map((b) => ({ b, amount: statementAmount(b.status, expected.get(b.id) ?? 0, num(b.cancellation_charge)) }))
+    .filter(({ b, amount }) => onStatement(amount, paymentCount.get(b.id) ?? 0));
+  const real = listed.filter(({ b }) => !b.is_test);
+  const shown = real.length ? real : listed;
+  if (!shown.length) return null;
+  const referenceOf = new Map(shown.map(({ b }) => [b.id as string, b.reference as string]));
+  const date = todayIST();
+  const gstin: string = c.gstin ?? "";
+  const stateCode: string = gstin ? c.state_code || gstin.slice(0, 2) : "";
+  const view = statementView({
+    date,
+    customer: {
+      name: c.full_name, company: c.company ?? "", phone: c.phone ?? "", email: c.email ?? "", address: c.billing_address ?? "",
+      gstin, stateName: stateCode ? c.state || GST_STATES[stateCode] || "" : "", stateCode,
+    },
+    bookings: shown.map(({ b, amount }) => ({
+      reference: b.reference, serviceType: (b.service_type ?? b.trip_type) as ServiceType, status: b.status, startAt: b.start_at, endAt: b.end_at,
+      journey: b.journey ?? {}, pickupAddress: b.pickup_address ?? "", vehicle: b.model?.name ?? "", amount,
+    })),
+    payments: (pays ?? []).filter((p) => referenceOf.has(p.booking_id)).map((p) => ({
+      date: formatDateIN(p.paid_on), mode: p.mode, reference: p.reference ?? "", receipt: p.receipt_number ?? "", amount: num(p.amount),
+      kind: p.kind, booking: referenceOf.get(p.booking_id) ?? "",
+    })),
+    settings, test: real.length === 0, logoPath: await LOGO_PATH(),
+  });
+  const slug = String(c.full_name ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return { view, filename: `statement-${slug || "customer"}-${date}.pdf` };
 }
 
 export async function renderView(v: DocView) {

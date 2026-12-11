@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Keywords } from "@/components/ui/keywords";
 import Link from "next/link";
+import { Phone } from "lucide-react";
 import { SeatFilter } from "@/components/fleet/seat-filter";
 import { notFound } from "next/navigation";
 import { BookingForm } from "@/components/booking/booking-form";
@@ -9,23 +10,27 @@ import { ModelCard } from "@/components/cms/model-card";
 import { CmsSection } from "@/components/cms/sections";
 import { TariffTable } from "@/components/cms/tariff-table";
 import { FaqList } from "@/components/home/simple-sections";
+import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
 import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { absoluteUrl } from "@/lib/utils";
+import { shownModels } from "@/modules/content/fleet";
 import { getAirports, getContextPage, getFleet, getGlobalFaqs, getPricing, getSettings } from "@/modules/content/queries";
 
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
-  return (await getFleet()).categories.map((c) => ({ category: c.slug }));
+  const { categories } = await getFleet();
+  return categories.map((c) => ({ category: c.slug }));
 }
 
+/** Every published category has a page. One with no vehicle on the site yet gives its fares on request. */
 async function load(slug: string) {
   const { categories, models } = await getFleet();
   const category = categories.find((c) => c.slug === slug);
   if (!category) return null;
   const page = await getContextPage("category_id", category.id, "vehicle_category");
-  return { category, categories, models: models.filter((m) => m.category_id === category.id && m.availability !== "hidden"), page };
+  return { category, categories, models: shownModels(category, models), page };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }): Promise<Metadata> {
@@ -34,7 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   if (r.page) return pageMetadata({ ...r.page, canonical_url: r.page.canonical_url ?? `/fleet/${r.category.slug}` });
   return siteMetadata({
     title: `${r.category.name} on Rent in Bangalore`,
-    description: `${r.category.short_description ?? ""} ${r.category.seat_range ?? ""}. View seating options, tariff and book online.`.replace(/\s+/g, " ").trim(),
+    description: `${r.category.short_description ?? ""} ${r.category.seat_range ?? ""}. ${r.models.length ? "View seating options, tariff and book online." : "Fares are on request. Send your trip online or call us."}`.replace(/\s+/g, " ").trim(),
     path: `/fleet/${r.category.slug}`,
     image: r.category.image_url,
     imageAlt: r.category.name,
@@ -46,7 +51,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
   const { category: slug } = await params;
   const r = await load(slug);
   if (!r) notFound();
-  const [pricing, airports, { booking }, globalFaqs] = await Promise.all([getPricing(), getAirports(), getSettings(), getGlobalFaqs()]);
+  const [pricing, airports, { site, booking }, globalFaqs] = await Promise.all([getPricing(), getAirports(), getSettings(), getGlobalFaqs()]);
   const { category, page } = r;
   const seatOptions = [...new Set(r.models.map((m) => m.seats))].sort((a, b) => a - b);
   const faqs = page?.faqs.length ? page.faqs : globalFaqs;
@@ -59,19 +64,37 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
           <Breadcrumbs items={crumbs} />
           <h1 className="max-w-4xl text-3xl leading-tight font-extrabold sm:text-5xl lg:text-6xl"><Keywords text={page?.h1 ?? `${category.name} on Rent in Bangalore`} /></h1>
           <p className="mt-4 max-w-3xl text-lg text-muted">{page?.intro ?? category.description}</p>
-          <div className="mt-8"><BookingForm airports={airports} booking={booking} /></div>
+          <div className="mt-8"><BookingForm airports={airports} booking={booking} vehicleClass={category.slug} /></div>
         </div>
       </header>
 
-      <section className="container-x py-10" aria-labelledby="models-h">
-        <SectionHeading title={<span id="models-h"><Keywords text={`${category.name} seating options`} /></span>} subtitle={category.seat_range ?? undefined} />
-        <SeatFilter options={seatOptions} items={r.models.map((m) => ({ key: m.id, seats: m.seats, node: <ModelCard model={m} pricing={pricing} /> }))} />
-      </section>
+      {r.models.length > 0 ? (
+        <>
+          <section className="container-x py-10" aria-labelledby="models-h">
+            <SectionHeading title={<span id="models-h"><Keywords text={`${category.name} seating options`} /></span>} subtitle={category.seat_range ?? undefined} />
+            <SeatFilter options={seatOptions} items={r.models.map((m) => ({ key: m.id, seats: m.seats, node: <ModelCard model={m} pricing={pricing} /> }))} />
+          </section>
 
-      <section id="tariff" className="container-x scroll-mt-20 py-6" aria-labelledby="tariff-h">
-        <h2 id="tariff-h" className="mb-5 text-2xl font-bold sm:text-3xl"><Keywords text={`${category.name} tariff`} /></h2>
-        <TariffTable models={r.models} pricing={pricing} />
-      </section>
+          <section id="tariff" className="container-x scroll-mt-20 py-6" aria-labelledby="tariff-h">
+            <h2 id="tariff-h" className="mb-5 text-2xl font-bold sm:text-3xl"><Keywords text={`${category.name} tariff`} /></h2>
+            <TariffTable models={r.models} pricing={pricing} />
+          </section>
+        </>
+      ) : (
+        // No vehicle of this type on the site yet: the trip form above still takes the enquiry with this class chosen.
+        <section id="tariff" className="container-x scroll-mt-20 py-10" aria-labelledby="tariff-h">
+          <SectionHeading title={<span id="tariff-h"><Keywords text={`${category.name} seating and fares`} /></span>} subtitle={category.seat_range ?? undefined} />
+          <div className="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+            <div className="max-w-2xl">
+              <p className="text-lg font-semibold text-ink">Fares on request</p>
+              <p className="mt-1 text-muted">Send your route and dates with the form at the top of this page, or call us for a {category.name} fare.</p>
+            </div>
+            <Button asChild size="lg" className="h-12 shrink-0">
+              <a href={`tel:${site.phone.replace(/\s/g, "")}`}><Phone aria-hidden /> Call {site.phone}</a>
+            </Button>
+          </div>
+        </section>
+      )}
 
       {page?.sections.map((s) => (
         <CmsSection key={s.id} section={s} ctx={{ page, models: r.models, categories: r.categories, pricing, airports, booking }} />

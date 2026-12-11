@@ -208,7 +208,7 @@ export function EnquiryActions({ id, phone, name, bookingId, quotation, quote, c
   quotation: { id: string; number: string } | null; quote: QuickQuotationProps | null; canDelete: boolean;
 }) {
   const [price, setPrice] = useState("");
-  const [confirmNow, setConfirmNow] = useState(true);
+  const [confirmNow, setConfirmNow] = useState(false);
   const act = useCrmAction();
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -226,7 +226,7 @@ export function EnquiryActions({ id, phone, name, bookingId, quotation, quote, c
                 <FormRow label="Agreed price, including GST (₹)" htmlFor="enq-price" help="Leave empty if the price isn't agreed yet.">
                   <Input id="enq-price" type="number" min={0} step="any" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
                 </FormRow>
-                <Checkbox checked={confirmNow} onCheckedChange={setConfirmNow} label="Mark the booking as confirmed" />
+                <Checkbox checked={confirmNow} onCheckedChange={setConfirmNow} label="Mark the booking as confirmed" description="Leave unticked to send a quotation first." />
                 {act.msg && !act.msg.ok && <Alert tone="error">{act.msg.text}</Alert>}
                 <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
                   <DialogClose asChild><Button variant="ghost">Cancel</Button></DialogClose>

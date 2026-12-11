@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { seatOptions } from "@/modules/content/fleet";
 import { submitEnquiry } from "@/modules/bookings/actions";
 import { describeJourney } from "@/modules/bookings/describe";
 import { enquirySchema, type EnquiryInput, type Journey } from "@/modules/bookings/schemas";
@@ -44,7 +45,7 @@ export function HeroBooking({ airports, booking, categories, models }: {
   const cat = watch("categorySlug");
   const capacityOptions = useMemo(() => {
     const c = categories.find((x) => x.slug === cat);
-    return [...new Set(models.filter((x) => !c || x.category_id === c.id).map((x) => x.seats))].sort((a, b) => a - b);
+    return c ? seatOptions(c, models) : [];
   }, [cat, categories, models]);
   const ok = (k: keyof EnquiryInput) => Boolean((touchedFields[k] || isSubmitted) && !errors[k] && watch(k));
 
