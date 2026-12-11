@@ -1,5 +1,6 @@
 "use client";
 
+import { LocationInput } from "@/components/booking/location-input";
 import { Input, Textarea } from "@/components/ui/input";
 import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
@@ -12,6 +13,21 @@ export type Airport = { code: string; name: string; terminals: string[] };
 export type LocalPackage = { label: string; hours: number; km: number };
 
 export const SERVICE_OPTIONS = SERVICE_TYPES.map((s) => ({ value: s, label: SERVICE_LABEL[s] }));
+
+/**
+ * A pickup or drop field: Google suggestions as staff type, or the address kept exactly as typed. Trips store the
+ * address text only; staff enter the distance themselves, so the Google place id isn't kept here.
+ */
+function PlaceField({ id, value, onChange, tone = "pickup", invalid }: {
+  id: string; value: string; onChange: (v: string) => void; tone?: "pickup" | "drop"; invalid?: boolean;
+}) {
+  return (
+    <LocationInput value={{ label: value }} onChange={(p) => onChange(p.label)} tone={tone} placeholder="Area, landmark or full address"
+      inputProps={{ id, maxLength: 300, "aria-invalid": invalid || undefined }} />
+  );
+}
+
+const PLACE_HELP = "Choose a place from the list, or type the full address yourself.";
 
 /** Customer contact fields, plus company billing fields when `billing` is set. Error keys are "customer.<field>". */
 export function CustomerFields({ value, onChange, errors, prefix, billing = true, lockPhone = false }: {
@@ -83,13 +99,13 @@ export function TripFields({ service, value, onChange, errors, prefix, airports,
         </>
       )}
       {core && (
-        <FormRow label={service === "airport" ? (value.direction === "pickup" ? "Drop location in the city" : "Pickup location in the city") : service === "local" ? "Reporting location" : "Pickup location"} htmlFor={id("pickup")} required error={err("pickup")}>
-          <Input id={id("pickup")} value={value.pickup} maxLength={300} onChange={(e) => set({ pickup: e.target.value })} />
+        <FormRow label={service === "airport" ? (value.direction === "pickup" ? "Drop location in the city" : "Pickup location in the city") : service === "local" ? "Reporting location" : "Pickup location"} htmlFor={id("pickup")} required error={err("pickup")} help={PLACE_HELP}>
+          <PlaceField id={id("pickup")} value={value.pickup} invalid={Boolean(err("pickup"))} tone={service === "airport" && value.direction === "pickup" ? "drop" : "pickup"} onChange={(pickup) => set({ pickup })} />
         </FormRow>
       )}
       {core && showDestination && (
         <FormRow label={service === "custom" ? "Destination (if any)" : "Destination"} htmlFor={id("destination")} error={err("destination")}>
-          <Input id={id("destination")} value={value.destination} maxLength={300} onChange={(e) => set({ destination: e.target.value })} />
+          <PlaceField id={id("destination")} value={value.destination} invalid={Boolean(err("destination"))} tone="drop" onChange={(destination) => set({ destination })} />
         </FormRow>
       )}
       {core && service === "local" && (
@@ -117,7 +133,9 @@ export function TripFields({ service, value, onChange, errors, prefix, airports,
         <FormRow key={f.key} label={f.label} htmlFor={id(`extra.${f.key}`)} error={err(`extra.${f.key}`)} wide={f.type === "textarea"}>
           {f.type === "textarea"
             ? <Textarea id={id(`extra.${f.key}`)} rows={2} value={value.extra[f.key] ?? ""} maxLength={600} onChange={(e) => setExtra(f.key, e.target.value)} />
-            : <Input id={id(`extra.${f.key}`)} value={value.extra[f.key] ?? ""} maxLength={200} placeholder={f.placeholder} inputMode={f.type === "number" ? "numeric" : undefined} onChange={(e) => setExtra(f.key, e.target.value)} />}
+            : f.type === "place"
+              ? <PlaceField id={id(`extra.${f.key}`)} value={value.extra[f.key] ?? ""} tone="drop" invalid={Boolean(err(`extra.${f.key}`))} onChange={(x) => setExtra(f.key, x)} />
+              : <Input id={id(`extra.${f.key}`)} value={value.extra[f.key] ?? ""} maxLength={200} placeholder={f.placeholder} inputMode={f.type === "number" ? "numeric" : undefined} onChange={(e) => setExtra(f.key, e.target.value)} />}
         </FormRow>
       ))}
     </div>

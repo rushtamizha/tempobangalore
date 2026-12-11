@@ -32,33 +32,60 @@ export async function compareVendorRates(input: { modelId: string; serviceType: 
     entry.rates.push(r);
     byVendor.set(r.vendor_id, entry);
   }
-  const base = (r: Record<string, unknown>) => ({ id: String(r.id), effective_from: String(r.effective_from), effective_to: (r.effective_to as string) ?? null, is_active: true, model_id: input.modelId, tax_percent: 0 });
   const rows: CompareRow[] = [];
   for (const { vendor, rates: rs } of byVendor.values()) {
-    const pricing: PricingData = {
-      routeFares: [], permits: [], discounts: [],
-      fareRules: rs.filter((r) => r.trip_type === "round_trip" || r.trip_type === "one_way").map((r) => ({
-        ...base(r), trip_type: r.trip_type, per_km: num(r.per_km), min_km_per_day: num(r.min_km_per_day), min_km_one_way: num(r.min_km_one_way),
-        driver_allowance_per_day: num(r.driver_allowance_per_day), night_allowance: num(r.night_allowance),
-        extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate), extra_hour_rate: r.extra_hour_rate == null ? null : num(r.extra_hour_rate),
-      })),
-      localPackages: rs.filter((r) => r.trip_type === "local" && r.package_price != null).map((r) => ({
-        ...base(r), label: r.package_label ?? `${r.package_hours} hrs / ${r.package_km} km`, hours: num(r.package_hours), km: num(r.package_km), price: num(r.package_price),
-        extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate), extra_hour_rate: r.extra_hour_rate == null ? null : num(r.extra_hour_rate),
-      })),
-      airportFares: rs.filter((r) => r.trip_type === "airport" && r.airport_price != null).flatMap((r) => (["pickup", "drop"] as const).map((direction) => ({
-        ...base(r), id: `${r.id}-${direction}`, airport_code: journey.tripType === "airport" ? journey.airportCode : "", direction,
-        price: num(r.airport_price), included_km: num(r.airport_included_km), extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate),
-      }))),
-    };
-    const fare = calculateFare({ journey, modelId: input.modelId, pricing, distanceKm: input.distanceKm });
-    rows.push(fare.kind === "priced"
-      ? { vendorId: vendor.id, vendor: vendor.name, phone: vendor.phone, cost: fare.subtotal, detail: fare.lines.map((l) => l.formula ? `${l.label}: ${l.formula}` : l.label).join(" · "), reason: null }
-      : { vendorId: vendor.id, vendor: vendor.name, phone: vendor.phone, cost: null, detail: "", reason: fare.reason });
+    const price = priceOnRates(rs, { journey, modelId: input.modelId, distanceKm: input.distanceKm }, (r) => ({ effective_from: String(r.effective_from), effective_to: (r.effective_to as string) ?? null }));
+    rows.push({ vendorId: vendor.id, vendor: vendor.name, phone: vendor.phone, ...price });
   }
   rows.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity));
   // Our own published tariff for the same trip, to show the margin.
   const ours = calculateFare({ journey, modelId: input.modelId, pricing: await getPricing(), distanceKm: input.distanceKm });
   const tariff = ours.kind === "priced" ? { beforeTax: ours.taxableAmount, total: ours.total } : null;
   return { rows, tariff, tripType: journey.tripType };
+}
+
+type RateRow = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- untyped Supabase rows
+
+/** One supplier's saved prices for a trip, through the website's fare engine: the cost before tax, or why there is none. */
+function priceOnRates(rs: RateRow[], input: { journey: Journey; modelId: string; distanceKm: number | null }, dates: (r: RateRow) => { effective_from: string; effective_to: string | null }) {
+  const { journey } = input;
+  const base = (r: RateRow) => ({ id: String(r.id), ...dates(r), is_active: true, model_id: input.modelId, tax_percent: 0 });
+  const pricing: PricingData = {
+    routeFares: [], permits: [], discounts: [],
+    fareRules: rs.filter((r) => r.trip_type === "round_trip" || r.trip_type === "one_way").map((r) => ({
+      ...base(r), trip_type: r.trip_type, per_km: num(r.per_km), min_km_per_day: num(r.min_km_per_day), min_km_one_way: num(r.min_km_one_way),
+      driver_allowance_per_day: num(r.driver_allowance_per_day), night_allowance: num(r.night_allowance),
+      extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate), extra_hour_rate: r.extra_hour_rate == null ? null : num(r.extra_hour_rate),
+    })),
+    localPackages: rs.filter((r) => r.trip_type === "local" && r.package_price != null).map((r) => ({
+      ...base(r), label: r.package_label ?? `${r.package_hours} hrs / ${r.package_km} km`, hours: num(r.package_hours), km: num(r.package_km), price: num(r.package_price),
+      extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate), extra_hour_rate: r.extra_hour_rate == null ? null : num(r.extra_hour_rate),
+    })),
+    airportFares: rs.filter((r) => r.trip_type === "airport" && r.airport_price != null).flatMap((r) => (["pickup", "drop"] as const).map((direction) => ({
+      ...base(r), id: `${r.id}-${direction}`, airport_code: journey.tripType === "airport" ? journey.airportCode : "", direction,
+      price: num(r.airport_price), included_km: num(r.airport_included_km), extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate),
+    }))),
+  };
+  const fare = calculateFare({ journey, modelId: input.modelId, pricing, distanceKm: input.distanceKm });
+  return fare.kind === "priced"
+    ? { cost: fare.subtotal, detail: fare.lines.map((l) => l.formula ? `${l.label}: ${l.formula}` : l.label).join(" · "), reason: null }
+    : { cost: null, detail: "", reason: fare.reason };
+}
+
+/**
+ * What each of our own drivers would charge for this trip with each of their vehicles of this type, from the prices
+ * on the driver's screen. Priced like vendor rates, before tax. Their prices have no start date, so a trip in the
+ * past is priced on the current ones.
+ */
+export async function compareDriverRates(input: { modelId: string; serviceType: ServiceType; trip: TripForm; distanceKm: number | null }) {
+  const db = serviceClient();
+  const journey = journeyFromTrip(input.serviceType, input.trip) as unknown as Journey;
+  const { data: rates } = await db.from("driver_rates").select("*, vehicle:vehicles!inner(model_id)")
+    .eq("vehicle.model_id", input.modelId).eq("trip_type", journey.tripType).eq("is_active", true);
+  const byVehicle = new Map<string, RateRow[]>();
+  for (const r of rates ?? []) byVehicle.set(`${r.driver_id}:${r.vehicle_id}`, [...(byVehicle.get(`${r.driver_id}:${r.vehicle_id}`) ?? []), r]);
+  return [...byVehicle.values()].map((rs) => ({
+    driverId: String(rs[0]!.driver_id), vehicleId: String(rs[0]!.vehicle_id),
+    ...priceOnRates(rs, { journey, modelId: input.modelId, distanceKm: input.distanceKm }, () => ({ effective_from: "2000-01-01", effective_to: null })),
+  }));
 }

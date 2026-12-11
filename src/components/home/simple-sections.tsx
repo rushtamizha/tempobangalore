@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ChevronDown, ExternalLink, Star } from "lucide-react";
+import { ArrowRight, ChevronDown, ExternalLink, Phone, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
 import { PartnersMarquee } from "./partners-marquee";
@@ -86,14 +86,16 @@ export function SeoDirectory({ section, links }: { section: HomeSection; links: 
 export function ContactCta({ section, site }: { section: HomeSection; site: SiteSettings }) {
   return (
     <section className="container-x py-12">
-      <div className="relative overflow-hidden rounded-[2rem] bg-brand-500 px-6 py-12 text-white sm:px-12">
-        <div className="absolute -top-20 -right-20 size-72 rounded-full bg-white/10" aria-hidden />
-        <div className="relative max-w-2xl">
-          <h2 className="text-3xl font-bold sm:text-4xl">{section.heading}</h2>
-          {section.subheading && <p className="mt-3 text-white/85">{section.subheading}</p>}
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button asChild size="lg" className="bg-white text-brand-700 hover:bg-brand-50"><Link href={section.cta_href ?? "/book"}>{section.cta_label ?? "Start booking"} <ArrowRight aria-hidden /></Link></Button>
-            <Button asChild size="lg" variant="ghost" className="text-white hover:bg-white/10"><a href={`tel:${site.phone.replace(/\s/g, "")}`}>Call {site.phone}</a></Button>
+      {/* The same dark photo band as the reviews, kept as a rounded box so it stays apart from the dark footer. */}
+      <div className="cta-band rounded-[2rem] px-6 py-12 sm:px-12 sm:py-14">
+        <div className="max-w-2xl">
+          <h2 className="text-3xl font-bold text-white sm:text-4xl">{section.heading}</h2>
+          {section.subheading && <p className="mt-3 text-base text-white/80 sm:text-lg">{section.subheading}</p>}
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <Button asChild size="lg" className="h-12 bg-white px-6 text-ink hover:bg-amber-50"><Link href={section.cta_href ?? "/book"}>{section.cta_label ?? "Start booking"} <ArrowRight aria-hidden /></Link></Button>
+            <Button asChild size="lg" variant="ghost" className="h-12 bg-white/[0.07] px-6 text-white ring-1 ring-white/25 backdrop-blur hover:bg-white/15 hover:text-white">
+              <a href={`tel:${site.phone.replace(/\s/g, "")}`}><Phone aria-hidden /> Call {site.phone}</a>
+            </Button>
           </div>
         </div>
       </div>

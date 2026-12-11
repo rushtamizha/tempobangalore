@@ -6,7 +6,7 @@ import type { AdminIdentity } from "@/modules/auth/guard";
 import { can, type Role } from "@/modules/auth/permissions";
 import { indianMobile } from "@/modules/bookings/schemas";
 import { isoToIst, istToISO, journeyFromTrip, tripFromJourney, tripTypeFor, type ServiceType, type TripForm } from "../shared";
-import { compareVendorRates } from "./compare";
+import { compareDriverRates, compareVendorRates } from "./compare";
 import { num } from "./common";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped Supabase rows */
@@ -141,7 +141,7 @@ export async function getBookingWorkspace(id: string, role: Role) {
   const [emails, units, busy, charges, payments, documents, tasks, finance, vendorPayments, vendors, drivers, staff] = await Promise.all([
     db.from("email_outbox").select("id, to_email, subject, status, attempts, last_error, sent_at, created_at").eq("booking_id", id).order("created_at"),
     // Our own vehicles of this type, every vendor's vehicles (vendor roles only), and whatever is assigned now.
-    db.from("vehicles").select("id, registration_no, status, vendor_id, model:vehicle_models(name)")
+    db.from("vehicles").select("id, registration_no, status, vendor_id, driver_id, model:vehicle_models(name)")
       .or([`and(model_id.eq.${b.model_id},vendor_id.is.null)`, ...(seesVendors ? ["vendor_id.not.is.null"] : []), ...(b.vehicle_id ? [`id.eq.${b.vehicle_id}`] : [])].join(","))
       .order("registration_no"),
     db.from("bookings").select("vehicle_id, reference").in("status", ["confirmed", "assigned", "in_progress"]).neq("id", id)
@@ -157,19 +157,26 @@ export async function getBookingWorkspace(id: string, role: Role) {
     db.from("staff_users").select("id, full_name").eq("is_active", true).order("full_name"),
   ]);
   const conflicts = new Map((busy.data ?? []).map((x) => [x.vehicle_id as string, x.reference as string]));
-  // What each vendor would charge for this trip, from their saved rates (vendor roles only).
+  // What each vendor, and each of our own drivers with each of their vehicles, would charge for this trip, from
+  // their saved prices (vendor roles only).
   let vendorPrices: { vendorId: string; cost: number | null; reason: string | null }[] = [];
+  let driverPrices: { driverId: string; vehicleId: string; cost: number | null }[] = [];
   if (seesVendors) {
     try {
       const trip = tripFromJourney(b.journey, b.pickup_address);
       if (!trip.startAt) trip.startAt = isoToIst(b.start_at);
       if (!trip.endAt) trip.endAt = isoToIst(b.end_at);
       const fare = (b.fare_snapshot as { fare?: { kind?: string; distanceKm?: number | null } } | null)?.fare;
-      const cmp = await compareVendorRates({
+      const input = {
         modelId: b.model_id, serviceType: (b.service_type ?? b.trip_type) as ServiceType, trip,
         distanceKm: fare?.kind === "priced" && fare.distanceKm ? Number(fare.distanceKm) : null,
-      });
+      };
+      const [cmp, drivers] = await Promise.all([
+        compareVendorRates(input),
+        compareDriverRates(input).catch((e: unknown) => { console.error("Driver prices unavailable", e instanceof Error ? e.message : e); return []; }),
+      ]);
       vendorPrices = cmp.rows.map((r) => ({ vendorId: r.vendorId, cost: r.cost, reason: r.reason }));
+      driverPrices = drivers.map((r) => ({ driverId: r.driverId, vehicleId: r.vehicleId, cost: r.cost }));
     } catch (e) {
       console.error("Vendor prices unavailable", e instanceof Error ? e.message : e);
     }
@@ -190,6 +197,8 @@ export async function getBookingWorkspace(id: string, role: Role) {
       vendor_id: seesVendors ? ((u.vendor_id as string | null) ?? null) : null,
       model: (u.model as unknown as { name: string } | null)?.name ?? null,
       conflict: conflicts.get(u.id) ?? null,
+      /** The driver who usually drives it (Drivers → their vehicles). */
+      driver_id: (u.driver_id as string | null) ?? null,
     })),
     // Costs the customer doesn't pay are only shown to roles that see vendor costs.
     charges: (charges.data ?? []).filter((c) => seesVendors || c.bill_customer).map((c) => (seesVendors ? c : { ...c, cost_to: "none" })),
@@ -202,6 +211,7 @@ export async function getBookingWorkspace(id: string, role: Role) {
     drivers: drivers.data ?? [],
     staff: staff.data ?? [],
     vendorPrices,
+    driverPrices,
     can: { vendors: seesVendors, finance: seesProfit, billing: can(role, "billing") },
   };
 }

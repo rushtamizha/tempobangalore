@@ -50,6 +50,18 @@ export async function getBillingSettings(): Promise<BillingSettings> {
   return { ...d, ...v, prefixes: { ...d.prefixes, ...v.prefixes }, bank: { ...d.bank, ...v.bank } };
 }
 
+/**
+ * Make these the default terms for new quotations or invoices. The quotation and invoice screens call this when the
+ * owner ticks "use these terms for future ... too", so changing the terms doesn't need a trip to Billing.
+ */
+export async function saveDefaultTerms(key: "quotationTerms" | "invoiceTerms", terms: string[]): Promise<boolean> {
+  const db = serviceClient();
+  const { data: row } = await db.from("settings").select("value").eq("key", "billing").maybeSingle();
+  const value = { ...((row?.value ?? {}) as Record<string, unknown>), [key]: terms };
+  const { error } = await db.from("settings").upsert({ key: "billing", value, is_public: false, updated_at: new Date().toISOString() });
+  return !error;
+}
+
 const text = (max: number) => z.string().trim().max(max);
 const prefix = z.string().trim().min(1, "Required").max(6, "Up to 6 letters").regex(/^[A-Z0-9]+$/, "Capital letters and digits only");
 const lines = z.array(z.string().trim().min(1).max(400)).max(12);

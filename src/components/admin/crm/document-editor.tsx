@@ -3,35 +3,44 @@
 import { useConfirm } from "@/components/admin/confirm";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input, Textarea } from "@/components/ui/input";
 import { DateField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { cancelDocumentAction, createNoteAction, deleteDraftAction, issueDocumentAction, saveDraftAction } from "@/modules/crm/actions/documents";
-import { todayIST } from "@/modules/crm/shared";
+import { termLines, termsError, todayIST } from "@/modules/crm/shared";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { LinesEditor, OfferPriceField, TotalsPreview, offerDiscount, offerFor, type LineValue } from "./lines-editor";
 import { ShareMenu } from "./share-menu";
 import { useCrmAction, useCrmForm } from "./use-crm-form";
 
-export interface DraftValue { docDate: string; lines: LineValue[]; discount: number; notes: string }
+export interface DraftValue { docDate: string; lines: LineValue[]; discount: number; notes: string; terms: string }
 
 /** Edit a draft, then issue it. Issuing numbers the document and locks it for good. */
-export function DraftEditor({ id, bookingId, kindLabel, initial, tax, canBilling }: {
+export function DraftEditor({ id, bookingId, kindLabel, initial, tax, canBilling, showTerms = false, canSaveTerms = false }: {
   id: string; bookingId: string; kindLabel: string; initial: DraftValue; tax: { registered: boolean; rate: number; intraState: boolean }; canBilling: boolean;
+  /** Invoices and proformas: a terms box, starting from the default invoice terms in Billing. */
+  showTerms?: boolean;
+  /** The owner can also make the edited terms the default for new invoices. */
+  canSaveTerms?: boolean;
 }) {
   const f = useCrmForm(initial, "doc");
   const act = useCrmAction();
   const ask = useConfirm();
   const [offer, setOffer] = useState(() => offerFor(initial.lines, initial.discount));
-  const payload = () => ({ id, docDate: f.v.docDate, lines: f.v.lines, discount: f.v.discount, notes: f.v.notes.split("\n").map((x) => x.trim()).filter(Boolean) });
+  const [saveTerms, setSaveTerms] = useState(false);
+  const payload = () => ({
+    id, docDate: f.v.docDate, lines: f.v.lines, discount: f.v.discount, notes: f.v.notes.split("\n").map((x) => x.trim()).filter(Boolean),
+    ...(showTerms ? { terms: termLines(f.v.terms), saveTermsAsDefault: saveTerms || undefined } : {}),
+  });
   const issue = async () => {
     if (f.dirty) { f.setMsg({ ok: false, text: "Save your changes before issuing." }); return; }
     if (!(await ask({ title: `Issue this ${kindLabel.toLowerCase()}?`, description: "It gets the next number and can't be edited afterwards.", confirmLabel: `Issue ${kindLabel.toLowerCase()}` }))) return;
     act.run(() => issueDocumentAction(id), `${kindLabel} issued`);
   };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); f.save(() => saveDraftAction(payload()), "Draft saved"); }} noValidate className="space-y-4 sm:space-y-6">
+    <form onSubmit={(e) => { e.preventDefault(); f.save(() => saveDraftAction(payload()), "Draft saved", () => setSaveTerms(false)); }} noValidate className="space-y-4 sm:space-y-6">
       <Panel title="Draft" description="Amounts are before GST. Change anything, save, then issue.">
         <div className="space-y-4">
           <FormRow label="Document date" htmlFor={f.fid("docDate")} error={f.errors.docDate} help="Decides the financial year in the number.">
@@ -46,6 +55,12 @@ export function DraftEditor({ id, bookingId, kindLabel, initial, tax, canBilling
           <FormRow label="Notes on the document (one per line)" htmlFor={f.fid("notes")}>
             <Textarea id={f.fid("notes")} rows={3} value={f.v.notes} maxLength={2000} onChange={(e) => f.set({ notes: e.target.value })} />
           </FormRow>
+          {showTerms && (
+            <FormRow label="Terms and cancellation policy (one per line)" htmlFor={f.fid("terms")} error={termsError(f.errors)} help={`Printed on this ${kindLabel.toLowerCase()}. Changes here apply to this one only.`}>
+              <Textarea id={f.fid("terms")} rows={4} value={f.v.terms} maxLength={4800} onChange={(e) => f.set({ terms: e.target.value })} />
+            </FormRow>
+          )}
+          {showTerms && canSaveTerms && canBilling && <Checkbox checked={saveTerms} onCheckedChange={setSaveTerms} label="Use these terms for future invoices too" />}
         </div>
       </Panel>
       {act.msg && <Alert tone={act.msg.ok ? "success" : "error"}>{act.msg.text}</Alert>}

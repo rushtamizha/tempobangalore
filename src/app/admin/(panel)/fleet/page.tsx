@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/admin/crm/list-bits";
 import { ListHead } from "@/components/admin/list-ui";
 import { PageTitle } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/misc";
+import { Alert, Badge } from "@/components/ui/misc";
 import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
 import { rupees } from "@/modules/crm/shared";
@@ -24,12 +24,13 @@ const thumb = (url: string) => url.replace("/upload/f_auto,q_auto/", "/upload/f_
 export default async function FleetPage() {
   await requireAdmin("fleet");
   const db = serviceClient();
-  const [{ data: models }, { data: plates }, { data: fares }, { data: locals }, { data: airports }] = await Promise.all([
-    db.from("vehicle_models").select("id, name, seats, availability, category:vehicle_categories(name), images:vehicle_images(url, sort_order)").order("sort_order"),
+  const [{ data: models }, { data: plates }, { data: fares }, { data: locals }, { data: airports }, { data: categories }] = await Promise.all([
+    db.from("vehicle_models").select("id, name, seats, availability, category_id, category:vehicle_categories(name), images:vehicle_images(url, sort_order)").order("sort_order"),
     db.from("vehicles").select("model_id, status").is("vendor_id", null),
     db.from("fare_rules").select("model_id, trip_type, per_km").eq("is_active", true),
     db.from("local_packages").select("model_id, price").eq("is_active", true),
     db.from("airport_fares").select("model_id, price").eq("is_active", true),
+    db.from("vehicle_categories").select("id, name").eq("is_published", true).order("sort_order"),
   ]);
   const of = <T extends { model_id: string }>(rows: T[] | null, id: string) => ((rows ?? []) as T[]).filter((r) => r.model_id === id);
   const low = (xs: number[]) => (xs.length ? Math.min(...xs) : null);
@@ -48,10 +49,21 @@ export default async function FleetPage() {
     return { id: m.id as string, name: m.name as string, seats: m.seats as number, category: m.category?.name as string | undefined, availability: m.availability as string, cover, plates: own.length, prices };
   });
 
+  // Published categories with no vehicle on the website: the site lists them with fares on request (src/modules/content/fleet.ts).
+  const waiting = ((categories ?? []) as { id: string; name: string }[])
+    .filter((c) => !((models ?? []) as any[]).some((m) => m.category_id === c.id && m.availability !== "hidden"))
+    .map((c) => c.name);
+  const names = waiting.length > 1 ? `${waiting.slice(0, -1).join(", ")} and ${waiting.at(-1)}` : waiting[0];
+
   return (
     <div>
       <PageTitle title="Our vehicles" count={rows.length} description="Each vehicle type on the website: details, photos, your number plates and the prices for every kind of trip."
         actions={<Button asChild size="sm" className="h-10"><Link href="/admin/fleet/new"><Plus aria-hidden /> Add vehicle</Link></Button>} />
+      {names && (
+        <Alert tone="info" className="mb-4">
+          {names} {waiting.length > 1 ? "have" : "has"} no vehicles yet. The website shows {waiting.length > 1 ? "them" : "it"} with fares on request and takes trip enquiries for {waiting.length > 1 ? "them" : "it"}. To show seats and fares there, use Add vehicle and choose the category.
+        </Alert>
+      )}
       <div className="overflow-hidden rounded-2xl border border-line bg-white">
         {rows.length ? (
           <div className="md:px-3 md:pt-3 md:pb-2">

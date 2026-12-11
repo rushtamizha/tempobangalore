@@ -156,6 +156,21 @@ const normalise = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-
 const localDate = (local: string) => local.slice(0, 10);
 
 /** Pick the rule effective on the given date: active, within its window, latest effective_from wins. */
+/**
+ * The local packages the booking forms offer: every hours and km pair that at least one vehicle has a live price for,
+ * shortest first. Rows that are switched off or whose price ended before `today` don't count.
+ */
+export function packageChoices(rows: Pick<LocalPackage, "hours" | "km" | "is_active" | "effective_to">[], today: string) {
+  const seen = new Map<string, { label: string; hours: number; km: number }>();
+  for (const r of rows) {
+    const hours = Number(r.hours), km = Number(r.km);
+    if (!r.is_active || (r.effective_to && r.effective_to < today) || !(hours > 0) || !(km > 0)) continue;
+    const key = `${hours}-${km}`;
+    if (!seen.has(key)) seen.set(key, { label: `${hours} ${hours === 1 ? "hr" : "hrs"} / ${km} km`, hours, km });
+  }
+  return [...seen.values()].sort((a, b) => a.hours - b.hours || a.km - b.km);
+}
+
 export function pickEffective<T extends Effective>(rows: T[], onDate: string): T | undefined {
   return rows
     .filter((r) => r.is_active && r.effective_from <= onDate && (!r.effective_to || r.effective_to >= onDate))

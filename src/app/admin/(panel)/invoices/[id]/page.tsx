@@ -11,6 +11,7 @@ import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
 import { deleteDocumentAction } from "@/modules/crm/actions/documents";
 import { computeTotals, type DocData } from "@/modules/crm/documents/model";
+import { getBillingSettings } from "@/modules/crm/server/billing";
 import { DOC_KIND_LABEL, rupees } from "@/modules/crm/shared";
 
 export const metadata = { title: "Document" };
@@ -29,6 +30,10 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   ]);
   const data = d.data as DocData;
   const label = DOC_KIND_LABEL[d.kind] ?? "Document";
+  // Invoices and proformas print the invoice terms. Until staff save the draft's terms box, issuing uses the current
+  // defaults, so the box shows those.
+  const showTerms = d.status === "draft" && (d.kind === "invoice" || d.kind === "proforma");
+  const terms = showTerms && !data.termsEdited ? (await getBillingSettings()).invoiceTerms : data.terms ?? [];
   const canBilling = can(admin.role, "billing");
   const t = computeTotals(data.lines, data.discount, data.tax);
   // Drafts are deleted from the editor below. Issued and cancelled ones only by the owner, to free space.
@@ -47,10 +52,10 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         ) : undefined} />
 
       {d.status === "draft" ? (
-        <DraftEditor id={d.id} bookingId={d.booking.id} kindLabel={label} canBilling={canBilling}
+        <DraftEditor id={d.id} bookingId={d.booking.id} kindLabel={label} canBilling={canBilling} showTerms={showTerms} canSaveTerms={can(admin.role, "system")}
           tax={{ registered: data.tax.registered, rate: data.tax.rate, intraState: data.tax.intraState }}
           initial={{
-            docDate: d.doc_date, discount: Number(data.discount ?? 0), notes: (data.notes ?? []).join("\n"),
+            docDate: d.doc_date, discount: Number(data.discount ?? 0), notes: (data.notes ?? []).join("\n"), terms: terms.join("\n"),
             lines: data.lines.map((l) => ({ label: l.label, detail: l.detail ?? "", qty: l.qty ?? null, rate: l.rate ?? null, amount: Number(l.amount) })),
           }} />
       ) : (

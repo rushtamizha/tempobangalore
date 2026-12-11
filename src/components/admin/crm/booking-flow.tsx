@@ -47,7 +47,8 @@ export type FlowStep =
   | { key: "final_invoice" }
   | { key: "balance"; due: number }
   | { key: "pay_vendor"; vendorId: string; vendorName: string; owed: number; paid: number }
-  | { key: "pay_driver"; driverId: string; driverName: string }
+  /** owed: the driver's price for this trip from their saved prices, when they have one. */
+  | { key: "pay_driver"; driverId: string; driverName: string; owed: number | null }
   | { key: "close"; profit: number | null; revenue: number | null; costs: number | null };
 
 export interface FlowContext {
@@ -58,10 +59,12 @@ export interface FlowContext {
   /** The business UPI ID and account name from Billing details (empty when none is saved). */
   upi: { id: string; name: string };
   canVendors: boolean;
-  vehicles: { id: string; registration_no: string; vendor_id: string | null; conflict: string | null }[];
+  vehicles: { id: string; registration_no: string; vendor_id: string | null; conflict: string | null; driver_id: string | null }[];
   drivers: { id: string; full_name: string; phone: string; vendor_id: string | null }[];
   vendors: { id: string; name: string }[];
   vendorPrices: { vendorId: string; cost: number | null }[];
+  /** What each of our own drivers charges for this trip with each of their vehicles (Drivers → their prices). */
+  driverPrices: { driverId: string; vehicleId: string; cost: number | null }[];
 }
 
 type Done = { title: string; text?: string; share?: Shared };
@@ -131,7 +134,7 @@ function StepForm({ step, ctx, onDone }: { step: FlowStep; ctx: FlowContext; onD
     case "start": return <StartTrip ctx={ctx} startKm={step.startKm} onDone={onDone} />;
     case "complete": return <CompleteTrip ctx={ctx} step={step} onDone={onDone} />;
     case "pay_vendor": return <PayPartner ctx={ctx} who="vendor" id={step.vendorId} name={step.vendorName} owed={step.owed} paid={step.paid} onDone={onDone} />;
-    case "pay_driver": return <PayPartner ctx={ctx} who="driver" id={step.driverId} name={step.driverName} owed={null} paid={0} onDone={onDone} />;
+    case "pay_driver": return <PayPartner ctx={ctx} who="driver" id={step.driverId} name={step.driverName} owed={step.owed} paid={0} onDone={onDone} />;
     case "close": return <CloseBooking ctx={ctx} step={step} onDone={onDone} />;
   }
 }
@@ -351,6 +354,7 @@ function AssignVehicle({ ctx, current, onDone }: { ctx: FlowContext; current: As
   const [driverId, setDriverId] = useState(current.driverId ?? "");
   const [driverName, setDriverName] = useState(current.driverId ? "" : current.driverName);
   const [driverPhone, setDriverPhone] = useState(current.driverId ? "" : current.driverPhone);
+  const [vehicleByHand, setVehicleByHand] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const act = useCrmAction();
   const own = supplier === "own";
@@ -358,8 +362,25 @@ function AssignVehicle({ ctx, current, onDone }: { ctx: FlowContext; current: As
   const drivers = ctx.drivers.filter((d) => (own ? !d.vendor_id : d.vendor_id === vendorId));
   const pickedVehicle = vehicles.some((v) => v.id === vehicleId) ? vehicleId : "";
   const pickedDriver = drivers.some((d) => d.id === driverId) ? driverId : "";
+  // Choosing a driver fills in the vehicle they usually drive (Drivers → their vehicles), unless a vehicle was picked
+  // here by hand. Choosing a vehicle fills in its usual driver when no driver is chosen yet.
+  const vehiclesOf = (id: string) => vehicles.filter((v) => v.driver_id === id);
+  const usualDriver = (id: string | null) => (id ? ctx.drivers.find((d) => d.id === id)?.full_name : undefined);
+  const pickDriver = (id: string) => {
+    setDriverId(id);
+    const theirs = vehiclesOf(id);
+    const car = theirs.find((v) => !v.conflict) ?? theirs[0];
+    if (car && !vehicleByHand) setVehicleId(car.id);
+  };
+  const pickVehicle = (id: string) => {
+    setVehicleId(id); setVehicleByHand(true);
+    const usual = vehicles.find((v) => v.id === id)?.driver_id;
+    if (usual && !pickedDriver && drivers.some((d) => d.id === usual)) setDriverId(usual);
+  };
+  // Our own driver's price for this trip with the chosen vehicle, from the prices on their screen.
+  const driverPrice = own && pickedDriver && pickedVehicle ? ctx.driverPrices.find((p) => p.driverId === pickedDriver && p.vehicleId === pickedVehicle)?.cost ?? null : null;
   const pickVendor = (id: string) => {
-    setVendorId(id); setVehicleId(""); setDriverId("");
+    setVendorId(id); setVehicleId(""); setDriverId(""); setVehicleByHand(false);
     const price = ctx.vendorPrices.find((p) => p.vendorId === id)?.cost;
     if (price != null) setVendorCost(String(price));
   };
@@ -379,7 +400,7 @@ function AssignVehicle({ ctx, current, onDone }: { ctx: FlowContext; current: As
       {ctx.canVendors && (
         <div role="group" aria-label="Who supplies the vehicle" className="inline-flex rounded-xl bg-surface p-1">
           {([["own", "Our vehicle"], ["vendor", "Vendor's vehicle"]] as const).map(([k, l]) => (
-            <button key={k} type="button" aria-pressed={supplier === k} onClick={() => { setSupplier(k); setVehicleId(""); setDriverId(""); setErrors({}); }}
+            <button key={k} type="button" aria-pressed={supplier === k} onClick={() => { setSupplier(k); setVehicleId(""); setDriverId(""); setVehicleByHand(false); setErrors({}); }}
               className={cn("rounded-lg px-4 py-2 text-sm font-semibold", supplier === k ? "bg-white text-brand-600 ring-1 ring-line" : "text-muted hover:text-ink")}>{l}</button>
           ))}
         </div>
@@ -396,8 +417,11 @@ function AssignVehicle({ ctx, current, onDone }: { ctx: FlowContext; current: As
           </>
         )}
         <FormRow label="Vehicle" htmlFor="fl-vehicle" error={errors.vehicleId} required>
-          <Select id="fl-vehicle" value={pickedVehicle || NEW} onValueChange={setVehicleId}
-            options={[...vehicles.map((v) => ({ value: v.id, label: v.registration_no, hint: v.conflict ? `Busy on ${v.conflict}` : undefined })), { value: NEW, label: "Type the number plate" }]} />
+          <Select id="fl-vehicle" value={pickedVehicle || NEW} onValueChange={pickVehicle}
+            options={[...vehicles.map((v) => {
+              const usual = usualDriver(v.driver_id);
+              return { value: v.id, label: v.registration_no, hint: v.conflict ? `Busy on ${v.conflict}` : usual ? `Usually driven by ${usual}` : undefined };
+            }), { value: NEW, label: "Type the number plate" }]} />
         </FormRow>
         {!pickedVehicle && (
           <FormRow label="Number plate" htmlFor="fl-reg" error={errors.vehicleReg} required>
@@ -405,9 +429,14 @@ function AssignVehicle({ ctx, current, onDone }: { ctx: FlowContext; current: As
           </FormRow>
         )}
         <FormRow label="Driver" htmlFor="fl-driver" error={errors.driverId} required>
-          <Select id="fl-driver" value={pickedDriver || NEW} onValueChange={setDriverId}
-            options={[...drivers.map((d) => ({ value: d.id, label: d.full_name, hint: d.phone })), { value: NEW, label: own ? "Add a new driver" : "Type the driver's details" }]} />
+          <Select id="fl-driver" value={pickedDriver || NEW} onValueChange={pickDriver}
+            options={[...drivers.map((d) => ({ value: d.id, label: d.full_name, hint: [d.phone, vehiclesOf(d.id)[0]?.registration_no].filter(Boolean).join(" · ") })), { value: NEW, label: own ? "Add a new driver" : "Type the driver's details" }]} />
         </FormRow>
+        {driverPrice != null && (
+          <p className="text-sm text-muted sm:col-span-2">
+            {drivers.find((d) => d.id === pickedDriver)?.full_name}&apos;s price for this trip is <span className="font-semibold text-ink tabular-nums">{rupees(driverPrice)}</span>, from the prices saved on their screen.
+          </p>
+        )}
         {!pickedDriver && (
           <>
             <FormRow label="Driver's name" htmlFor="fl-dname" error={errors.driverName} required>

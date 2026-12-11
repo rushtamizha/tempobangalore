@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { saveSettings } from "@/modules/admin/actions";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
-import type { BookingSettings, SiteSettings } from "@/modules/content/types";
+import type { SiteSettings } from "@/modules/content/types";
 import { Switch } from "@/components/ui/checkbox";
-import { Repeater, TagsInput } from "./fields";
+import { TagsInput } from "./fields";
 import { ActionBar, FormRow, Panel, SaveStatus } from "./ui";
 import { ImagePicker } from "./image-picker";
 
 /** Save one settings group; `current` is the payload as it stands, compared with the last saved one. */
-function useSaver(key: "site" | "booking", initial: unknown, current: unknown) {
+function useSaver(key: "site", initial: unknown, current: unknown) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string; errors?: Record<string, string> } | null>(null);
   const [pending, start] = useTransition();
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
@@ -98,32 +98,6 @@ export function SiteSettingsForm({ initial }: { initial: SiteSettings }) {
       </Panel>
       <ActionBar>
         <Button type="submit" loading={pending} className="max-sm:flex-1">Save business settings</Button>
-        <SaveStatus dirty={dirty} msg={msg} />
-      </ActionBar>
-    </form>
-  );
-}
-
-export function BookingSettingsForm({ initial }: { initial: BookingSettings }) {
-  const [s, setS] = useState(initial);
-  const { msg, pending, save, dirty } = useSaver("booking", initial, s);
-  return (
-    <form onSubmit={(ev) => { ev.preventDefault(); save(); }} className="space-y-4 sm:space-y-6">
-      <Panel title="Booking rules" description="Limits and local packages offered in the public booking form." bodyClassName="space-y-5">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <L label="Minimum notice (hours)"><Input type="number" value={s.minLeadHours} onChange={(x) => setS({ ...s, minLeadHours: Number(x.target.value) })} /></L>
-        <L label="Max advance booking (days)"><Input type="number" value={s.maxAdvanceDays} onChange={(x) => setS({ ...s, maxAdvanceDays: Number(x.target.value) })} /></L>
-        <L label="Max trip length (days)"><Input type="number" value={s.maxTripDays} onChange={(x) => setS({ ...s, maxTripDays: Number(x.target.value) })} /></L>
-      </div>
-      <p className="text-xs text-muted">Note: the public form also enforces the built-in limits (3 h notice, 365 days, 30-day trips); adjust src/modules/bookings/schemas.ts if you need wider bounds.</p>
-      <div>
-        <p className="mb-2 text-[13px] font-semibold text-ink/85">Local packages offered in the booking form</p>
-        <Repeater f={{ name: "localPackages", label: "Packages", type: "repeater", sub: [{ name: "label", label: "Label", type: "text" }, { name: "hours", label: "Hours", type: "number" }, { name: "km", label: "Km", type: "number" }] }}
-          value={s.localPackages as unknown as Record<string, unknown>[]} onChange={(v) => setS({ ...s, localPackages: v as BookingSettings["localPackages"] })} options={{}} />
-      </div>
-      </Panel>
-      <ActionBar>
-        <Button type="submit" loading={pending} className="max-sm:flex-1">Save booking rules</Button>
         <SaveStatus dirty={dirty} msg={msg} />
       </ActionBar>
     </form>

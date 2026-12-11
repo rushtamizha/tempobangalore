@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { serviceClient } from "@/lib/supabase/admin";
-import { requireAdmin } from "@/modules/auth/guard";
+import { requireAdmin, type AdminIdentity } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
 import { audit } from "@/modules/admin/audit";
 import { computeTotals, documentSeries } from "../documents/model";
-import { customerSchema, tripFormSchema } from "../schemas";
-import { getBillingSettings } from "../server/billing";
+import { customerSchema, termsSchema, tripFormSchema } from "../schemas";
+import { getBillingSettings, saveDefaultTerms } from "../server/billing";
 import { createStaffBooking, normalisePhone, upsertLead } from "../server/bookings";
 import { dbError, fail, invalid, nextNumber, refreshBooking, releaseNumber, type Result } from "../server/common";
 import { SERVICE_TYPES, isoToIst, tripFromJourney, type ServiceType, type TripForm, tripFormFrom } from "../shared";
@@ -36,8 +36,26 @@ const quotationSchema = z.object({
   discount: z.coerce.number().min(0).max(10_000_000),
   validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
   notes: z.string().trim().max(2000).default(""),
+  /** The terms printed on this quotation. The form starts them from the default quotation terms in Billing. */
+  terms: termsSchema.optional(),
+  /** The owner can make these terms the default for new quotations from the same screen. */
+  saveTermsAsDefault: z.boolean().optional(),
   isTest: z.boolean(),
 }).strict();
+
+/** A quotation's own terms live in its trip data. Quotations saved before that print the current default terms. */
+const termsOf = (trip: unknown): string[] | null => {
+  const t = (trip as { terms?: unknown } | null)?.terms;
+  return Array.isArray(t) ? t.map(String) : null;
+};
+
+/** "Use these terms for future quotations too": the owner only, because the defaults belong to Billing. */
+async function keepTermsAsDefault(admin: AdminIdentity, v: { terms?: string[]; saveTermsAsDefault?: boolean }) {
+  if (!v.saveTermsAsDefault || !v.terms || !can(admin.role, "system")) return;
+  if (!(await saveDefaultTerms("quotationTerms", v.terms))) return;
+  await audit(admin, "update", "settings", "billing", { quotationTerms: v.terms });
+  revalidatePath("/admin/billing");
+}
 
 /** Save a quotation. It gets its number when first saved; prices include GST when the business is registered. */
 export async function saveQuotationAction(raw: unknown): Promise<Result> {
@@ -55,7 +73,7 @@ export async function saveQuotationAction(raw: unknown): Promise<Result> {
   const fields = {
     enquiry_id: v.enquiryId, lead_id: leadId, customer_name: v.customer.name, customer_phone: normalisePhone(v.customer.phone),
     customer_email: v.customer.email || null, service_type: v.serviceType, model_id: v.modelId,
-    trip: { ...v.trip, company: v.customer.company, address: v.customer.address, gstin: v.customer.gstin },
+    trip: { ...v.trip, company: v.customer.company, address: v.customer.address, gstin: v.customer.gstin, ...(v.terms ? { terms: v.terms } : {}) } as Record<string, unknown>,
     lines: v.lines, discount: v.discount, taxable: t.taxable, gst_rate: rate, tax: t.cgst + t.sgst + t.igst, total: t.total,
     valid_until: v.validUntil, notes: v.notes || null, is_test: v.isTest,
   };
@@ -63,19 +81,21 @@ export async function saveQuotationAction(raw: unknown): Promise<Result> {
     const { data: cur } = await db.from("quotations").select("status, lines, discount, valid_until, notes, trip, model_id, service_type, booking_id").eq("id", v.id).maybeSingle();
     if (!cur) return fail("Quotation not found.");
     if (cur.status === "accepted") return fail("This quotation is accepted and turned into a booking. Make a new quotation for changes.");
+    if (!v.terms && termsOf(cur.trip)) fields.trip.terms = termsOf(cur.trip);
     // A change the customer hasn't seen puts a sent (or answered) quotation back to Draft until it is sent again.
     const seen = (q: { lines: unknown; discount: unknown; valid_until: unknown; notes: unknown; trip: unknown; model_id: unknown; service_type: unknown }) => {
       const tr = tripFormFrom(q.trip);
       return JSON.stringify([
         ((q.lines ?? []) as { label: string; detail?: string; amount: number }[]).map((l) => [l.label, l.detail ?? "", Number(l.amount)]),
         Number(q.discount ?? 0), q.valid_until ?? null, q.notes ?? null, q.model_id ?? null, q.service_type,
-        [tr.pickup, tr.destination, tr.startAt, tr.endAt, tr.passengers],
+        [tr.pickup, tr.destination, tr.startAt, tr.endAt, tr.passengers], termsOf(q.trip) ?? settings.quotationTerms,
       ]);
     };
     const backToDraft = seen(cur) !== seen(fields) && ["sent", "rejected", "expired"].includes(cur.status);
     const { error } = await db.from("quotations").update({ ...fields, ...(backToDraft ? { status: "draft" } : {}) }).eq("id", v.id);
     if (error) return fail("Could not save the quotation.");
     await audit(admin, "update", "quotations", v.id, { total: t.total, backToDraft });
+    await keepTermsAsDefault(admin, v);
     revalidatePath(`/admin/quotations/${v.id}`);
     revalidatePath("/admin/quotations");
     refreshBooking(cur.booking_id);
@@ -91,6 +111,7 @@ export async function saveQuotationAction(raw: unknown): Promise<Result> {
   if (error || !data) return fail("Could not save the quotation.");
   if (v.enquiryId) await db.from("enquiries").update({ status: "quoted" }).eq("id", v.enquiryId).in("status", ["new", "contacted"]);
   await audit(admin, "create", "quotations", data.id, { number, total: t.total });
+  await keepTermsAsDefault(admin, v);
   revalidatePath("/admin/quotations");
   return { ok: true, id: data.id };
 }
@@ -148,6 +169,8 @@ const leadQuoteSchema = z.object({
   offer: z.coerce.number().min(0, "Can't be negative").max(10_000_000, "Too large").nullable(),
   validDays: z.coerce.number().int().min(1).max(90),
   notes: z.string().trim().max(2000).default(""),
+  terms: termsSchema.optional(),
+  saveTermsAsDefault: z.boolean().optional(),
 }).strict();
 
 /**
@@ -186,7 +209,7 @@ export async function createLeadQuotationAction(raw: unknown): Promise<Result<{ 
     modelId: v.modelId, trip,
     lines: v.lines.map((l) => ({ label: l.label, detail: "", amount: l.amount })),
     discount: v.offer != null ? Math.round((subtotal - v.offer) * 100) / 100 : 0,
-    validUntil, notes: v.notes, isTest: Boolean(e.is_test),
+    validUntil, notes: v.notes, terms: v.terms, saveTermsAsDefault: v.saveTermsAsDefault, isTest: Boolean(e.is_test),
   });
   if (!saved.ok) return saved;
   if (!saved.id) return fail("Could not save the quotation.");
@@ -201,10 +224,14 @@ export async function createLeadQuotationAction(raw: unknown): Promise<Result<{ 
 
 const bookingQuoteSchema = leadQuoteSchema.omit({ enquiryId: true }).extend({ bookingId: id });
 
+/** Bookings that can still get a quotation: requests, and confirmed bookings whose trip hasn't started. */
+const QUOTABLE = ["pending_confirmation", "confirmed", "assigned"];
+
 /**
- * "Create quotation" on a booking that is still a request (Quoted tab). Same form as on a lead; the customer and trip
- * come from the booking. The quotation is linked to the booking, its total becomes the booking's price (and the
- * vehicle, if staff changed it), and the WhatsApp message and PDF link come back.
+ * "Create quotation" on a booking. Same form as on a lead; the customer and trip come from the booking. The quotation
+ * is linked to the booking, its total becomes the booking's price (and the vehicle, if staff changed it), and the
+ * WhatsApp message and PDF link come back. A request's quotation is saved as sent (the booking shows under Quoted);
+ * a booking that is already confirmed has the customer's yes, so its quotation is saved as accepted.
  */
 export async function createBookingQuotationAction(raw: unknown): Promise<Result<{ number: string; total: number; url: string; message: string; phone: string }>> {
   await requireAdmin("crm");
@@ -216,10 +243,13 @@ export async function createBookingQuotationAction(raw: unknown): Promise<Result
   if (v.offer != null && v.offer > subtotal) return fail("The offer price is more than the amount.", { offer: "More than the amount" });
   const db = serviceClient();
   const { data: b } = await db.from("bookings")
-    .select("id, status, enquiry_id, model_id, service_type, trip_type, journey, pickup_address, passenger_count, start_at, end_at, is_test, guest_name, guest_phone, contact_email, lead:guest_leads(full_name, phone, email, company, billing_address, gstin)")
+    .select("id, status, quotation_id, enquiry_id, model_id, service_type, trip_type, journey, pickup_address, passenger_count, start_at, end_at, is_test, guest_name, guest_phone, contact_email, lead:guest_leads(full_name, phone, email, company, billing_address, gstin)")
     .eq("id", v.bookingId).maybeSingle();
   if (!b) return fail("Booking not found.");
-  if (b.status !== "pending_confirmation") return fail("This booking has gone past the quotation. Change its price under Details instead.");
+  if (!QUOTABLE.includes(b.status)) {
+    return fail(b.status === "cancelled" || b.status === "declined" ? "This booking is closed." : "This trip has started. Change its price under Details instead.");
+  }
+  if (b.quotation_id) return fail("This booking already has a quotation. Reload the page to send it.");
   const lead = b.lead as unknown as { full_name: string; phone: string; email: string | null; company: string | null; billing_address: string | null; gstin: string | null } | null;
   const journey = (b.journey ?? null) as Record<string, unknown> | null;
   const trip: TripForm = {
@@ -241,11 +271,12 @@ export async function createBookingQuotationAction(raw: unknown): Promise<Result
     modelId: v.modelId, trip,
     lines: v.lines.map((l) => ({ label: l.label, detail: "", amount: l.amount })),
     discount: v.offer != null ? Math.round((subtotal - v.offer) * 100) / 100 : 0,
-    validUntil, notes: v.notes, isTest: Boolean(b.is_test),
+    validUntil, notes: v.notes, terms: v.terms, saveTermsAsDefault: v.saveTermsAsDefault, isTest: Boolean(b.is_test),
   });
   if (!saved.ok) return saved;
   if (!saved.id) return fail("Could not save the quotation.");
-  const { data: q } = await db.from("quotations").update({ status: "sent", booking_id: b.id }).eq("id", saved.id).select("number, total").single();
+  const status = b.status === "pending_confirmation" ? "sent" : "accepted";
+  const { data: q } = await db.from("quotations").update({ status, booking_id: b.id }).eq("id", saved.id).select("number, total").single();
   const { error } = await db.from("bookings").update({
     quotation_id: saved.id, customer_total: q?.total ?? null, ...(v.modelId !== b.model_id ? { model_id: v.modelId } : {}),
   }).eq("id", b.id);

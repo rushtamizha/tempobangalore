@@ -102,6 +102,8 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
       ].filter(Boolean),
       gst: { registered: billing.gstRegistered, rate: billing.gstRate },
       validDays: billing.quoteValidDays || 7,
+      terms: billing.quotationTerms,
+      canSaveTerms: can(admin.role, "system"),
     };
   }
   const openQuote = [...(quotes ?? [])].reverse().find((q) => ["draft", "sent", "accepted"].includes(q.status));

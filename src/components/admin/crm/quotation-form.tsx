@@ -11,7 +11,7 @@ import { DateField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { convertQuotationAction, deleteQuotationAction, saveQuotationAction, setQuotationStatusAction } from "@/modules/crm/actions/quotations";
-import { type ServiceType, type TripForm } from "@/modules/crm/shared";
+import { termLines, termsError, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { LinesEditor, OfferPriceField, TotalsPreview, offerDiscount, offerFor, type LineValue } from "./lines-editor";
 import { ShareMenu } from "./share-menu";
@@ -28,22 +28,29 @@ export interface QuotationValue {
   discount: number;
   validUntil: string;
   notes: string;
+  /** The terms box, one term per line. It starts from the default quotation terms in Billing. */
+  terms: string;
   isTest: boolean;
 }
 
 const NONE = "none";
 
-export function QuotationForm({ id, initial, locked, models, airports, packages, gst }: {
+export function QuotationForm({ id, initial, locked, models, airports, packages, gst, canSaveTerms = false }: {
   id: string | null; initial: QuotationValue; locked: boolean; models: { id: string; name: string; seats: number }[];
   airports: Airport[]; packages: LocalPackage[]; gst: { registered: boolean; rate: number };
+  /** The owner can also make the edited terms the default for new quotations. */
+  canSaveTerms?: boolean;
 }) {
   const f = useCrmForm(initial, "qt");
   const [offer, setOffer] = useState(() => offerFor(initial.lines, initial.discount));
+  const [saveTerms, setSaveTerms] = useState(false);
   const { v, set, errors } = f;
   return (
     <form noValidate className="space-y-4 sm:space-y-6" onSubmit={(e) => {
       e.preventDefault();
-      f.save(() => saveQuotationAction({ id, ...v }), id ? "Saved. Send it from Send and follow up." : "Quotation created", (r) => (id ? f.router.refresh() : f.router.replace(`/admin/quotations/${r.id}`)));
+      f.save(() => saveQuotationAction({ id, ...v, terms: termLines(v.terms), saveTermsAsDefault: saveTerms || undefined }),
+        id ? "Saved. Send it from Send and follow up." : "Quotation created",
+        (r) => { setSaveTerms(false); if (id) f.router.refresh(); else f.router.replace(`/admin/quotations/${r.id}`); });
     }}>
       <fieldset disabled={locked} className="min-w-0 space-y-4 sm:space-y-6">
         <Panel title="Customer" description="Found by mobile number. A new number adds a new customer.">
@@ -77,6 +84,10 @@ export function QuotationForm({ id, initial, locked, models, airports, packages,
             <FormRow label="Notes on the quotation (one per line)" htmlFor="qt-notes" help="For example: includes driver, fuel and AC.">
               <Textarea id="qt-notes" rows={3} value={v.notes} maxLength={2000} onChange={(e) => set({ notes: e.target.value })} />
             </FormRow>
+            <FormRow label="Terms and cancellation policy (one per line)" htmlFor="qt-terms" error={termsError(errors)} help="Printed on this quotation. Changes here apply to this quotation only.">
+              <Textarea id="qt-terms" rows={4} value={v.terms} maxLength={4800} onChange={(e) => set({ terms: e.target.value })} />
+            </FormRow>
+            {canSaveTerms && !locked && <Checkbox checked={saveTerms} onCheckedChange={setSaveTerms} label="Use these terms for future quotations too" />}
             {!id && <Checkbox checked={v.isTest} onCheckedChange={(c) => set({ isTest: c })} label="This is a test quotation" />}
           </div>
         </Panel>

@@ -73,7 +73,7 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
   bookingId: string;
   initial: BookingFormValue;
   can: { vendors: boolean; finance: boolean; billing: boolean };
-  vehicles: { id: string; registration_no: string; status: string; vendor_id: string | null; model: string | null; conflict: string | null }[];
+  vehicles: { id: string; registration_no: string; status: string; vendor_id: string | null; model: string | null; conflict: string | null; driver_id: string | null }[];
   vendors: { id: string; name: string; phone?: string | null; whatsapp?: string | null }[];
   drivers: { id: string; full_name: string; phone: string; vendor_id: string | null }[];
   websiteFare: number | null;
@@ -193,7 +193,12 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
           {vehicleChoices.length > 0 && (
             <FormRow label={ownVehicle ? "Our vehicle" : "Vendor's vehicle"} htmlFor={f.fid("vehicleId")} error={e.vehicleId}
               help={ownVehicle ? "Vehicles busy on an overlapping trip can't be picked." : "From the vendor's page. Busy ones can't be picked."}>
-              <Select id={f.fid("vehicleId")} value={v.vehicleId ?? NONE} onValueChange={(x) => set({ vehicleId: x === NONE ? null : x, vehicleReg: "" })}
+              <Select id={f.fid("vehicleId")} value={v.vehicleId ?? NONE} onValueChange={(x) => {
+                const car = vehicleChoices.find((y) => y.id === x);
+                // Its usual driver, when no driver is filled in yet.
+                const usual = car?.driver_id && !v.driverId && !v.driverName.trim() ? driverChoices.find((d) => d.id === car.driver_id) : undefined;
+                set({ vehicleId: car ? car.id : null, vehicleReg: "", ...(usual ? { driverId: usual.id, driverName: usual.full_name, driverPhone: usual.phone } : {}) });
+              }}
                 options={[{ value: NONE, label: ownVehicle ? "Not chosen yet" : "Not in the list: type the number" }, ...vehicleChoices.map((x) => ({
                   value: x.id, label: x.registration_no, disabled: Boolean(x.conflict) || x.status !== "active",
                   hint: x.conflict ? `Busy: ${x.conflict}` : x.status !== "active" ? x.status : x.model ?? "Available",
@@ -209,7 +214,9 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
           <FormRow label="Driver" htmlFor={f.fid("driverId")} error={e.driverId}>
             <Select id={f.fid("driverId")} value={v.driverId ?? NONE} onValueChange={(x) => {
               const d = drivers.find((y) => y.id === x);
-              set({ driverId: d ? d.id : null, driverName: d?.full_name ?? "", driverPhone: d?.phone ?? "" });
+              // The vehicle they usually drive, when no vehicle is filled in yet and it is free.
+              const car = d && !v.vehicleId && !v.vehicleReg.trim() ? vehicleChoices.find((y) => y.driver_id === d.id && !y.conflict && y.status === "active") : undefined;
+              set({ driverId: d ? d.id : null, driverName: d?.full_name ?? "", driverPhone: d?.phone ?? "", ...(car ? { vehicleId: car.id, vehicleReg: "" } : {}) });
             }} options={[{ value: NONE, label: "Type the driver's details" }, ...driverChoices.map((d) => ({ value: d.id, label: d.full_name, hint: d.phone }))]} />
           </FormRow>
           {!v.driverId && (

@@ -24,8 +24,7 @@ insert into settings (key, value, is_public) values
   "cancellationTerms": "Free cancellation up to 48 hours before pickup. Cancellations within 48 hours may attract a charge of up to one day''s minimum fare. Final terms are confirmed with your booking.",
   "defaultInclusions": ["Driver bata (as per fare)", "Fuel", "Vehicle cleaning"],
   "defaultExclusions": ["Toll charges", "Parking fees", "State permit (unless stated)", "Driver night allowance (unless stated)"]
-}', true),
-('booking', '{"minLeadHours": 3, "maxAdvanceDays": 365, "maxTripDays": 30, "localPackages": [{"label": "4 hrs / 40 km", "hours": 4, "km": 40}, {"label": "8 hrs / 80 km", "hours": 8, "km": 80}, {"label": "12 hrs / 120 km", "hours": 12, "km": 120}]}', true);
+}', true);
 
 insert into vehicle_categories (slug, name, short_description, description, seat_range, image_url, is_published, sort_order) values
 ('tempo-traveller', 'Tempo Traveller', 'Spacious, comfortable group travel for 12 to 26 passengers.',

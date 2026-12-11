@@ -1,9 +1,10 @@
-// Sample PDFs of every document type (invoice per service type, proforma, credit note, quotation, receipt, voucher)
+// Sample PDFs of every document type (invoice per service type, proforma, credit note, quotation, receipt, voucher,
+// customer statement)
 // built from placeholder business data, without the database. Run: npm run pdf:samples  →  docs/samples/*.pdf
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
-  computeTotals, financialDocView, quotationView, receiptView, supplierSnapshot, tripPairs, vehiclePairs, voucherView,
+  computeTotals, financialDocView, quotationView, receiptView, statementView, supplierSnapshot, tripPairs, vehiclePairs, voucherView,
   type BillingSettings, type CustomerSnapshot, type DocData, type ServiceType,
 } from "@/modules/crm/documents/model";
 import { PDF_LOGO_PATH, renderPdf } from "@/modules/crm/pdf/render";
@@ -87,6 +88,24 @@ async function main() {
     }
     n++;
   }
+  // Four bookings: two paid trips, a cancelled one with a charge and a refund, and an upcoming one with its advance.
+  writeFileSync(path.join(OUT, "statement.pdf"), await renderPdf(statementView({
+    date: "2026-12-10", customer, settings, test: false, logoPath: PDF_LOGO_PATH,
+    bookings: [
+      { reference: "TIB26110500021", serviceType: "airport", status: "completed", startAt: "2026-11-05T01:00:00Z", endAt: "2026-11-05T03:00:00Z", journey: cases[0]!.journey, pickupAddress: "", vehicle: "13 Seater Tempo Traveller", amount: 3780 },
+      { reference: "TIB26111800034", serviceType: "local", status: "completed", startAt: "2026-11-18T03:30:00Z", endAt: "2026-11-18T12:30:00Z", journey: cases[1]!.journey, pickupAddress: "", vehicle: "13 Seater Tempo Traveller", amount: 5072 },
+      { reference: "TIB26120200051", serviceType: "one_way", status: "cancelled", startAt: "2026-12-02T01:30:00Z", endAt: "2026-12-02T09:30:00Z", journey: cases[3]!.journey, pickupAddress: "", vehicle: "Force Urbania 16 Seater", amount: 1000 },
+      { reference: "TIB26121400063", serviceType: "round_trip", status: "confirmed", startAt: "2026-12-14T00:00:00Z", endAt: "2026-12-16T14:30:00Z", journey: cases[2]!.journey, pickupAddress: "", vehicle: "17 Seater Tempo Traveller", amount: 24940 },
+    ],
+    payments: [
+      { date: "05 Nov 2026", booking: "TIB26110500021", mode: "upi", reference: "UPI 4471 2290", receipt: "RCPT/26-27/0009", amount: 3780, kind: "balance" },
+      { date: "15 Nov 2026", booking: "TIB26111800034", mode: "upi", reference: "UPI 5530 1184", receipt: "RCPT/26-27/0012", amount: 1500, kind: "advance" },
+      { date: "18 Nov 2026", booking: "TIB26111800034", mode: "cash", reference: "", receipt: "RCPT/26-27/0015", amount: 3572, kind: "balance" },
+      { date: "25 Nov 2026", booking: "TIB26120200051", mode: "upi", reference: "UPI 6612 0047", receipt: "RCPT/26-27/0017", amount: 3000, kind: "advance" },
+      { date: "03 Dec 2026", booking: "TIB26120200051", mode: "bank_transfer", reference: "NEFT 99321", receipt: "RCPT/26-27/0019", amount: 2000, kind: "refund" },
+      { date: "08 Dec 2026", booking: "TIB26121400063", mode: "upi", reference: "UPI 7720 3318", receipt: "RCPT/26-27/0021", amount: 7500, kind: "advance" },
+    ],
+  })));
   console.log("rendered", OUT);
 }
 

@@ -2,6 +2,7 @@ import path from "node:path";
 import { Font, renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import { createElement, type ReactElement } from "react";
 import { DocumentPdf } from "./document-pdf";
+import { pageCount } from "./page-count";
 import type { DocView } from "./types";
 
 // The website's fonts: Space Grotesk for text, Bricolage Grotesque for titles and amounts. Fonts and the logo are
@@ -38,8 +39,15 @@ function registerFonts() {
   fontsReady = true;
 }
 
-/** Render any document (invoice, note, quotation, receipt, voucher) to an A4 PDF. */
+/**
+ * Render any document (invoice, note, quotation, receipt, voucher, statement) to an A4 PDF. A document that fits on
+ * one page has its terms and signature at the foot of the page. A longer one is rendered a second time with them
+ * straight after the content, so its last page has no gap in the middle.
+ */
 export async function renderPdf(view: DocView): Promise<Buffer> {
   registerFonts();
-  return renderToBuffer(createElement(DocumentPdf, { view }) as unknown as ReactElement<DocumentProps>);
+  const render = (anchorSignOff: boolean) =>
+    renderToBuffer(createElement(DocumentPdf, { view, anchorSignOff }) as unknown as ReactElement<DocumentProps>);
+  const pdf = await render(true);
+  return pageCount(pdf) > 1 ? render(false) : pdf;
 }

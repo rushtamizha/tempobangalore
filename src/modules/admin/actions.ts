@@ -161,16 +161,9 @@ const siteSettingsSchema = z.object({
   geo: z.object({ lat: z.coerce.number(), lng: z.coerce.number() }).strict().nullable(),
 }).strict();
 
-const bookingSettingsSchema = z.object({
-  minLeadHours: z.coerce.number().int().min(0).max(72),
-  maxAdvanceDays: z.coerce.number().int().min(1).max(730),
-  maxTripDays: z.coerce.number().int().min(1).max(60),
-  localPackages: z.array(z.object({ label: z.string().trim().min(2).max(40), hours: z.coerce.number().int().min(1).max(24), km: z.coerce.number().int().min(1).max(1000) }).strict()).min(1).max(10),
-}).strict();
-
-export async function saveSettings(key: "site" | "booking", raw: unknown): Promise<AdminResult> {
+export async function saveSettings(key: "site", raw: unknown): Promise<AdminResult> {
   const admin = await requireAdmin("system");
-  const parsed = (key === "site" ? siteSettingsSchema : bookingSettingsSchema).safeParse(raw);
+  const parsed = siteSettingsSchema.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
     for (const i of parsed.error.issues) fieldErrors[i.path.join(".")] ??= i.message;

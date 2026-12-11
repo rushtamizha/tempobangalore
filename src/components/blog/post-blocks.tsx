@@ -7,6 +7,7 @@ import { SmartImage } from "@/components/site/smart-image";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BOOKING_TEXT, bookingHref, bookingTitle, linkTarget, NOTE_LABELS, placeFacts, plainText, type Block, type BlockOf, type PostHeading } from "@/modules/cms/blog-blocks";
+import { categoryCardData } from "@/modules/content/category-cards";
 import type { Category, VehicleModel } from "@/modules/content/types";
 import type { PricingData } from "@/modules/fares/engine";
 import { InlineText } from "./inline-text";
@@ -173,7 +174,7 @@ function VehicleCards({ block: b, ctx }: { block: BlockOf<"vehicles">; ctx: Post
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         {b.show === "categories"
           ? cats.map((c) => (
-            <CategoryCard key={c.id} category={c} models={ctx.models} pricing={ctx.pricing} className="ring-line"
+            <CategoryCard key={c.id} card={categoryCardData(c, ctx.models, ctx.pricing)} className="ring-line"
               imageSizes="(min-width: 1024px) 384px, (min-width: 640px) 50vw, 100vw" />
           ))
           : models.map((m) => <ModelCard key={m.id} model={m} pricing={ctx.pricing} />)}

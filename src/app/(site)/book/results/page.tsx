@@ -15,7 +15,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
   const session = await getEnquirySession();
   if (!session) redirect("/book");
   const sp = await searchParams;
-  const [{ booking }, airports, quotes] = await Promise.all([getSettings(), getAirports(), quoteAll(session.journey)]);
+  const [{ site, booking }, airports, quotes] = await Promise.all([getSettings(), getAirports(), quoteAll(session.journey)]);
   const cls = sp.class?.slice(0, 60) ?? quotes.categories.find((c) => c.id === session.categoryId)?.slug;
   const seats = Number(sp.seats ?? session.capacity ?? 0) || undefined;
 
@@ -28,7 +28,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
       <div className="space-y-6">
         <JourneySummary journey={session.journey} airports={airports} booking={booking} mode="update" />
         {!isJourneyStillValid(session.journey) && <Alert tone="warn">Your trip date has passed or is too soon. Please update your search.</Alert>}
-        <ResultsView results={quotes.results} categories={quotes.categories} initialClass={cls} initialSeats={seats} />
+        <ResultsView results={quotes.results} categories={quotes.categories} initialClass={cls} initialSeats={seats} phone={site.phone} />
       </div>
     </div>
     </>
