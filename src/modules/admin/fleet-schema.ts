@@ -39,12 +39,6 @@ const roundTrip = z.object({
   if (r.per_km === 0 || (r.per_km === null && typed(r.min_km_per_day, r.driver_allowance_per_day, r.night_allowance)))
     ctx.addIssue({ code: "custom", path: ["per_km"], message: "Add the rate per km, or clear this trip" });
 });
-const oneWay = z.object({
-  id: id.nullable(), per_km: money, min_km_one_way: whole(2000), driver_allowance_per_day: money, extra_km_rate: money,
-}).strict().superRefine((r, ctx) => {
-  if (r.per_km === 0 || (r.per_km === null && typed(r.min_km_one_way, r.driver_allowance_per_day, r.extra_km_rate)))
-    ctx.addIssue({ code: "custom", path: ["per_km"], message: "Add the rate per km, or clear this trip" });
-});
 const localPackage = z.object({
   id: id.nullable(), hours: whole(48), km: whole(2000), price: money, extra_km_rate: money, extra_hour_rate: money,
 }).strict().superRefine((r, ctx) => {
@@ -79,7 +73,6 @@ export const fleetSchema = z.object({
   plates: z.array(plateRow).max(100),
   tax_percent: z.coerce.number().min(0, "Can't be negative").max(40, "Up to 40").nullable(),
   round_trip: roundTrip,
-  one_way: oneWay,
   local: z.array(localPackage).max(12, "Up to 12 packages"),
   airports: z.array(airport).max(20),
 }).strict().superRefine((v, ctx) => {

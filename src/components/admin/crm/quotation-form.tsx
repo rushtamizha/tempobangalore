@@ -11,11 +11,11 @@ import { DateField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { convertQuotationAction, deleteQuotationAction, saveQuotationAction, setQuotationStatusAction } from "@/modules/crm/actions/quotations";
-import { termLines, termsError, type ServiceType, type TripForm } from "@/modules/crm/shared";
+import { quotationNote, serviceOptions, termLines, termsError, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { LinesEditor, OfferPriceField, TotalsPreview, offerDiscount, offerFor, type LineValue } from "./lines-editor";
 import { ShareMenu } from "./share-menu";
-import { CustomerFields, SERVICE_OPTIONS, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
+import { CustomerFields, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
 import { useCrmAction, useCrmForm } from "./use-crm-form";
 
 export interface QuotationValue {
@@ -59,7 +59,9 @@ export function QuotationForm({ id, initial, locked, models, airports, packages,
         <Panel title="Trip" description="Service, vehicle type, places and times. The quotation prints these.">
           <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             <FormRow label="Service" htmlFor="qt-serviceType">
-              <Select id="qt-serviceType" value={v.serviceType} disabled={locked} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
+              {/* The note an outstation quotation starts with follows the service until someone edits it. */}
+              <Select id="qt-serviceType" value={v.serviceType} disabled={locked} options={serviceOptions(v.serviceType)}
+                onValueChange={(s) => set({ serviceType: s as ServiceType, ...(v.notes === quotationNote(v.serviceType) && { notes: quotationNote(s) }) })} />
             </FormRow>
             <FormRow label="Vehicle type" htmlFor="qt-modelId" error={errors.modelId}>
               <Select id="qt-modelId" value={v.modelId ?? NONE} disabled={locked} onValueChange={(m) => set({ modelId: m === NONE ? null : m })}

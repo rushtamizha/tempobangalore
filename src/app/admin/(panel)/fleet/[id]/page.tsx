@@ -53,9 +53,8 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
 
   const today = todayIST();
   const rt = current(((fares ?? []) as any[]).filter((r) => r.trip_type === "round_trip"), today);
-  const ow = current(((fares ?? []) as any[]).filter((r) => r.trip_type === "one_way"), today);
   const af = (airportFares ?? []) as any[];
-  const anyRow = rt ?? ow ?? (locals ?? [])[0] ?? af[0];
+  const anyRow = rt ?? (locals ?? [])[0] ?? af[0];
   const airportRows: FleetAirport[] = ((airports ?? []) as any[]).map((a) => {
     const pickup = current(af.filter((r) => r.airport_id === a.id && r.direction === "pickup"), today);
     const drop = current(af.filter((r) => r.airport_id === a.id && r.direction === "drop"), today);
@@ -74,7 +73,6 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
     plates: ((plates ?? []) as any[]).map((p) => ({ id: p.id, registration_no: p.registration_no, status: p.status, usedOnTrips: usedIds.has(p.id) })),
     tax_percent: anyRow ? Number(anyRow.tax_percent) : 0,
     round_trip: { id: rt?.id ?? null, per_km: n(rt?.per_km), min_km_per_day: opt(rt?.min_km_per_day), driver_allowance_per_day: opt(rt?.driver_allowance_per_day), night_allowance: opt(rt?.night_allowance) },
-    one_way: { id: ow?.id ?? null, per_km: n(ow?.per_km), min_km_one_way: opt(ow?.min_km_one_way), driver_allowance_per_day: opt(ow?.driver_allowance_per_day), extra_km_rate: n(ow?.extra_km_rate) },
     local: ((locals ?? []) as any[]).map((l) => ({ id: l.id, hours: n(l.hours), km: n(l.km), price: n(l.price), extra_km_rate: n(l.extra_km_rate), extra_hour_rate: n(l.extra_hour_rate) })),
     airports: airportRows,
   };

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BRAND_BYLINE } from "@/lib/brand";
 import type { SiteSettings } from "@/modules/content/types";
 import { SmartImage } from "./smart-image";
 
@@ -16,8 +17,11 @@ export function Logo({ site, light }: { site: SiteSettings; light?: boolean }) {
           <Image src="/images/logo.png" alt="" fill unoptimized sizes="36px" priority className="scale-[1.9] object-cover" />
         </span>
       )}
-      <span className={`font-display text-[17px] leading-none font-bold ${light ? "text-white" : "text-ink"}`}>
-        TT<span className="inline-block text-brand-500 transition-transform duration-300 ease-out group-hover:-translate-y-0.5">Booking</span>.in
+      <span className="flex flex-col gap-1">
+        <span className={`font-display text-[17px] leading-none font-bold ${light ? "text-white" : "text-ink"}`}>
+          TT<span className="inline-block text-brand-500 transition-transform duration-300 ease-out group-hover:-translate-y-0.5">Booking</span>.in
+        </span>
+        <span className={`text-[11px] leading-none font-medium ${light ? "text-white/65" : "text-muted"}`}>{BRAND_BYLINE}</span>
       </span>
     </Link>
   );

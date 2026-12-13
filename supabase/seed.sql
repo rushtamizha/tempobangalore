@@ -1,7 +1,7 @@
 -- Sample records for TTBooking.in.
 -- IMPORTANT: Pricing rows are seeded INACTIVE (is_active = false). They are realistic placeholders only.
--- The business owner must review every rate in /admin → Fare Rules / Local Packages / Airport Pricing /
--- Route Pricing and switch them on. Until then the site shows "Request Custom Quote" instead of prices.
+-- The business owner sets each vehicle's own rates in Admin → Our vehicles. Until then the site shows
+-- "Custom quote" instead of prices.
 -- For local development only, run supabase/dev-activate-pricing.sql to switch them on.
 
 insert into settings (key, value, is_public) values
@@ -79,13 +79,13 @@ insert into vehicles (model_id, registration_no)
 select id, 'KA-01-DEMO-' || lpad(row_number() over ()::text, 3, '0') from vehicle_models;
 
 -- Placeholder rates (INACTIVE until reviewed by admin)
-insert into fare_rules (model_id, trip_type, per_km, min_km_per_day, min_km_one_way, driver_allowance_per_day, night_allowance, extra_km_rate, extra_hour_rate, tax_percent, is_active)
-select m.id, t.tt::trip_type,
+insert into fare_rules (model_id, trip_type, per_km, min_km_per_day, driver_allowance_per_day, night_allowance, extra_km_rate, extra_hour_rate, tax_percent, is_active)
+select m.id, 'round_trip'::trip_type,
   case when m.is_luxury then 30 + m.seats * 0.5 else 20 + m.seats * 0.5 end,
-  250, 300, 400, 300,
+  250, 400, 300,
   case when m.is_luxury then 30 + m.seats * 0.5 else 20 + m.seats * 0.5 end,
   250, 5, false
-from vehicle_models m cross join (values ('round_trip'), ('one_way')) as t(tt);
+from vehicle_models m;
 
 insert into local_packages (model_id, label, hours, km, price, extra_km_rate, extra_hour_rate, tax_percent, is_active, sort_order)
 select m.id, p.label, p.hours, p.km, round((p.base + m.seats * p.mult) / 100) * 100, 25 + m.seats * 0.5, 250, 5, false, p.ord
@@ -98,8 +98,8 @@ insert into airport_fares (model_id, airport_id, direction, price, included_km, 
 select m.id, a.id, d.dir::airport_direction, round((3000 + m.seats * 100) / 100) * 100, 50, 25 + m.seats * 0.5, 5, false
 from vehicle_models m cross join airports a cross join (values ('pickup'), ('drop')) as d(dir);
 
-insert into route_fares (model_id, origin, destination, destination_aliases, distance_km, duration_text, distance_verified, one_way_fare, permit_charge, tax_percent, is_active)
-select m.id, 'Bangalore', r.dest, r.aliases, r.km, r.dur, false, null, r.permit, 5, false
+insert into route_fares (model_id, origin, destination, destination_aliases, distance_km, duration_text, distance_verified, permit_charge, tax_percent, is_active)
+select m.id, 'Bangalore', r.dest, r.aliases, r.km, r.dur, false, r.permit, 5, false
 from vehicle_models m cross join (values
   ('Mysore', array['mysuru'], 145, '3–4 hrs', 0),
   ('Coorg', array['madikeri', 'kodagu'], 265, '5–6 hrs', 0),
@@ -116,7 +116,7 @@ insert into permit_charges (state_name, keywords, amount, is_active) values
 insert into services (slug, title, description, image_url, link_href, is_published, sort_order) values
 ('weddings-family-events', 'Weddings & Family Events', 'Coordinated group transport for guests, family and the baraat.', '/images/svc-weddings.svg', '/services/wedding-tempo-traveller-bangalore', true, 1),
 ('corporate-transportation', 'Corporate Transportation', 'Employee shuttles, offsites and client visits with dependable drivers and clean vehicles.', '/images/svc-corporate.svg', '/services/corporate-tempo-traveller-bangalore', true, 2),
-('outstation-trips', 'Outstation Trips', 'Round trips and one-way drops from Bangalore to destinations across South India.', '/images/svc-outstation.svg', '/services/outstation-tempo-traveller-from-bangalore', true, 3),
+('outstation-trips', 'Outstation Trips', 'Trips from Bangalore to other towns and states, charged per km.', '/images/svc-outstation.svg', '/services/outstation-tempo-traveller-from-bangalore', true, 3),
 ('weekend-getaways', 'Weekend Getaways', 'Coorg, Chikmagalur, Ooty and more. Relax while we handle the road.', '/images/svc-weekend.svg', '/services/weekend-trips-from-bangalore', true, 4),
 ('airport-local', 'Airport Transfers & Local Sightseeing', 'Kempegowda Airport pickups and drops, plus hourly local packages around Bangalore.', '/images/svc-airport.svg', '/services/airport-transfer-local-sightseeing-bangalore', true, 5);
 
@@ -137,24 +137,16 @@ insert into homepage_sections (key, is_enabled, sort_order, heading, subheading,
 ('seo_directory', true, 9, 'Popular routes & services', null, null, null, 8, '{"types": ["route", "vehicle_category", "vehicle", "location", "service"]}'),
 ('contact_cta', false, 11, 'Planning a group trip?', 'Tell us where you are going and we will suggest the right vehicle.', 'Start booking', '/book', 1, '{}');
 
+-- The menu and the footer list the vehicle types, services, company pages and policies by themselves
+-- (src/modules/content/site-links.ts), so only links to other pages need a row here.
 insert into navigation_links (location, group_label, label, href, sort_order) values
 ('header', null, 'Home', '/', 1),
-('header', null, 'Fleet', '/fleet', 2),
-('header', null, 'Tempo Traveller', '/fleet/tempo-traveller', 3),
-('header', null, 'Urbania', '/fleet/urbania', 4),
-('header', null, 'Blog', '/blog', 5),
-('header', null, 'Contact', '/contact', 6),
-('footer', 'Company', 'About & Contact', '/contact', 1),
-('footer', 'Company', 'Blog', '/blog', 2),
-('footer', 'Fleet', 'Tempo Traveller', '/fleet/tempo-traveller', 1),
-('footer', 'Fleet', 'Force Urbania', '/fleet/urbania', 2),
-('footer_legal', null, 'Privacy Policy', '/privacy-policy', 1),
-('footer_legal', null, 'Terms & Cancellation', '/terms', 2);
+('header', null, 'Fleet', '/fleet', 2);
 
 insert into faqs (question, answer, sort_order) values
 ('Do I need to pay online to book?', 'No. Submit a booking request without any payment. Our team reviews availability and confirms your booking by phone and email.', 1),
-('Are toll and parking charges included?', 'Toll, parking and state entry permits are usually excluded unless the fare breakdown says otherwise. You can see exactly what is included before you submit.', 2),
-('How is the outstation fare calculated?', 'Round trips are charged per kilometre with a minimum distance per day, plus a daily driver allowance. The full formula is shown in your fare breakdown.', 3),
+('Are toll and parking charges included?', 'No. Toll, parking and state permits are paid separately, and so is driver bata on outstation trips. Fuel and the driver are included.', 2),
+('How is the outstation fare calculated?', 'Per km for the road to your destination and back. Driver bata, toll, parking and state permits are paid on top. Enter your trip in the booking form to see the route and the fare for each vehicle.', 3),
 ('Can I change or cancel my booking?', 'Yes. Contact us with your booking reference. Cancellation terms are shown on the review page before you submit.', 4);
 
 insert into pages (type, slug, title, h1, excerpt, intro, meta_title, meta_description, route_origin, route_destination, prefill_trip_type, category_id, status, sort_order)
@@ -181,7 +173,7 @@ with pg as (
    'Move guests between the venue, hotels, the airport and the station in air-conditioned Tempo Travellers and Force Urbania vans, each with a driver.',
    $t$<h2>Wedding guest transport in Bangalore</h2>
 <p>A wedding usually means several groups on the move at once: family arriving at the airport or railway station, guests travelling between hotels and the venue, and the baraat on the day itself. Booking a Tempo Traveller or Force Urbania keeps each group together on one timetable instead of coordinating a string of cabs.</p>
-<p>For functions within the city, book an hourly local package. For a destination wedding outside Bangalore, book an outstation round trip charged per kilometre. If you need more than one vehicle, mention the number of vehicles and their timings in your booking notes so our team can check availability for each.</p>
+<p>For functions within the city, book an hourly local package. For a destination wedding outside Bangalore, book an outstation trip, charged per km. If you need more than one vehicle, mention the number of vehicles and their timings in your booking notes so our team can check availability for each.</p>
 <h2>Popular uses</h2>
 <ul><li>Guest pickups and drops at Kempegowda International Airport, railway stations and bus stands</li><li>Hotel-to-venue shuttles for the mehendi, sangeet, wedding and reception</li><li>Baraat and family transport on the wedding day</li><li>Destination weddings in Mysore, Coorg, Chikmagalur and other nearby towns</li></ul>
 <h2>Choosing the right vehicle</h2>
@@ -204,16 +196,15 @@ with pg as (
    'local', 'published', now(), 2),
 
   ('service', 'services/outstation-tempo-traveller-from-bangalore', 'Outstation Trips', 'Outstation Tempo Traveller from Bangalore',
-   'Round trips and one-way drops from Bangalore in Tempo Travellers and Force Urbania vans, charged per kilometre with a clear fare breakdown.',
-   'Travel from Bangalore to destinations across South India as one group, with a driver and a per-kilometre fare you can check before you book.',
-   $t$<h2>Round trips and one-way drops from Bangalore</h2>
-<p>Book a round trip when you want the vehicle and driver with you for the whole journey, or a one-way drop when you only need to reach your destination. Both are available in air-conditioned Tempo Travellers (12–26 seats) and Force Urbania vans (10–17 seats).</p>
-<h2>How outstation fares are calculated</h2>
-<p>Outstation trips are charged per kilometre. Round trips are billed on the higher of the total distance or a minimum distance per day multiplied by the number of days. A daily driver allowance applies, and tolls, parking and state permits are usually extra. Every line appears in your fare breakdown before you submit a request.</p>
+   'Trips from Bangalore to other towns and states in Tempo Travellers and Force Urbania vans, charged per km.',
+   'Travel from Bangalore to destinations across South India as one group, with a driver and a per-km fare you can check before you book.',
+   $t$<h2>How outstation fares work</h2>
+<p>We measure the road from your pickup point to your destination. The vehicle has to come back to Bangalore, so the fare covers the road there and back at the vehicle's rate per km. It is the same if you only need a drop.</p>
+<p>Driver bata, tolls, parking and state permits are paid on top of the fare. Some vehicles also have a minimum km for each day of the trip. The <a href="/pricing-policy">pricing policy</a> has an example with the route on a map.</p>
 <h2>Destinations from Bangalore</h2>
-<p>Common group destinations from Bangalore include Mysore, Coorg, Chikmagalur, Ooty, Wayanad, Tirupati and Pondicherry. Enter any destination in the booking form to see vehicles and an estimated fare for your route.</p>$t$,
+<p>Common group destinations from Bangalore include Mysore, Coorg, Chikmagalur, Ooty, Wayanad, Tirupati and Pondicherry. Enter your destination in the booking form to see the route and the fare for each vehicle.</p>$t$,
    'Outstation Tempo Traveller from Bangalore | TTBooking.in',
-   'Hire a Tempo Traveller or Force Urbania from Bangalore for round trips and one-way drops across South India. Per-km fares with a full breakdown.',
+   'Hire a Tempo Traveller or Force Urbania from Bangalore for outstation trips across South India. Fares go by road distance, with the driver and fuel included.',
    'round_trip', 'published', now(), 3),
 
   ('service', 'services/weekend-trips-from-bangalore', 'Weekend Getaways', 'Weekend Trips from Bangalore by Tempo Traveller',
@@ -224,7 +215,7 @@ with pg as (
 <h2>Popular weekend destinations from Bangalore</h2>
 <ul><li><strong>Coorg (Kodagu)</strong>: Coffee estates, Abbey Falls and Dubare</li><li><strong>Chikmagalur</strong>: Mullayanagiri, Baba Budangiri and coffee country</li><li><strong>Ooty and Coonoor</strong>: The Nilgiris, tea gardens and the toy train</li><li><strong>Mysore</strong>: Mysore Palace, Chamundi Hills and Srirangapatna</li><li><strong>Wayanad</strong>: Edakkal Caves and Banasura Sagar</li></ul>
 <h2>Know the fare before you go</h2>
-<p>Weekend trips are booked as outstation round trips, charged per kilometre with a minimum distance per day and a daily driver allowance. Enter your destination and dates to see the estimated total with a full breakdown, then send a request with no payment needed.</p>$t$,
+<p>Weekend trips are booked as outstation trips. The fare covers the road to your destination and back at the vehicle's rate per km, and driver bata, tolls, parking and state permits are paid on top. Enter your destination and dates to see the fare, then send a request with no payment needed.</p>$t$,
    'Weekend Trip Tempo Traveller from Bangalore | TTBooking.in',
    'Plan a group weekend trip from Bangalore to Coorg, Chikmagalur, Ooty or Mysore in a Tempo Traveller or Force Urbania with a driver. Per-km fares.',
    'round_trip', 'published', now(), 4),
@@ -272,24 +263,24 @@ insert into faqs (page_id, question, answer, sort_order)
 select pg.id, v.q, v.a, v.ord
 from pg join (values
   ('services/wedding-tempo-traveller-bangalore', 'Can we book more than one vehicle for a wedding?', 'Yes. Send a request for the vehicle you need and mention the total number of vehicles and their timings in the notes. Our team checks availability for each vehicle and confirms by phone and email.', 1),
-  ('services/wedding-tempo-traveller-bangalore', 'Should we book a local package or an outstation trip?', 'For functions within Bangalore, a local package such as 4 hrs / 40 km or 8 hrs / 80 km usually works best. For a wedding in another town, book an outstation round trip, charged per kilometre with a minimum distance per day and a daily driver allowance.', 2),
+  ('services/wedding-tempo-traveller-bangalore', 'Should we book a local package or an outstation trip?', 'For functions within Bangalore, a local package such as 4 hrs / 40 km or 8 hrs / 80 km usually works best. For a wedding in another town, book an outstation trip. It is charged per km by road distance, with driver bata paid on top.', 2),
   ('services/wedding-tempo-traveller-bangalore', 'How early should we book wedding transport?', 'You can book up to a year ahead and as late as 3 hours before pickup. For wedding dates and holidays we recommend booking 1–2 weeks in advance so the right vehicles can be held.', 3),
   ('services/wedding-tempo-traveller-bangalore', 'What is not included in the fare?', 'Fuel and the driver are included. Toll charges, parking fees and state permits are usually extra, and every inclusion and exclusion is listed in your fare breakdown before you submit.', 4),
   ('services/wedding-tempo-traveller-bangalore', 'What if our plans change?', $t$Cancellation is free up to 48 hours before pickup. Cancellations within 48 hours may attract a charge of up to one day's minimum fare. Final terms are confirmed with your booking.$t$, 5),
 
   ('services/corporate-tempo-traveller-bangalore', 'Can we keep a vehicle for a full day of meetings?', 'Yes. Choose a local package such as 8 hrs / 80 km or 12 hrs / 120 km, depending on the vehicle, and the vehicle and driver stay with your group. Extra hours and kilometres are charged at the rates in your fare breakdown.', 1),
   ('services/corporate-tempo-traveller-bangalore', 'Which vehicle suits executives or visiting clients?', 'Force Urbania vans have a premium cabin with individual AC vents and wide windows, and seat 10 to 17. For larger teams, Tempo Travellers seat 12 to 26.', 2),
-  ('services/corporate-tempo-traveller-bangalore', 'Do you provide transport for offsites outside Bangalore?', 'Yes. Book an outstation round trip or one-way drop. Outstation trips are charged per kilometre with a minimum distance per day plus a daily driver allowance, all shown in your fare breakdown.', 3),
+  ('services/corporate-tempo-traveller-bangalore', 'Do you provide transport for offsites outside Bangalore?', 'Yes. Book an outstation trip. The fare covers the road there and back at the vehicle''s rate per km, and driver bata, tolls, parking and permits are paid on top.', 3),
   ('services/corporate-tempo-traveller-bangalore', 'How far ahead should we book?', 'At least 3 hours before pickup. For events, offsites and peak dates, we recommend booking 1–2 weeks ahead.', 4),
   ('services/corporate-tempo-traveller-bangalore', 'Do we need to pay online to book?', 'No. Send a booking request without any payment. Our team reviews availability and confirms by phone and email.', 5),
 
-  ('services/outstation-tempo-traveller-from-bangalore', 'What is the difference between a round trip and a one-way drop?', 'On a round trip the vehicle and driver stay with you and bring you back to Bangalore. A one-way drop takes you to your destination only. Your fare breakdown shows exactly how each is calculated.', 1),
-  ('services/outstation-tempo-traveller-from-bangalore', 'Is there a minimum distance per day?', 'Yes, for most vehicles. Round trips are billed on the higher of the total distance or the daily minimum multiplied by the number of days. The minimum for each vehicle is listed in the tariff.', 2),
-  ('services/outstation-tempo-traveller-from-bangalore', 'Is the driver allowance included?', 'A driver allowance is charged per day on outstation trips and shown as a separate line in your fare breakdown. A night allowance may also apply to some trips.', 3),
-  ('services/outstation-tempo-traveller-from-bangalore', 'Are tolls, parking and state permits included?', 'They are usually extra unless your fare breakdown says otherwise. You can see every inclusion and exclusion before you submit.', 4),
+  ('services/outstation-tempo-traveller-from-bangalore', 'I only need a drop to another city. How is it charged?', 'Like any outstation trip. The vehicle has to come back to Bangalore after dropping you, so the fare covers the road both ways.', 1),
+  ('services/outstation-tempo-traveller-from-bangalore', 'Is there a minimum distance per day?', 'Some vehicles have one, and the tariff shows it. A two-day trip is then charged for at least twice that distance.', 2),
+  ('services/outstation-tempo-traveller-from-bangalore', 'Is driver bata included?', 'No. Driver bata is a set amount for each day of the trip, paid on top of the fare. Some vehicles also have a night allowance.', 3),
+  ('services/outstation-tempo-traveller-from-bangalore', 'Are tolls, parking and state permits included?', 'No. They are paid on top of the fare. Your fare breakdown lists what is included and what is not.', 4),
   ('services/outstation-tempo-traveller-from-bangalore', 'How long can an outstation trip be?', 'You can book trips of up to 30 days, up to a year in advance.', 5),
 
-  ('services/weekend-trips-from-bangalore', 'How are weekend trips charged?', 'They are charged like outstation round trips. You pay per kilometre on the higher of the total distance or the daily minimum, plus a daily driver allowance. Tolls, parking and permits are usually extra.', 1),
+  ('services/weekend-trips-from-bangalore', 'How are weekend trips charged?', 'Per km for the road to your destination and back. Driver bata, tolls, parking and state permits are paid on top.', 1),
   ('services/weekend-trips-from-bangalore', 'Which vehicle suits a group of 12?', 'A 12 or 13 seater Tempo Traveller or a 13 seater Force Urbania fits a group of 12. If you are carrying a lot of luggage, consider the next size up.', 2),
   ('services/weekend-trips-from-bangalore', 'Can we add stops on the way?', 'Yes. Mention planned stops in the notes when booking. Extra kilometres beyond your plan are charged at the rate shown in your fare breakdown.', 3),
   ('services/weekend-trips-from-bangalore', 'How early should we book for a long weekend?', 'Book at least 3 hours before pickup. For long weekends and holidays we recommend booking 1–2 weeks ahead.', 4),
@@ -316,7 +307,7 @@ values
 <h2>Choosing a vehicle</h2>
 <p>For 10 to 17 people, a <a href="/fleet/urbania">Force Urbania</a> has a premium cabin with individual AC vents. For larger groups or more luggage, pick a 17, 20 or 26 seater <a href="/fleet/tempo-traveller">Tempo Traveller</a>.</p>
 <h2>How the fare works</h2>
-<p>Coorg trips are booked as outstation round trips. You pay per kilometre for the distance both ways, plus a driver allowance for each day and a night allowance for each night away. Some vehicles also have a minimum distance per day, listed in the tariff below. Read <a href="/how-tempo-traveller-fares-work">how Tempo Traveller fares work</a> for a worked example.</p>
+<p>Coorg trips are booked as outstation trips. The fare covers the road to Madikeri and back at the vehicle's rate per km. Driver bata, tolls and parking are paid on top. Some vehicles also have a minimum distance per day, listed in the tariff below. Read <a href="/how-tempo-traveller-fares-work">how Tempo Traveller fares work</a> for a worked example.</p>
 <h2>Stops on the way</h2>
 <ol><li><strong>Bangalore to Mysore:</strong> Take the Bangalore–Mysore Expressway. Leaving before 6 AM avoids most of the city traffic.</li><li><strong>Srirangapatna:</strong> Tipu Sultan&#39;s summer palace and the Ranganathaswamy Temple are just off the highway before Mysore.</li><li><strong>Mysore:</strong> A good place for breakfast or lunch before the road turns west towards Hunsur.</li><li><strong>Bylakuppe and Kushalnagar:</strong> The Namdroling Monastery, known as the Golden Temple, and the Dubare elephant camp are close to Kushalnagar.</li><li><strong>Madikeri:</strong> The main town of Coorg, with Raja&#39;s Seat and Abbey Falls a short drive away.</li></ol>
 <h2>What to see in Coorg</h2>
@@ -343,15 +334,14 @@ values
  null,
  $t$<p>Every fare on TTBooking.in is built from the same few parts. Once you know them, you can check any fare breakdown line by line.</p>
 <h2>Outstation trips are charged per kilometre</h2>
-<p>For round trips and one-way drops outside the city, the main charge is the distance multiplied by the vehicle's per-km rate. On a round trip the distance is counted both ways.</p>
+<p>For trips outside the city, we measure the road from your pickup point to your destination. The vehicle has to come back to Bangalore, so the fare covers the road there and back at the vehicle's per-km rate. It is the same if you only need a drop.</p>
 <h2>Some vehicles have a daily minimum</h2>
-<p>A vehicle can have a minimum distance per day. On a round trip you are charged for the higher of the actual distance or the minimum multiplied by the number of days. One-way drops can have a minimum distance too. Each vehicle's minimum is listed in the tariff.</p>
-<h2>Driver allowance and night allowance</h2>
-<p>The driver allowance is charged for each calendar day of the trip. When a trip runs overnight, a night allowance is added for each night. Both appear as separate lines in your fare breakdown.</p>
+<p>A vehicle can have a minimum distance per day. You are then charged for the higher of the two: the road there and back, or the minimum multiplied by the number of days. Each vehicle's minimum is listed in the tariff.</p>
+<h2>Driver bata</h2>
+<p>Driver bata is a set amount for each day of an outstation trip, paid on top of the fare. Some vehicles also have a night allowance.</p>
 <h2>A worked example</h2>
-<p>At the time of writing, the 13 seater Tempo Traveller costs ₹26 per km, with a ₹500 daily driver allowance, a ₹500 night allowance and no daily minimum. A two-day round trip to a town 200 km away works out like this:</p>
-<ul><li>Distance: 200 km × 2 ways = 400 km × ₹26 = ₹10,400</li><li>Driver allowance: ₹500 × 2 days = ₹1,000</li><li>Night allowance: ₹500 × 1 night = ₹500</li><li>Total before extras: ₹11,900</li></ul>
-<p>If the same trip used a vehicle with a 250 km daily minimum, the distance charge would be on 500 km (2 days × 250 km), because that is more than the 400 km driven.</p>
+<p>Take a vehicle at ₹26 per km and a town 200 km away. The fare covers the road there and back, which comes to ₹10,400. Driver bata for each day, tolls and parking are paid on top.</p>
+<p>If the same vehicle had a 250 km daily minimum, a two-day trip would be charged for 500 km, because that is more than the road there and back.</p>
 <h2>Local packages</h2>
 <p>Within Bangalore, local packages bundle a fixed number of hours and kilometres, such as 4 hrs / 40 km, 8 hrs / 80 km or 12 hrs / 120 km, depending on the vehicle. Time or distance beyond the package is charged at the extra-hour and extra-km rates in the tariff.</p>
 <h2>Airport transfers</h2>
@@ -444,15 +434,15 @@ values
 <h2>1. Count people and luggage</h2>
 <p>Count everyone travelling and how many bags they will bring. A 12 seater suits a family group, 17 to 20 seaters suit larger groups with bags, and the 26 seater is available on enquiry for the biggest groups.</p>
 <h2>2. Choose the trip type</h2>
-<ul><li><strong>Outstation round trip:</strong> The vehicle stays with you and brings you back.</li><li><strong>One-way drop:</strong> You are dropped at your destination.</li><li><strong>Local package:</strong> A set number of hours and kilometres within Bangalore.</li><li><strong>Airport transfer:</strong> A pickup or drop at Kempegowda International Airport.</li></ul>
+<ul><li><strong>Outstation trip:</strong> The vehicle stays with you and brings you back. If you only need a drop, the fare is the same.</li><li><strong>Local package:</strong> A set number of hours and kilometres within Bangalore.</li><li><strong>Airport transfer:</strong> A pickup or drop at Kempegowda International Airport.</li></ul>
 <h2>3. Fix dates and a start time</h2>
 <p>Book at least 3 hours before pickup, and 1 to 2 weeks ahead for weekends, weddings and holidays. Leaving before 6 AM avoids most city traffic on the highways out of Bangalore.</p>
 <h2>4. Check what the fare includes</h2>
-<p>Fuel and the driver are included. Tolls, parking and state permits are usually extra, and outstation trips add a daily driver allowance. The fare breakdown shows every line before you submit. <a href="/how-tempo-traveller-fares-work">See how fares are calculated</a>.</p>
+<p>Fuel and the driver are included. Tolls, parking and state permits are extra, and so is driver bata on outstation trips. The fare breakdown lists what is included before you submit. <a href="/how-tempo-traveller-fares-work">See how fares are calculated</a>.</p>
 <h2>5. Share stops and pickup points</h2>
 <p>Add planned stops, extra pickup points and anything the driver should know to the booking notes. Our team confirms your booking by phone and email.</p>
 <h2>Pre-trip checklist</h2>
-<ul><li><strong>Passenger and luggage count:</strong> Everyone travelling, plus bags.</li><li><strong>Trip type:</strong> Round trip, one way, local package or airport transfer.</li><li><strong>Dates and pickup time:</strong> At least 3 hours ahead, and 1 to 2 weeks for busy dates.</li><li><strong>Pickup address:</strong> With a landmark and a contact number.</li><li><strong>Stops on the way:</strong> Listed in the booking notes.</li><li><strong>Fare breakdown checked:</strong> Inclusions, exclusions and driver allowance.</li></ul>
+<ul><li><strong>Passenger and luggage count:</strong> Everyone travelling, plus bags.</li><li><strong>Trip type:</strong> Outstation trip, local package or airport transfer.</li><li><strong>Dates and pickup time:</strong> At least 3 hours ahead, and 1 to 2 weeks for busy dates.</li><li><strong>Pickup address:</strong> With a landmark and a contact number.</li><li><strong>Stops on the way:</strong> Listed in the booking notes.</li><li><strong>Fare breakdown checked:</strong> What is included and what is paid on top.</li></ul>
 <h2>Plan by trip type</h2>
 <ul><li><a href="/services/wedding-tempo-traveller-bangalore">Weddings and family events</a></li><li><a href="/services/corporate-tempo-traveller-bangalore">Corporate travel</a></li><li><a href="/services/outstation-tempo-traveller-from-bangalore">Outstation trips</a></li><li><a href="/services/weekend-trips-from-bangalore">Weekend getaways</a></li><li><a href="/services/airport-transfer-local-sightseeing-bangalore">Airport and local trips</a></li></ul>
 <p><strong>Ready to plan your trip?</strong> Enter your route and dates to see vehicles and fares.</p>
@@ -489,12 +479,12 @@ from pages p join (values
   ('bangalore-to-coorg-by-tempo-traveller', 'How many days should we plan?', $t$Two days covers Madikeri, Abbey Falls, Raja's Seat and Dubare. Add a third day for Talacauvery or south Coorg.$t$, 3),
   ('bangalore-to-coorg-by-tempo-traveller', 'Which vehicle suits a group of 15?', 'A 17 seater Tempo Traveller or a 17 seater Force Urbania fits 15 people with some room for luggage.', 4),
 
-  ('how-tempo-traveller-fares-work', 'Why does my fare show more kilometres than I will drive?', 'The vehicle has a minimum distance per day. On a round trip you pay for the higher of the actual distance or the daily minimum multiplied by the number of days.', 1),
+  ('how-tempo-traveller-fares-work', 'Why is my fare more than the distance to my destination?', 'The vehicle has to come back to Bangalore, so the fare covers the road both ways. If the vehicle has a daily minimum, you pay for the higher of the two.', 1),
   ('how-tempo-traveller-fares-work', 'Is fuel included?', 'Yes. Fuel and the driver are included in every fare.', 2),
   ('how-tempo-traveller-fares-work', 'Are tolls and parking included?', 'Usually not. Tolls, parking and state permits are listed as extras in your fare breakdown unless it says they are included.', 3),
   ('how-tempo-traveller-fares-work', 'Do I pay anything to send a booking request?', 'No. Requests are free. Our team checks availability and confirms by phone and email.', 4),
 
-  ('wedding-transport-checklist-bangalore', 'Can we book vehicles for several days of functions?', 'Yes. Book each day as a local package, or as an outstation round trip if the wedding is outside Bangalore. Mention the full schedule in your booking notes.', 1),
+  ('wedding-transport-checklist-bangalore', 'Can we book vehicles for several days of functions?', 'Yes. Book each day as a local package, or as an outstation trip if the wedding is outside Bangalore. Mention the full schedule in your booking notes.', 1),
   ('wedding-transport-checklist-bangalore', 'What if a function runs late?', 'Extra hours and kilometres beyond your package are charged at the rates shown in your fare breakdown.', 2),
   ('wedding-transport-checklist-bangalore', 'How early should we book?', 'You can book up to a year ahead. For wedding dates we recommend booking at least 1–2 weeks before, so the right vehicles can be held.', 3),
 

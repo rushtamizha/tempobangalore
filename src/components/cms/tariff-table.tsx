@@ -4,7 +4,7 @@ import { formatINR, istDate } from "@/lib/utils";
 import { pickEffective, type PricingData } from "@/modules/fares/engine";
 import type { VehicleModel } from "@/modules/content/types";
 
-const NOTE = "Current tariff. Taxes, tolls, parking and permits extra unless stated.";
+const NOTE = "Current tariff. Outstation fares go by the road distance to your destination and back. Driver bata, toll, parking, state permit and GST are extra.";
 
 function QuoteLink() {
   return (

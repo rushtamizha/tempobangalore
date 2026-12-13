@@ -2,6 +2,7 @@ import { ArrowLeft, CalendarDays, Clock, UserRound } from "lucide-react";
 import Link from "next/link";
 import { BlogCard } from "@/components/blog/blog-card";
 import { PostBlocks } from "@/components/blog/post-blocks";
+import { BookingForm } from "@/components/booking/booking-form";
 import { FAQ_ID, FAQ_TITLE, PostFaqs, ShareLinks, TableOfContents, TripCard, type TocItem } from "@/components/blog/post-parts";
 import { Breadcrumbs } from "@/components/cms/page-view";
 import { CmsSection } from "@/components/cms/sections";
@@ -40,12 +41,12 @@ export async function BlogPostView({ page, preview }: { page: CmsPage; preview: 
   const toc: TocItem[] = [...(old ? old.toc : headings), ...(page.faqs.length ? [{ id: FAQ_ID, text: FAQ_TITLE, level: 2 as const }] : [])];
   const bodyWords = old ? html.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length : wordCount(blocks);
   const minutes = Math.max(1, Math.round((bodyWords + (page.intro ?? "").split(/\s+/).filter(Boolean).length) / 200));
-  // The side box offers the trip the post itself offers, so a Coorg guide fills in Coorg.
+  // The form at the top and the side box offer the trip the post itself offers, so a Coorg guide fills in Coorg.
   const trip = blocks.find((b): b is BlockOf<"booking"> => b.type === "booking");
   // Show "Updated" only when the post changed at least a day after publishing.
   const updated = page.published_at && Date.parse(page.updated_at) - Date.parse(page.published_at) > 86_400_000 ? page.updated_at : null;
   const related = posts.filter((p) => p.slug !== page.slug).slice(0, 3);
-  const crumbs = [{ name: "Home", path: "/" }, { name: "Blog", path: "/blog" }, { name: page.title, path: pagePath(page) }];
+  const crumbs = [{ name: "Home", path: "/" }, { name: "Blogs", path: "/blog" }, { name: page.title, path: pagePath(page) }];
   const ctx = { page, models: fleet.models, categories: fleet.categories, pricing, airports, booking };
 
   return (
@@ -53,7 +54,7 @@ export async function BlogPostView({ page, preview }: { page: CmsPage; preview: 
       {preview && <div className="bg-amber-100 py-2 text-center text-sm font-semibold text-amber-900">Preview only, not published</div>}
       <header className="page-hero">
         {/* Full container width: header, text and content blocks all start at the same edge as the site logo. */}
-        <div className="container-x pt-10 pb-12 sm:pt-14">
+        <div className="container-x pt-10 pb-12 sm:pt-14 sm:pb-16">
           <Breadcrumbs items={crumbs} />
           <h1 className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-5xl"><Keywords text={page.h1} /></h1>
           {page.intro && <p className="mt-4 max-w-2xl text-lg text-muted">{page.intro}</p>}
@@ -67,6 +68,9 @@ export async function BlogPostView({ page, preview }: { page: CmsPage; preview: 
             )}
             <li className="flex items-center gap-1.5"><Clock className="size-4" aria-hidden />{minutes} min read</li>
           </ul>
+          <div className="mt-8">
+            <BookingForm initial={{ tripType: trip?.trip, ...(trip?.to ? { destination: { label: trip.to } } : {}) } as never} airports={airports} booking={booking} />
+          </div>
         </div>
       </header>
 

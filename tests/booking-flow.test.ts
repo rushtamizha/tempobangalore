@@ -15,12 +15,12 @@ vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn, revalidateTag:
 vi.mock("@/lib/env", () => ({ env: { ADMIN_NOTIFY_EMAIL: "ops@ttbooking.in" }, isSupabaseConfigured: true }));
 vi.mock("@/lib/security/rate-limit", () => ({ rateLimit: vi.fn(async () => true) }));
 vi.mock("@/modules/email/outbox", () => ({ processOutbox: vi.fn() }));
-vi.mock("@/modules/fares/distance", () => ({ roadDistanceKm: async () => null }));
+vi.mock("@/modules/fares/distance", () => ({ roadRoute: async () => null }));
 
 const model = demoModels.find((m) => m.slug === "17-seater-tempo-traveller")!;
 const pricing: PricingData = {
-  fareRules: [{ id: "fr", model_id: model.id, trip_type: "round_trip", per_km: 25, min_km_per_day: 250, min_km_one_way: 0, driver_allowance_per_day: 400, night_allowance: 0, extra_km_rate: 25, extra_hour_rate: 250, tax_percent: 5, effective_from: "2020-01-01", effective_to: null, is_active: true }],
-  routeFares: [{ id: "rf", model_id: model.id, origin: "Bangalore", destination: "Mysore", destination_aliases: ["mysuru"], distance_km: 145, duration_text: null, distance_verified: true, one_way_fare: null, permit_charge: 0, toll_included: false, tax_percent: 5, effective_from: "2020-01-01", effective_to: null, is_active: true }],
+  fareRules: [{ id: "fr", model_id: model.id, trip_type: "round_trip", per_km: 25, min_km_per_day: 250, driver_allowance_per_day: 400, night_allowance: 0, extra_km_rate: 25, extra_hour_rate: 250, tax_percent: 5, effective_from: "2020-01-01", effective_to: null, is_active: true }],
+  routeFares: [{ id: "rf", model_id: model.id, origin: "Bangalore", destination: "Mysore", destination_aliases: ["mysuru"], distance_km: 145, duration_text: null, distance_verified: true, permit_charge: 0, effective_from: "2020-01-01", effective_to: null, is_active: true }],
   localPackages: [], airportFares: [], permits: [], discounts: [],
 };
 vi.mock("@/modules/content/queries", () => ({
@@ -120,8 +120,8 @@ describe("booking submission", () => {
     expect(r.ok).toBe(true);
     expect((r as { redirectTo: string }).redirectTo).toMatch(/^\/booking\/TIB26110301001\?t=[\w-]+&new=1$/);
     const p = rpc.mock.calls[0]![1].p;
-    // 2 days × 250 km min (500) > 290 actual → 500 × 25 = 12500 + 2 × 400 = 13300 + 5% = 13965
-    expect(p.fare_total).toBe(13965);
+    // 2 days × 250 km min (500) > 290 actual → 500 × 25 = 12500 + 5% = 13125. Driver bata is paid on the trip.
+    expect(p.fare_total).toBe(13125);
     expect(p.fare_snapshot.fare.kind).toBe("priced");
     expect(p.lead_id).toBe("l1");
     expect(p.passengers).toEqual([{ full_name: "Ravi", age: 34 }]);

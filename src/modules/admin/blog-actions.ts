@@ -12,10 +12,14 @@ import { deleteUnusedImages, imagesIn } from "./media-cleanup";
 import { revalidateContent } from "./revalidate";
 
 /**
- * Posts sit at /<slug>, so a post can't take the address of another part of the site: the top-level routes and
- * the legal pages (LEGAL_FALLBACK in components/cms/legal-fallback.tsx).
+ * Posts sit at /<slug>, so a post can't take the address of another part of the site: the top-level routes, the
+ * company pages and policies (SITE_PAGES in components/info/registry.ts) and the addresses next.config.ts redirects.
  */
-const TAKEN = new Set(["admin", "api", "blog", "book", "booking", "contact", "fleet", "services", "vehicles", "privacy-policy", "terms"]);
+const TAKEN = new Set([
+  "admin", "api", "blog", "book", "booking", "contact", "fleet", "services", "vehicles",
+  "about", "pricing-policy", "cancellation-policy", "terms", "privacy-policy",
+  "about-us", "contact-us", "blogs", "terms-and-conditions", "terms-and-condition", "privacy", "pricing", "cancellation", "refund-policy",
+]);
 
 const optional = (max: number, label: string) => z.string().trim().max(max, `${label} can be at most ${max} characters`);
 

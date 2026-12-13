@@ -7,10 +7,10 @@ import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
 import { saveBookingAction } from "@/modules/crm/actions/bookings";
 import { MessageCircle } from "lucide-react";
-import { emptyTrip, rupees, whatsappLink, type ServiceType } from "@/modules/crm/shared";
+import { emptyTrip, rupees, serviceOptions, whatsappLink, type ServiceType } from "@/modules/crm/shared";
 import { cn } from "@/lib/utils";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
-import { SERVICE_OPTIONS, TripFields } from "./trip-fields";
+import { TripFields } from "./trip-fields";
 import { useTabFlag } from "./record-tabs";
 import { useCrmForm } from "./use-crm-form";
 
@@ -131,7 +131,7 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
       <Panel title="Price and billing" description="The agreed price includes GST. Invoices use it; leave it empty to use the website fare.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Service" htmlFor={f.fid("serviceType")} error={e.serviceType}>
-            <Select id={f.fid("serviceType")} value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
+            <Select id={f.fid("serviceType")} value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={serviceOptions(v.serviceType)} />
           </FormRow>
           <FormRow label="Passengers" htmlFor={f.fid("passengerCount")} error={e.passengerCount}>
             <Input id={f.fid("passengerCount")} type="number" min={1} max={100} inputMode="numeric" value={v.passengerCount ?? ""} onChange={(x) => set({ passengerCount: numOrNull(x.target.value) })} />

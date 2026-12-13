@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, ChevronDown, ChevronRight, Clock, Mail, Phone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { COMPANY_LINKS, POLICY_LINKS, type SiteLink } from "@/modules/content/site-links";
 import type { Category, NavLink, Service, SiteSettings, VehicleModel } from "@/modules/content/types";
+import { LINK_ICONS } from "./link-icons";
 import { Logo } from "./logo";
 import { MobileMenu, type MenuItem } from "./mobile-menu";
 import { NavDropdownCloser } from "./nav-dropdown-closer";
@@ -15,17 +17,40 @@ function Hint() {
 }
 
 /** Hover/focus dropdown in pure CSS so the header stays a server component. */
-function Dropdown({ label, href, children, wide }: { label: string; href: string; children: React.ReactNode; wide?: boolean }) {
+function Dropdown({ label, href, children, wide, end }: { label: string; href: string; children: React.ReactNode; wide?: boolean; /** Opens towards the left, for the last menus on the bar. */ end?: boolean }) {
   return (
     // data-nav-dropdown: NavDropdownCloser adds data-closed after a click so the menu shuts while the pointer is still over it.
     <div className="group relative" data-nav-dropdown>
       <Link href={href} className={`${linkCls} group-hover:bg-surface group-hover:text-ink`} aria-haspopup="true">
         {label} <ChevronDown className="size-4 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180 group-data-[closed]:rotate-0!" aria-hidden />
       </Link>
-      <div className="invisible absolute top-full left-1/2 -translate-x-1/2 translate-y-1 pt-3 opacity-0 transition-all duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-data-[closed]:invisible! group-data-[closed]:opacity-0!">
+      <div className={`invisible absolute top-full ${end ? "right-0" : "left-1/2 -translate-x-1/2"} translate-y-1 pt-3 opacity-0 transition-all duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-data-[closed]:invisible! group-data-[closed]:opacity-0!`}>
         <div className={`rounded-2xl border border-line bg-white p-3 ${wide ? "w-[34rem]" : "w-80"}`}>{children}</div>
       </div>
     </div>
+  );
+}
+
+/** A menu of the site's own pages, each with its icon and what it is about. */
+function LinkList({ links }: { links: SiteLink[] }) {
+  return (
+    <ul className="space-y-1">
+      {links.map(({ href, label, hint }) => {
+        const Icon = LINK_ICONS[href];
+        return (
+          <li key={href}>
+            <Link href={href} className={`${itemCls} justify-start py-2.5`}>
+              {Icon && <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 transition-colors group-hover/item:bg-white"><Icon className="size-[18px]" aria-hidden /></span>}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink group-hover/item:text-brand-700">{label}</span>
+                <span className="mt-0.5 block text-xs text-muted">{hint}</span>
+              </span>
+              <Hint />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -52,8 +77,10 @@ export function Navbar({ site, links, fleet, services }: {
   site: SiteSettings; links: NavLink[]; fleet: { categories: Category[]; models: VehicleModel[] }; services: Service[];
 }) {
   const cats = fleet.categories;
-  // Category links live inside the Fleet dropdown, so skip duplicate top-level ones.
-  const top = links.filter((l) => !(cats.length && l.href.startsWith("/fleet/")));
+  // Vehicle types sit under Fleet, and the company pages and policies have menus of their own, so a saved link to any
+  // of them isn't shown twice.
+  const inMenus = new Set([...COMPANY_LINKS, ...POLICY_LINKS].map((l) => l.href));
+  const top = links.filter((l) => !(cats.length && l.href.startsWith("/fleet/")) && !inMenus.has(l.href));
   const fleetIdx = top.findIndex((l) => l.href === "/fleet");
 
   const fleetMenu = (
@@ -104,8 +131,12 @@ export function Navbar({ site, links, fleet, services }: {
   if (cats.length && fleetIdx < 0) items.splice(1, 0, fleetMenu);
   const after = Math.max(items.indexOf(fleetMenu), 0) + 1;
   if (servicesMenu) items.splice(after, 0, servicesMenu);
+  items.push(
+    <Dropdown key="company" label="Company" href="/about"><LinkList links={COMPANY_LINKS} /></Dropdown>,
+    <Dropdown key="policies" label="Policies" href="/pricing-policy" end><LinkList links={POLICY_LINKS} /></Dropdown>,
+  );
 
-  // The same links for the mobile drawer, with Fleet and Services as expandable groups.
+  // The same links for the mobile drawer, with every dropdown as a group that opens in place.
   const fleetGroup: MenuItem | null = cats.length ? {
     label: fleetIdx >= 0 ? top[fleetIdx]!.label : "Fleet",
     href: "/fleet",
@@ -119,6 +150,7 @@ export function Navbar({ site, links, fleet, services }: {
   const menu: MenuItem[] = top.map((l, i) => (i === fleetIdx && fleetGroup ? fleetGroup : { label: l.label, href: l.href }));
   if (fleetGroup && fleetIdx < 0) menu.splice(1, 0, fleetGroup);
   if (servicesGroup) menu.splice(fleetGroup ? menu.indexOf(fleetGroup) + 1 : 1, 0, servicesGroup);
+  menu.push({ label: "Company", href: "/about", items: COMPANY_LINKS.map(({ label, href }) => ({ label, href })) }, { label: "Policies", href: "/pricing-policy", items: POLICY_LINKS.map(({ label, href }) => ({ label, href })) });
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white">

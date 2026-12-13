@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SITE_PAGES } from "@/components/info/registry";
 import { absoluteUrl } from "@/lib/utils";
 import { getAllPublishedPaths, getFleet } from "@/modules/content/queries";
 import { ATTACHED_PAGE_TYPES, pagePath } from "@/modules/cms/seo";
@@ -14,8 +15,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [pages, { categories, models }] = await Promise.all([getAllPublishedPaths(), getFleet()]);
   // The guide list is listed once there is a guide to read (it is noindex while empty).
   const hasGuides = pages.some((p) => p.type === "blog" && p.robots_index);
+  // A page published in the admin at the same address takes the place of the built-in one and is listed further down.
+  const builtIn = Object.keys(SITE_PAGES).map((slug) => `/${slug}`).filter((path) => !pages.some((p) => pagePath(p) === path));
   return [
-    ...["/", "/fleet", "/services", ...(hasGuides ? ["/blog"] : []), "/contact"].map((p) => ({ url: absoluteUrl(p) })),
+    ...["/", "/fleet", "/services", ...(hasGuides ? ["/blog"] : []), "/contact", ...builtIn].map((p) => ({ url: absoluteUrl(p) })),
     ...categories.map((c) => ({ url: absoluteUrl(`/fleet/${c.slug}`) })),
     ...models.filter((m) => m.availability !== "hidden").map((m) => ({ url: absoluteUrl(`/vehicles/${m.slug}`) })),
     // Only indexable published CMS pages; drafts are never visible through RLS.

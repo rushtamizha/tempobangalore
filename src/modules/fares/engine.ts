@@ -19,7 +19,6 @@ export interface FareRule extends Effective {
   trip_type: "round_trip" | "one_way";
   per_km: Money;
   min_km_per_day: number;
-  min_km_one_way: number;
   driver_allowance_per_day: Money;
   night_allowance: Money;
   extra_km_rate: Money | null;
@@ -35,10 +34,7 @@ export interface RouteFare extends Effective {
   distance_km: number | null;
   duration_text: string | null;
   distance_verified: boolean;
-  one_way_fare: Money | null;
   permit_charge: Money;
-  toll_included: boolean;
-  tax_percent: number;
 }
 
 export interface LocalPackage extends Effective {
@@ -104,10 +100,17 @@ export interface FareInput {
   pricing: PricingData;
   /** One-way road distance in km from a trusted server-side source, or null when unknown. */
   distanceKm: number | null;
+  /** Said with the fare when the distance is approximate. */
+  distanceNote?: string | null;
   couponCode?: string | null;
   now?: Date;
   baseInclusions?: string[];
   baseExclusions?: string[];
+  /**
+   * Driver bata and night allowance on outstation trips. "extra" (the website): customers pay them on the trip, so
+   * they are listed under Not included. "included": what a vendor or driver charges us, which covers them.
+   */
+  allowances?: "extra" | "included";
 }
 
 export interface FareLine {
@@ -129,6 +132,7 @@ export interface PricedFare {
   includedKm: number | null;
   extraKmRate: Money | null;
   extraHourRate: Money | null;
+  /** The road to the destination, one way. Outstation trips only. */
   distanceKm: number | null;
   inclusions: string[];
   exclusions: string[];
@@ -155,7 +159,6 @@ const normalise = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-
 /** Calendar date in IST for a "YYYY-MM-DDTHH:mm" local value. */
 const localDate = (local: string) => local.slice(0, 10);
 
-/** Pick the rule effective on the given date: active, within its window, latest effective_from wins. */
 /**
  * The local packages the booking forms offer: every hours and km pair that at least one vehicle has a live price for,
  * shortest first. Rows that are switched off or whose price ended before `today` don't count.
@@ -171,6 +174,7 @@ export function packageChoices(rows: Pick<LocalPackage, "hours" | "km" | "is_act
   return [...seen.values()].sort((a, b) => a.hours - b.hours || a.km - b.km);
 }
 
+/** Pick the rule effective on the given date: active, within its window, latest effective_from wins. */
 export function pickEffective<T extends Effective>(rows: T[], onDate: string): T | undefined {
   return rows
     .filter((r) => r.is_active && r.effective_from <= onDate && (!r.effective_to || r.effective_to >= onDate))
@@ -238,14 +242,48 @@ const quote = (reason: string, couponError: string | null = null): QuoteOnly => 
   calculatedAt: new Date().toISOString(),
 });
 
+/** What customers pay on the trip itself, so an outstation fare never covers it. The first match names the item. */
+const TRIP_EXTRAS: [string, RegExp][] = [
+  ["night", /night/i], ["bata", /\bbatt?a\b|driver allowance/i], ["toll", /\btolls?\b/i], ["parking", /parking/i], ["permit", /permit/i],
+];
+const tripExtra = (label: string) => TRIP_EXTRAS.find(([, match]) => match.test(label))?.[0] ?? null;
+
+/**
+ * The "Not included" list of an outstation fare: driver bata, night allowance, toll, parking and state permit, with
+ * the amounts we know, then anything else the vehicle or the site lists as extra.
+ */
+function outstationExtras(rule: FareRule, permit: Money, base: string[]) {
+  const known: Record<string, string> = {
+    bata: rule.driver_allowance_per_day > 0 ? `Driver bata (${rupee(rule.driver_allowance_per_day)} a day)` : "Driver bata",
+    ...(rule.night_allowance > 0 ? { night: `Driver night allowance (${rupee(rule.night_allowance)} a night)` } : {}),
+    toll: "Toll charges",
+    parking: "Parking fees",
+    permit: permit > 0 ? `State permit (${rupee(permit)})` : "State permit",
+  };
+  return [...Object.values(known), ...base.filter((x) => !known[tripExtra(x) ?? ""])];
+}
+
+/**
+ * What a vehicle's page lists as covered and as paid on top. The vehicle's own lists are typed in the admin, where
+ * driver allowance often sits under "included"; on an outstation trip the trip costs never are.
+ */
+export function vehicleCover({ inclusions, exclusions }: { inclusions: string[]; exclusions: string[] }) {
+  const listed = new Set(exclusions.map(tripExtra));
+  const missing = Object.entries({ toll: "Toll charges", parking: "Parking fees", permit: "State permit" }).filter(([k]) => !listed.has(k));
+  return {
+    included: inclusions.filter((x) => !tripExtra(x)),
+    extra: ["Driver bata on outstation trips", ...exclusions.filter((x) => tripExtra(x) !== "bata"), ...missing.map(([, label]) => label)],
+  };
+}
+
 export function calculateFare(input: FareInput): FareResult {
   const { journey: j, modelId, pricing, now = new Date() } = input;
   const onDate = localDate(j.pickupAt);
   const lines: FareLine[] = [];
   const notes: string[] = [];
   const refs: Record<string, string> = {};
-  const inclusions = [...(input.baseInclusions ?? [])];
-  const exclusions = [...(input.baseExclusions ?? [])];
+  let inclusions = [...(input.baseInclusions ?? [])];
+  let exclusions = [...(input.baseExclusions ?? [])];
   let taxPercent = 0;
   let includedKm: number | null = null;
   let extraKmRate: number | null = null;
@@ -253,83 +291,51 @@ export function calculateFare(input: FareInput): FareResult {
   let distanceKm = input.distanceKm && input.distanceKm > 0 ? round(input.distanceKm) : null;
 
   if (j.tripType === "round_trip" || j.tripType === "one_way") {
+    // Outstation trips are charged per km for the road distance both ways: the vehicle has to come back to where it
+    // started. Enquiries saved as one way, from when the site still offered it, are priced the same.
     const route = findRoute(pricing.routeFares, modelId, j.destination.label, onDate);
     if (route) refs.routeFareId = route.id;
     if (!distanceKm && route?.distance_verified && route.distance_km) distanceKm = route.distance_km;
+    else if (distanceKm && input.distanceNote) notes.push(input.distanceNote);
     const rule = pickEffective(
-      pricing.fareRules.filter((r) => r.model_id === modelId && r.trip_type === j.tripType),
+      pricing.fareRules.filter((r) => r.model_id === modelId && r.trip_type === "round_trip"),
       onDate,
     );
-    if (rule) refs.fareRuleId = rule.id;
+    if (!rule) return quote("The fare for this vehicle is not published yet");
+    if (!distanceKm) return quote("We need to confirm the road distance for this trip");
+    refs.fareRuleId = rule.id;
+    taxPercent = rule.tax_percent;
+    extraKmRate = rule.extra_km_rate ?? rule.per_km;
+    extraHourRate = rule.extra_hour_rate;
 
-    if (j.tripType === "one_way" && route?.one_way_fare) {
-      lines.push({ label: `Fixed fare ${route.origin} → ${route.destination}`, amount: route.one_way_fare });
-      taxPercent = route.tax_percent;
-      includedKm = route.distance_verified ? route.distance_km : null;
-      extraKmRate = rule?.extra_km_rate ?? null;
-    } else {
-      if (!rule) return quote("Tariff for this vehicle and trip type is not published yet");
-      if (!distanceKm) return quote("We need to confirm the route distance for this trip");
-      taxPercent = rule.tax_percent;
-      extraKmRate = rule.extra_km_rate;
-      extraHourRate = rule.extra_hour_rate;
+    const days = j.tripType === "round_trip" ? tripDays(j.pickupAt, j.returnAt) : 1;
+    const minKm = days * rule.min_km_per_day;
+    const byMinimum = minKm > distanceKm * 2;
+    includedKm = byMinimum ? minKm : distanceKm * 2;
+    const perDay = `${rule.min_km_per_day} km a day`;
+    const span = `${days} day${days > 1 ? "s" : ""}`;
+    // Customers see the distance to their destination, never the doubled figure, and are told the fare covers both ways.
+    lines.push({
+      label: "Outstation fare",
+      formula: byMinimum ? `Minimum ${perDay} for ${span}, at ${rupee(rule.per_km)} a km` : `At ${rupee(rule.per_km)} a km, to your destination and back`,
+      amount: round(includedKm * rule.per_km),
+    });
+    const extraKm = `Extra km, such as sightseeing or a longer route, cost ${rupee(extraKmRate)} a km.`;
+    notes.push(byMinimum ? `The fare covers ${perDay}. ${extraKm}` : `The fare covers the direct road to your destination and back. ${extraKm}`);
 
-      if (j.tripType === "round_trip") {
-        const days = tripDays(j.pickupAt, j.returnAt);
-        const travelKm = distanceKm * 2;
-        const minKm = days * rule.min_km_per_day;
-        const chargeKm = Math.max(travelKm, minKm);
-        includedKm = chargeKm;
-        lines.push({
-          label: `Distance charge (${chargeKm} km)`,
-          formula:
-            chargeKm === minKm && minKm > travelKm
-              ? `Minimum ${rule.min_km_per_day} km/day × ${days} day${days > 1 ? "s" : ""} × ${rupee(rule.per_km)}/km`
-              : `${distanceKm} km × 2 ways × ${rupee(rule.per_km)}/km`,
-          amount: round(chargeKm * rule.per_km),
-        });
-        if (rule.driver_allowance_per_day > 0) {
-          lines.push({
-            label: "Driver allowance",
-            formula: `${rupee(rule.driver_allowance_per_day)} × ${days} day${days > 1 ? "s" : ""}`,
-            amount: round(rule.driver_allowance_per_day * days),
-          });
-          inclusions.push("Driver allowance");
-        }
-        const nights = days - 1;
-        if (nights > 0 && rule.night_allowance > 0) {
-          lines.push({
-            label: "Driver night allowance",
-            formula: `${rupee(rule.night_allowance)} × ${nights} night${nights > 1 ? "s" : ""}`,
-            amount: round(rule.night_allowance * nights),
-          });
-          inclusions.push("Driver night allowance");
-        }
-        notes.push(`Includes ${chargeKm} km. Extra km beyond this are charged${extraKmRate ? ` at ${rupee(extraKmRate)}/km` : " as per tariff"}.`);
-      } else {
-        const chargeKm = Math.max(distanceKm, rule.min_km_one_way);
-        includedKm = chargeKm;
-        lines.push({
-          label: `Distance charge (${chargeKm} km)`,
-          formula:
-            chargeKm > distanceKm
-              ? `Minimum ${rule.min_km_one_way} km × ${rupee(rule.per_km)}/km`
-              : `${distanceKm} km × ${rupee(rule.per_km)}/km`,
-          amount: round(chargeKm * rule.per_km),
-        });
-        if (rule.driver_allowance_per_day > 0) {
-          lines.push({ label: "Driver allowance", formula: "1 day", amount: round(rule.driver_allowance_per_day) });
-          inclusions.push("Driver allowance");
-        }
+    if (input.allowances === "included") {
+      const nights = days - 1;
+      if (rule.driver_allowance_per_day > 0) {
+        lines.push({ label: "Driver allowance", formula: `${rupee(rule.driver_allowance_per_day)} × ${span}`, amount: round(rule.driver_allowance_per_day * days) });
       }
+      if (nights > 0 && rule.night_allowance > 0) {
+        lines.push({ label: "Driver night allowance", formula: `${rupee(rule.night_allowance)} × ${nights} night${nights > 1 ? "s" : ""}`, amount: round(rule.night_allowance * nights) });
+      }
+    } else {
+      const permit = route?.permit_charge || findPermit(pricing.permits, modelId, j.destination.label)?.amount || 0;
+      inclusions = inclusions.filter((x) => !tripExtra(x));
+      exclusions = outstationExtras(rule, permit, exclusions);
     }
-
-    const permitAmount = route?.permit_charge || findPermit(pricing.permits, modelId, j.destination.label)?.amount || 0;
-    if (permitAmount > 0) {
-      lines.push({ label: "Interstate permit", amount: round(permitAmount) });
-      inclusions.push("Interstate permit");
-    }
-    if (route?.toll_included) inclusions.push("Toll charges");
   } else if (j.tripType === "local") {
     const { hours, km } = parseLocalPackageKey(j.packageKey);
     const pkg = pickEffective(
@@ -376,6 +382,9 @@ export function calculateFare(input: FareInput): FareResult {
   const taxableAmount = subtotal - (discount?.amount ?? 0);
   const tax = round((taxableAmount * taxPercent) / 100);
   const total = taxableAmount + tax;
+
+  // GST that is already in the total isn't an extra.
+  if (tax > 0) exclusions = exclusions.filter((x) => !/\b(gst|tax(es)?)\b/i.test(x));
 
   // Never present a zero/negative total as a real fare.
   if (!(subtotal > 0) || !(total > 0)) return quote("Pricing for this trip requires a custom quote", couponError);

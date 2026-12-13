@@ -29,6 +29,8 @@ export interface QuickQuotationProps {
   trip: string[];
   gst: { registered: boolean; rate: number };
   validDays: number;
+  /** The note the form starts with, such as what an outstation price leaves out. Staff can change it. */
+  notes?: string;
   /** The default quotation terms from Billing. The form starts with them; staff can change them for this quotation. */
   terms: string[];
   /** The owner can also make the edited terms the default for new quotations. */
@@ -74,7 +76,7 @@ function QuoteForm({ q, onDone }: { q: QuickQuotationProps; onDone: (s: Shared) 
   const [touched, setTouched] = useState(false);
   const [offer, setOffer] = useState("");
   const [days, setDays] = useState(String(q.validDays));
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(q.notes ?? "");
   const [terms, setTerms] = useState(q.terms.join("\n"));
   const [saveTerms, setSaveTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});

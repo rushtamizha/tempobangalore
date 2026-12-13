@@ -33,7 +33,6 @@ describe("an own driver's prices for their vehicle", () => {
   const priced = {
     ...car("KA 01 AB 1234"),
     round_trip: { id: null, per_km: 18, min_km_per_day: 250, driver_allowance_per_day: 300, night_allowance: 200 },
-    one_way: blankPrices().one_way,
     local: [{ id: null, package_hours: 8, package_km: 80, package_price: 2800, extra_km_rate: 18, extra_hour_rate: 200 }],
     airport: { id: null, airport_price: 1500, airport_included_km: 40, extra_km_rate: 18 },
   };
@@ -53,7 +52,6 @@ describe("an own driver's prices for their vehicle", () => {
     expect(back.round_trip).toEqual({ ...priced.round_trip, id: "r0" });
     expect(back.local).toEqual([{ ...priced.local[0], id: "r1" }]);
     expect(back.airport).toEqual({ ...priced.airport, id: "r2" });
-    expect(back.one_way.per_km).toBeNull();
   });
 
   it("flags numbers typed for a trip without its main price, like a vendor's", () => {

@@ -16,6 +16,12 @@ export function FareBreakdown({ fare, showLists = true }: { fare: FareResult; sh
       <table className="w-full">
         <caption className="sr-only">Fare breakdown</caption>
         <tbody className="divide-y divide-line">
+          {fare.distanceKm != null && (
+            <tr>
+              <th scope="row" className="py-2 text-left font-normal">Distance by road<span className="block text-xs text-muted">One way, to your destination</span></th>
+              <td className="py-2 text-right font-medium">{fare.distanceKm} km</td>
+            </tr>
+          )}
           {fare.lines.map((l) => (
             <tr key={l.label}>
               <th scope="row" className="py-2 text-left font-normal">{l.label}{l.formula && <span className="block text-xs text-muted">{l.formula}</span>}</th>
@@ -30,7 +36,7 @@ export function FareBreakdown({ fare, showLists = true }: { fare: FareResult; sh
           )}
           {fare.tax > 0 && (
             <tr>
-              <th scope="row" className="py-2 text-left font-normal">Taxes ({fare.taxPercent}% on {formatINR(fare.taxableAmount)})</th>
+              <th scope="row" className="py-2 text-left font-normal">GST ({fare.taxPercent}% on {formatINR(fare.taxableAmount)})</th>
               <td className="py-2 text-right font-medium">{formatINR(fare.tax)}</td>
             </tr>
           )}

@@ -103,7 +103,7 @@ Allowed status changes: waiting → confirmed, declined or cancelled; confirmed 
 - **Payments** are never edited or deleted either. A wrong entry is voided with a reason and entered again.
 - **Sharing:** every document has PDF, Email, WhatsApp and Copy link buttons. The customer gets a private link (`/api/d/...`) that opens the PDF. Drafts are never shared, links are kept out of search engines, and the link route is rate-limited.
 - **Vendor cost and profit never appear on any document.**
-- **Samples:** `docs/samples/` has one invoice per service type (airport, local, outstation round trip, one way, fixed package, custom) plus a proforma, credit note, quotation, receipt and voucher, made with placeholder business details. Regenerate them with `npm run pdf:samples`.
+- **Samples:** `docs/samples/` has one invoice per service type (airport, local, outstation, fixed package, custom) plus a proforma, credit note, quotation, receipt and voucher, made with placeholder business details. Regenerate them with `npm run pdf:samples`.
 
 ## 5. Email
 

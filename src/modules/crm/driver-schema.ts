@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { blankAirport, blankOneWay, blankRoundTrip } from "./vendor-fleet";
+import { blankAirport, blankRoundTrip } from "./vendor-fleet";
 import { plate, tripPrices } from "./vendor-schema";
 
 /*
@@ -18,7 +18,6 @@ const vehicle = z.object({
   status: z.enum(["active", "maintenance", "retired"]),
   // Blank when left out: a vendor's driver goes by the vendor's prices, and a driver on a salary has none.
   round_trip: tripPrices.round_trip.default(blankRoundTrip()),
-  one_way: tripPrices.one_way.default(blankOneWay()),
   local: tripPrices.local.default([]),
   airport: tripPrices.airport.default(blankAirport()),
 }).strict();

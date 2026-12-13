@@ -5,7 +5,8 @@ import { serviceClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/env";
 import { hashToken, safeEqual } from "@/lib/security/tokens";
 import { calculateFare, type DiscountRule, type FareResult } from "@/modules/fares/engine";
-import { roadDistanceKm } from "@/modules/fares/distance";
+import { TABLE_DISTANCE_NOTE } from "@/modules/fares/road-table";
+import { roadRoute, type RoadRoute } from "@/modules/fares/distance";
 import { getFleet, getPricing, getSettings, TAGS } from "@/modules/content/queries";
 import type { VehicleModel } from "@/modules/content/types";
 import { journeySchema, type Journey } from "./schemas";
@@ -54,23 +55,24 @@ const getDiscounts = unstable_cache(async (): Promise<DiscountRule[]> => {
   return (data ?? []).map((d) => ({ ...d, value: Number(d.value), max_discount: d.max_discount === null ? null : Number(d.max_discount), min_fare: Number(d.min_fare) }));
 }, ["discounts"], { tags: [TAGS.pricing], revalidate: 300 });
 
-export async function resolveDistance(j: Journey) {
-  if (j.tripType === "round_trip" || j.tripType === "one_way") return roadDistanceKm(j.pickup, j.destination);
-  return null;
+/** The road an outstation trip takes. Null for local and airport trips, and for a trip whose distance isn't known. */
+export async function resolveRoute(j: Journey): Promise<RoadRoute | null> {
+  return j.tripType === "round_trip" || j.tripType === "one_way" ? roadRoute(j.pickup, j.destination) : null;
 }
 
 /** Server-side fare for one model. The browser never supplies prices. */
-export async function quoteModel(j: Journey, model: VehicleModel, opts: { couponCode?: string | null; distanceKm?: number | null } = {}): Promise<FareResult> {
+export async function quoteModel(j: Journey, model: VehicleModel, opts: { couponCode?: string | null; route?: RoadRoute | null } = {}): Promise<FareResult> {
   if (model.availability === "enquiry_only") {
     return { kind: "quote", reason: "This vehicle is available on enquiry", couponError: null, calculatedAt: new Date().toISOString() };
   }
   const [pricing, discounts, { site }] = await Promise.all([getPricing(), getDiscounts(), getSettings()]);
-  const distanceKm = opts.distanceKm !== undefined ? opts.distanceKm : await resolveDistance(j);
+  const route = opts.route !== undefined ? opts.route : await resolveRoute(j);
   return calculateFare({
     journey: j,
     modelId: model.id,
     pricing: { ...pricing, discounts },
-    distanceKm,
+    distanceKm: route?.km ?? null,
+    distanceNote: route?.source === "table" ? TABLE_DISTANCE_NOTE : null,
     couponCode: opts.couponCode,
     baseInclusions: [...site.defaultInclusions, ...model.inclusions],
     baseExclusions: [...site.defaultExclusions, ...model.exclusions],
@@ -78,10 +80,10 @@ export async function quoteModel(j: Journey, model: VehicleModel, opts: { coupon
 }
 
 export async function quoteAll(j: Journey) {
-  const [{ models, categories }, distanceKm] = await Promise.all([getFleet(), resolveDistance(j)]);
+  const [{ models, categories }, route] = await Promise.all([getFleet(), resolveRoute(j)]);
   const visible = models.filter((m) => m.availability !== "hidden");
-  const quotes = await Promise.all(visible.map((m) => quoteModel(j, m, { distanceKm })));
-  return { categories, distanceKm, results: visible.map((model, i) => ({ model, fare: quotes[i]! })) };
+  const quotes = await Promise.all(visible.map((m) => quoteModel(j, m, { route })));
+  return { categories, route, results: visible.map((model, i) => ({ model, fare: quotes[i]! })) };
 }
 
 export async function getBookingForGuest(reference: string, token: string) {

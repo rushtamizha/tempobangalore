@@ -11,14 +11,12 @@ export type Num = number | null;
 
 export interface VendorPlate { id: string | null; registration_no: string; status: "active" | "maintenance" | "retired"; usedOnTrips?: boolean }
 export interface RoundTripPrice { id: string | null; per_km: Num; min_km_per_day: Num; driver_allowance_per_day: Num; night_allowance: Num }
-export interface OneWayPrice { id: string | null; per_km: Num; min_km_one_way: Num; driver_allowance_per_day: Num; extra_km_rate: Num }
 export interface LocalPrice { id: string | null; package_hours: Num; package_km: Num; package_price: Num; extra_km_rate: Num; extra_hour_rate: Num }
 export interface AirportPrice { id: string | null; airport_price: Num; airport_included_km: Num; extra_km_rate: Num }
 
 /** What a supplier charges for each kind of trip: a vendor for a vehicle type, or one of our drivers for a vehicle. */
 export interface TripPrices {
   round_trip: RoundTripPrice;
-  one_way: OneWayPrice;
   local: LocalPrice[];
   airport: AirportPrice;
 }
@@ -35,11 +33,10 @@ export interface FleetItem extends TripPrices {
 export const MAX_PHOTOS = 12;
 
 export const blankRoundTrip = (): RoundTripPrice => ({ id: null, per_km: null, min_km_per_day: null, driver_allowance_per_day: null, night_allowance: null });
-export const blankOneWay = (): OneWayPrice => ({ id: null, per_km: null, min_km_one_way: null, driver_allowance_per_day: null, extra_km_rate: null });
 export const blankLocal = (hours: Num = null, km: Num = null): LocalPrice => ({ id: null, package_hours: hours, package_km: km, package_price: null, extra_km_rate: null, extra_hour_rate: null });
 export const blankAirport = (): AirportPrice => ({ id: null, airport_price: null, airport_included_km: null, extra_km_rate: null });
 
-export const blankPrices = (): TripPrices => ({ round_trip: blankRoundTrip(), one_way: blankOneWay(), local: [], airport: blankAirport() });
+export const blankPrices = (): TripPrices => ({ round_trip: blankRoundTrip(), local: [], airport: blankAirport() });
 
 export const emptyFleetItem = (key: string, modelId = ""): FleetItem => ({
   key, model_id: modelId, vehicles: [], cover: "", photos: [], ...blankPrices(),
@@ -75,13 +72,11 @@ export function fleetFromRows(input: {
   return [...items.values()].sort((a, b) => rank(a.model_id) - rank(b.model_id));
 }
 
-/** One stored price row (vendor_rates or driver_rates) onto its card. One price per trip for round trip, one way and
- * airport; if older data has two, the first one is used. */
+/** One stored price row (vendor_rates or driver_rates) onto its card. One price each for outstation and airport; if
+ * older data has two, the first one is used. One-way prices from before the site stopped offering them are skipped. */
 function addPriceRow(x: TripPrices, r: any) {
   if (r.trip_type === "round_trip" && !x.round_trip.id) {
     x.round_trip = { id: r.id, per_km: num(r.per_km), min_km_per_day: opt(r.min_km_per_day), driver_allowance_per_day: opt(r.driver_allowance_per_day), night_allowance: opt(r.night_allowance) };
-  } else if (r.trip_type === "one_way" && !x.one_way.id) {
-    x.one_way = { id: r.id, per_km: num(r.per_km), min_km_one_way: opt(r.min_km_one_way), driver_allowance_per_day: opt(r.driver_allowance_per_day), extra_km_rate: num(r.extra_km_rate) };
   } else if (r.trip_type === "local") {
     x.local.push({ id: r.id, package_hours: num(r.package_hours), package_km: num(r.package_km), package_price: num(r.package_price), extra_km_rate: num(r.extra_km_rate), extra_hour_rate: num(r.extra_hour_rate) });
   } else if (r.trip_type === "airport" && !x.airport.id) {
@@ -100,11 +95,10 @@ export function pricesFromRows(rows: any[]): TripPrices {
 const priced = (x: Num) => x != null && x > 0;
 const money = (x: Num) => rupees(x ?? 0);
 
-/** Short price lines for a card, e.g. "Round trip ₹22/km", "Local 8 hrs / 80 km ₹3,500", "Airport ₹1,800". */
+/** Short price lines for a card, e.g. "Outstation ₹22/km", "Local 8 hrs / 80 km ₹3,500", "Airport ₹1,800". */
 export function priceLines(x: TripPrices): string[] {
   const lines: string[] = [];
-  if (priced(x.round_trip.per_km)) lines.push(`Round trip ${money(x.round_trip.per_km)}/km`);
-  if (priced(x.one_way.per_km)) lines.push(`One way ${money(x.one_way.per_km)}/km`);
+  if (priced(x.round_trip.per_km)) lines.push(`Outstation ${money(x.round_trip.per_km)}/km`);
   const local = x.local.filter((p) => priced(p.package_price));
   if (local.length === 1) lines.push(`Local ${local[0]!.package_hours ?? "?"} hrs / ${local[0]!.package_km ?? "?"} km ${money(local[0]!.package_price)}`);
   else if (local.length > 1) lines.push(`${local.length} local packages`);
@@ -112,7 +106,7 @@ export function priceLines(x: TripPrices): string[] {
   return lines;
 }
 
-/** How many of the four kinds of trip have a price. */
+/** How many of the three kinds of trip have a price. */
 export function tripsPriced(x: TripPrices) {
-  return [priced(x.round_trip.per_km), priced(x.one_way.per_km), x.local.some((p) => priced(p.package_price)), priced(x.airport.airport_price)].filter(Boolean).length;
+  return [priced(x.round_trip.per_km), x.local.some((p) => priced(p.package_price)), priced(x.airport.airport_price)].filter(Boolean).length;
 }

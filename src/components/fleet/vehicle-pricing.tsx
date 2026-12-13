@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Clock, Info, Moon, Plane, Route, Sun, type LucideIcon } from "lucide-react";
+import { ArrowRight, Clock, Info, Moon, Plane, Route, Sun, Ticket, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatINR, istDate } from "@/lib/utils";
 import { pickEffective, type PricingData } from "@/modules/fares/engine";
@@ -38,10 +38,7 @@ const perUnit = (amount: number, unit: string) => <>{formatINR(amount)}<span cla
 /** `stacked`: one card per row for the narrow column beside the photo slider; the footer note is left to the caller. */
 export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId: string; pricing: PricingData; stacked?: boolean }) {
   const today = istDate(new Date());
-  const rule = (t: "round_trip" | "one_way") => pickEffective(pricing.fareRules.filter((r) => r.model_id === modelId && r.trip_type === t), today);
-  const rt = rule("round_trip");
-  const ow = rule("one_way");
-  const out = rt ?? ow;
+  const out = pickEffective(pricing.fareRules.filter((r) => r.model_id === modelId && r.trip_type === "round_trip"), today);
   const pkgs = pricing.localPackages
     .filter((p) => p.model_id === modelId && p.price > 0 && pickEffective([p], today))
     .sort((a, b) => a.hours - b.hours || a.km - b.km);
@@ -60,7 +57,7 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
       <div className="panel flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold text-ink">Rates on request</p>
-          <p className="mt-1 text-sm text-muted">Send your trip details and our team will share an accurate quote. No obligation.</p>
+          <p className="mt-1 text-sm text-muted">Send your trip details and our team will call you with the price.</p>
         </div>
         <Link href="/book" className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600">Request a quote <ArrowRight className="size-4" aria-hidden /></Link>
       </div>
@@ -75,19 +72,16 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
         {out && (
           <Card icon={Route} title="Outstation" tone="bg-brand-50 text-brand-600 ring-brand-100">
             <div className="border-b border-line/70 py-4">
-              <p className="text-xs font-medium tracking-wide text-muted uppercase">Outstation price</p>
-              <p className="mt-0.5 font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums">
-                <span className="mr-1 align-middle text-sm font-semibold text-muted">Starts @</span>{perUnit(out.per_km, "km")}
-              </p>
+              <p className="font-display text-3xl font-extrabold tracking-tight text-ink tabular-nums">{perUnit(out.per_km, "km")}</p>
+              <p className="mt-1 text-xs text-muted">Your fare is the road distance to your destination and back, at this rate</p>
             </div>
             <ul className="divide-y divide-line/70">
-              {rt && ow && ow.per_km !== rt.per_km && <Row icon={Route} label="One way" value={perUnit(ow.per_km, "km")} />}
-              {out.driver_allowance_per_day > 0 && <Row icon={Sun} label="Day driver beta allowance" value={perUnit(out.driver_allowance_per_day, "day")} />}
-              {out.night_allowance > 0 && <Row icon={Moon} label="Night driver beta allowance" value={perUnit(out.night_allowance, "night")} hint="Multi-day round trips" />}
-              {rt && rt.min_km_per_day > 0 && <Row label="Minimum per day (round trip)" value={`${rt.min_km_per_day} km`} />}
-              {ow && ow.min_km_one_way > 0 && <Row label="Minimum (one way)" value={`${ow.min_km_one_way} km`} />}
-              {out.extra_km_rate && <Row label="Extra charges per km" value={perUnit(out.extra_km_rate, "km")} />}
-              {out.extra_hour_rate && <Row label="Extra charges per hour" value={perUnit(out.extra_hour_rate, "hr")} />}
+              {out.min_km_per_day > 0 && <Row icon={Route} label="Minimum per day" value={`${out.min_km_per_day} km`} />}
+              <Row icon={Sun} label="Driver bata" hint="Not in the fare" value={out.driver_allowance_per_day > 0 ? perUnit(out.driver_allowance_per_day, "day") : "Extra"} />
+              {out.night_allowance > 0 && <Row icon={Moon} label="Driver night allowance" hint="Not in the fare" value={perUnit(out.night_allowance, "night")} />}
+              <Row icon={Ticket} label="Toll, parking and state permit" hint="Not in the fare" value="As charged" />
+              {out.extra_km_rate && <Row label="Extra km" value={perUnit(out.extra_km_rate, "km")} />}
+              {out.extra_hour_rate && <Row label="Extra hour" value={perUnit(out.extra_hour_rate, "hr")} />}
             </ul>
           </Card>
         )}
@@ -102,14 +96,14 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
                   hint={pkgExtraKm === null && pkgExtraHr === null && (p.extra_km_rate || p.extra_hour_rate)
                     ? [p.extra_km_rate && `+${formatINR(p.extra_km_rate)}/km`, p.extra_hour_rate && `+${formatINR(p.extra_hour_rate)}/hr`].filter(Boolean).join(" · ")
                     : undefined}
-                  value={<><span className="mr-1 text-xs font-medium text-muted">Starts @</span>{formatINR(p.price)}</>}
+                  value={formatINR(p.price)}
                 />
               ))}
             </ul>
             {(pkgExtraHr || pkgExtraKm) && (
               <ul className="mt-auto -mx-5 divide-y divide-line/70 border-t border-line/80 bg-surface/60 px-5">
-                {pkgExtraHr && <Row label="Extra charges per hour" value={perUnit(pkgExtraHr, "hr")} />}
-                {pkgExtraKm && <Row label="Extra charges per km" value={perUnit(pkgExtraKm, "km")} />}
+                {pkgExtraHr && <Row label="Extra hour" value={perUnit(pkgExtraHr, "hr")} />}
+                {pkgExtraKm && <Row label="Extra km" value={perUnit(pkgExtraKm, "km")} />}
               </ul>
             )}
           </Card>
@@ -121,7 +115,7 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
               {airport.map((a) => (
                 <Row key={a.id} label={`${a.direction === "pickup" ? "Pickup from" : "Drop to"} ${a.airport_code}`}
                   hint={a.included_km ? `Includes ${a.included_km} km${a.extra_km_rate ? `, then ${formatINR(a.extra_km_rate)}/km` : ""}` : undefined}
-                  value={<><span className="mr-1 text-xs font-medium text-muted">Starts @</span>{formatINR(a.price)}</>} />
+                  value={formatINR(a.price)} />
               ))}
             </ul>
           </Card>
@@ -131,7 +125,7 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
       {!stacked && <div className="flex flex-col gap-3 rounded-2xl border border-line/80 bg-surface/60 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <p className="flex items-start gap-2 text-xs text-muted sm:items-center sm:text-sm">
           <Info className="mt-0.5 size-4 shrink-0 text-brand-500 sm:mt-0" aria-hidden />
-          Tolls, parking and interstate permits are extra unless stated. Your exact fare is calculated for your trip before you submit.
+          Enter your trip to see the route and the fare before you send a booking request.
         </p>
         <Link href="/book" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-ink px-4 text-sm font-semibold text-white hover:bg-ink/90">
           Get exact fare <ArrowRight className="size-4" aria-hidden />

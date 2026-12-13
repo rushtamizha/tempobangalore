@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateFare, packageChoices, pickEffective, startingPrice, tripDays, type PricingData } from "@/modules/fares/engine";
+import { calculateFare, packageChoices, pickEffective, startingPrice, tripDays, vehicleCover, type PricingData } from "@/modules/fares/engine";
 import type { Journey } from "@/modules/bookings/schemas";
 
 const M = "model-17";
@@ -7,21 +7,17 @@ const base = { is_active: true, effective_from: "2026-01-01", effective_to: null
 
 const pricing = (): PricingData => ({
   fareRules: [
-    { ...base, id: "rt", model_id: M, trip_type: "round_trip", per_km: 25, min_km_per_day: 250, min_km_one_way: 0,
+    { ...base, id: "rt", model_id: M, trip_type: "round_trip", per_km: 25, min_km_per_day: 250,
       driver_allowance_per_day: 400, night_allowance: 300, extra_km_rate: 25, extra_hour_rate: 250, tax_percent: 5 },
-    { ...base, id: "rt-2027", model_id: M, trip_type: "round_trip", per_km: 30, min_km_per_day: 250, min_km_one_way: 0,
+    { ...base, id: "rt-2027", model_id: M, trip_type: "round_trip", per_km: 30, min_km_per_day: 250,
       driver_allowance_per_day: 400, night_allowance: 300, extra_km_rate: 30, extra_hour_rate: 250, tax_percent: 5,
       effective_from: "2027-04-01" },
-    { ...base, id: "ow", model_id: M, trip_type: "one_way", per_km: 28, min_km_per_day: 0, min_km_one_way: 300,
-      driver_allowance_per_day: 400, night_allowance: 0, extra_km_rate: 28, extra_hour_rate: null, tax_percent: 5 },
   ],
   routeFares: [
     { ...base, id: "mys", model_id: M, origin: "Bangalore", destination: "Mysore", destination_aliases: ["mysuru"],
-      distance_km: 145, duration_text: "3 hrs", distance_verified: true, one_way_fare: 6500, permit_charge: 0,
-      toll_included: false, tax_percent: 5 },
+      distance_km: 145, duration_text: "3 hrs", distance_verified: true, permit_charge: 0 },
     { ...base, id: "che", model_id: M, origin: "Bangalore", destination: "Chennai", destination_aliases: [],
-      distance_km: 345, duration_text: null, distance_verified: true, one_way_fare: null, permit_charge: 1500,
-      toll_included: false, tax_percent: 5 },
+      distance_km: 345, duration_text: null, distance_verified: true, permit_charge: 1500 },
   ],
   localPackages: [
     { ...base, id: "lp8", model_id: M, label: "8 hrs / 80 km", hours: 8, km: 80, price: 5500, extra_km_rate: 30,
@@ -48,25 +44,67 @@ const rt = (dest: string, pickupAt = "2026-12-10T06:00", returnAt = "2026-12-12T
 });
 
 describe("fare engine", () => {
-  it("prices a round trip using minimum km/day when actual distance is lower", () => {
+  const chennai = (over: Partial<Parameters<typeof calculateFare>[0]> = {}) =>
+    calculateFare({ journey: rt("Chennai", "2026-12-10T06:00", "2026-12-11T20:00"), modelId: M, pricing: pricing(), distanceKm: 341, ...over });
+
+  it("charges the road to the destination and back at the rate per km", () => {
+    const p = pricing();
+    Object.assign(p.fareRules[0]!, { per_km: 40, min_km_per_day: 250, tax_percent: 0 });
+    const r = chennai({ pricing: p });
+    if (r.kind !== "priced") throw new Error("expected priced");
+    // 341 km from Bangalore to Chennai at ₹40 a km, both ways
+    expect(r.lines).toEqual([{ label: "Outstation fare", formula: "At ₹40 a km, to your destination and back", amount: 341 * 2 * 40 }]);
+    expect(r.total).toBe(27280);
+    expect(r.distanceKm).toBe(341);
+  });
+
+  it("never shows the customer the doubled distance", () => {
+    const r = chennai();
+    if (r.kind !== "priced") throw new Error("expected priced");
+    expect(JSON.stringify([r.lines, r.notes, r.inclusions, r.exclusions])).not.toContain("682");
+  });
+
+  it("leaves driver bata, night allowance, toll, parking and permit out of the fare and lists them", () => {
+    const r = chennai({ baseInclusions: ["Driver bata (as per fare)", "Fuel"], baseExclusions: ["Toll charges", "Parking fees", "State permit (unless stated)", "Driver night allowance (unless stated)", "Meals"] });
+    if (r.kind !== "priced") throw new Error("expected priced");
+    expect(r.lines).toHaveLength(1);
+    expect(r.inclusions).toEqual(["Fuel"]);
+    expect(r.exclusions).toEqual(["Driver bata (₹400 a day)", "Driver night allowance (₹300 a night)", "Toll charges", "Parking fees", "State permit (₹1,500)", "Meals"]);
+  });
+
+  it("lists GST as extra only when it isn't in the total", () => {
+    const base = { baseExclusions: ["GST (if applicable)", "Meals"] };
+    const untaxed = pricing();
+    untaxed.fareRules[0]!.tax_percent = 0;
+    const [added, left] = [chennai(base), chennai({ ...base, pricing: untaxed })];
+    expect(added.kind === "priced" && added.exclusions).not.toContain("GST (if applicable)");
+    expect(left.kind === "priced" && left.exclusions).toContain("GST (if applicable)");
+  });
+
+  it("counts the allowances when comparing what vendors and drivers charge us", () => {
+    const r = chennai({ allowances: "included" });
+    if (r.kind !== "priced") throw new Error("expected priced");
+    expect(r.lines.map((l) => [l.label, l.amount])).toEqual([["Outstation fare", 341 * 2 * 25], ["Driver allowance", 800], ["Driver night allowance", 300]]);
+  });
+
+  it("uses the minimum km a day when the trip is shorter than that", () => {
     const r = calculateFare({ journey: rt("Mysore Palace, Mysuru"), modelId: M, pricing: pricing(), distanceKm: null });
-    expect(r.kind).toBe("priced");
-    if (r.kind !== "priced") return;
-    // 3 days × 250 km = 750 km (> 290 actual) × 25 = 18750; driver 3 × 400; night 2 × 300
-    expect(r.lines.map((l) => l.amount)).toEqual([18750, 1200, 600]);
-    expect(r.subtotal).toBe(20550);
-    expect(r.tax).toBe(1028);
-    expect(r.total).toBe(21578);
+    if (r.kind !== "priced") throw new Error("expected priced");
+    // 3 days × 250 km = 750 km (290 km by road both ways) × 25
+    expect(r.lines).toEqual([{ label: "Outstation fare", formula: "Minimum 250 km a day for 3 days, at ₹25 a km", amount: 18750 }]);
+    expect(r.tax).toBe(938);
+    expect(r.total).toBe(19688);
     expect(r.includedKm).toBe(750);
     expect(r.ruleRefs).toMatchObject({ fareRuleId: "rt", routeFareId: "mys" });
   });
 
-  it("charges actual distance when it exceeds the minimum and adds interstate permit", () => {
-    const r = calculateFare({ journey: rt("Chennai", "2026-12-10T06:00", "2026-12-10T23:00"), modelId: M, pricing: pricing(), distanceKm: null });
-    if (r.kind !== "priced") throw new Error("expected priced");
-    expect(r.lines[0]!.amount).toBe(345 * 2 * 25);
-    expect(r.lines.find((l) => l.label === "Interstate permit")?.amount).toBe(1500);
-    expect(r.lines.some((l) => l.label.includes("night"))).toBe(false);
+  it("says so when the distance is approximate, but not for a distance the team has checked", () => {
+    const note = "Distance measured from the centre of Bengaluru.";
+    const about = chennai({ distanceNote: note });
+    const checked = chennai({ distanceKm: null, distanceNote: note });
+    expect(about.kind === "priced" && about.notes).toContain(note);
+    expect(checked.kind === "priced" && checked.distanceKm).toBe(345);
+    expect(checked.kind === "priced" && checked.notes).not.toContain(note);
   });
 
   it("uses the rule effective on the trip date (future rate changes don't affect earlier trips)", () => {
@@ -76,19 +114,16 @@ describe("fare engine", () => {
     expect(r.lines[0]!.amount).toBe(345 * 2 * 30);
   });
 
-  it("uses the fixed one-way route fare when configured", () => {
-    const j: Journey = { tripType: "one_way", pickup: place("Hebbal"), destination: place("Mysuru"), pickupAt: "2026-12-10T06:00" };
-    const r = calculateFare({ journey: j, modelId: M, pricing: pricing(), distanceKm: null });
-    if (r.kind !== "priced") throw new Error("expected priced");
-    expect(r.subtotal).toBe(6500);
+  it("prices an old one-way enquiry like any outstation trip", () => {
+    const j: Journey = { tripType: "one_way", pickup: place("Hebbal"), destination: place("Hampi"), pickupAt: "2026-12-10T06:00" };
+    const priced = calculateFare({ journey: j, modelId: M, pricing: pricing(), distanceKm: 340 });
+    if (priced.kind !== "priced") throw new Error("expected priced");
+    expect(priced.subtotal).toBe(340 * 2 * 25);
   });
 
   it("returns a custom quote when distance is unknown", () => {
-    const j: Journey = { tripType: "one_way", pickup: place("Hebbal"), destination: place("Hampi"), pickupAt: "2026-12-10T06:00" };
-    expect(calculateFare({ journey: j, modelId: M, pricing: pricing(), distanceKm: null }).kind).toBe("quote");
-    const priced = calculateFare({ journey: j, modelId: M, pricing: pricing(), distanceKm: 340 });
-    if (priced.kind !== "priced") throw new Error("expected priced");
-    expect(priced.lines[0]!.amount).toBe(340 * 28);
+    const r = calculateFare({ journey: rt("Hampi"), modelId: M, pricing: pricing(), distanceKm: null });
+    expect(r).toMatchObject({ kind: "quote", reason: "We need to confirm the road distance for this trip" });
   });
 
   it("returns a custom quote when no tariff is published for the model", () => {
@@ -163,5 +198,22 @@ describe("local packages offered in the booking forms", () => {
 
   it("says hr for a one-hour package", () => {
     expect(packageChoices([row(1, 10)], "2026-12-10")[0]?.label).toBe("1 hr / 10 km");
+  });
+});
+
+describe("what a vehicle's page lists as covered", () => {
+  it("never lists driver allowance as included, however it is typed, and keeps the rest", () => {
+    const cover = vehicleCover({
+      inclusions: ["Driver", "Fuel", "Base Fare", "Driver Allowance (as per fare)"],
+      exclusions: ["Toll Charges", "Parking Fees", "State Permit Charges", "GST (if applicable)"],
+    });
+    expect(cover.included).toEqual(["Driver", "Fuel", "Base Fare"]);
+    expect(cover.extra).toEqual(["Driver bata on outstation trips", "Toll Charges", "Parking Fees", "State Permit Charges", "GST (if applicable)"]);
+  });
+
+  it("names every trip cost when the vehicle's own list leaves one out", () => {
+    expect(vehicleCover({ inclusions: ["Fuel", "Toll"], exclusions: ["Driver bata", "Interstate permit"] })).toEqual({
+      included: ["Fuel"], extra: ["Driver bata on outstation trips", "Interstate permit", "Toll charges", "Parking fees"],
+    });
   });
 });

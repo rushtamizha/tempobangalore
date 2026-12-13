@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
+import { BRAND_BYLINE } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { shareLinkAction } from "@/modules/crm/actions/documents";
 import { recordDriverPaymentAction } from "@/modules/crm/actions/drivers";
@@ -179,9 +180,9 @@ function printRequest(o: { qr: string; amount: number; upi: string; name: string
   if (!w) return;
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.label)} ${esc(o.ctx.reference)}</title>
-<style>body{font-family:system-ui,sans-serif;color:#0b1220;margin:32px;text-align:center}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0;color:#475569}
+<style>body{font-family:system-ui,sans-serif;color:#0b1220;margin:32px;text-align:center}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0;color:#475569}.by{font-size:13px;margin:0 0 14px}
 .amt{font-size:32px;font-weight:800;color:#0b1220;margin:16px 0}img{width:280px;height:280px;margin:8px auto;display:block}.box{border:1px solid #e2e8f0;border-radius:16px;padding:24px;max-width:380px;margin:0 auto}</style></head>
-<body><div class="box"><h1>${esc(o.ctx.siteName)}</h1><p>${esc(o.label)} for booking ${esc(o.ctx.reference)}</p><p>${esc(o.ctx.customer.name)}</p>
+<body><div class="box"><h1>${esc(o.ctx.siteName)}</h1><p class="by">${esc(BRAND_BYLINE)}</p><p>${esc(o.label)} for booking ${esc(o.ctx.reference)}</p><p>${esc(o.ctx.customer.name)}</p>
 <div class="amt">₹${o.amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div><img src="${o.qr}" alt="UPI QR code"/>
 <p>Scan with any UPI app: GPay, PhonePe, Paytm or BHIM</p><p><strong>${esc(o.upi)}</strong> · ${esc(o.name)}</p></div>
 <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script></body></html>`);

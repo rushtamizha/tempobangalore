@@ -29,7 +29,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <TopBar site={site} />
       <Navbar site={site} links={nav.filter((l) => l.location === "header")} fleet={fleet} services={services} />
       <main id="main" className="flex-1">{children}</main>
-      <Footer site={site} links={nav.filter((l) => l.location !== "header")} services={services} />
+      <Footer site={site} links={nav.filter((l) => l.location !== "header")} services={services} categories={fleet.categories} />
       <MobileNav />
       <SmoothScroll />
       <JsonLd data={localBusinessJsonLd(site)} />

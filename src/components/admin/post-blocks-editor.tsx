@@ -10,7 +10,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { TRIP_LABELS, TRIP_TYPES, type TripType } from "@/modules/bookings/schemas";
+import { BOOKABLE_TRIPS, TRIP_LABELS, type BookableTrip } from "@/modules/bookings/schemas";
 import {
   BOOKING_TEXT, bookingTitle, NEW_BLOCK, normalizeHref, NOTE_LABELS, NOTE_TONES, plainText, type Block, type BlockOf, type BlockType, type NoteTone,
 } from "@/modules/cms/blog-blocks";
@@ -374,7 +374,7 @@ function BlockFields({ block: b, onChange, idBase, categories, vehicles, links, 
               <Input id={id("to")} value={b.to} maxLength={120} placeholder="e.g. Nandi Hills" onChange={(e) => onChange({ ...b, to: e.target.value })} />
             </FormRow>
             <FormRow label="Trip type" htmlFor={id("trip")}>
-              <Select id={id("trip")} value={b.trip} onValueChange={(trip) => onChange({ ...b, trip: trip as TripType })} options={TRIP_TYPES.map((t) => ({ value: t, label: TRIP_LABELS[t] }))} />
+              <Select id={id("trip")} value={b.trip} onValueChange={(trip) => onChange({ ...b, trip: trip as BookableTrip })} options={BOOKABLE_TRIPS.map((t) => ({ value: t, label: TRIP_LABELS[t] }))} />
             </FormRow>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { BlogCard } from "@/components/blog/blog-card";
+import { BookingForm } from "@/components/booking/booking-form";
 import { Breadcrumbs } from "@/components/cms/page-view";
 import { absoluteUrl } from "@/lib/utils";
 import { breadcrumbJsonLd, JsonLd, siteMetadata } from "@/modules/cms/seo";
-import { getPageLinks } from "@/modules/content/queries";
+import { getAirports, getPageLinks, getSettings } from "@/modules/content/queries";
 
 export const revalidate = 3600;
 
@@ -17,8 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BlogIndex() {
-  const posts = await getPageLinks(["blog"]);
-  const crumbs = [{ name: "Home", path: "/" }, { name: "Blog", path: "/blog" }];
+  const [posts, airports, { booking }] = await Promise.all([getPageLinks(["blog"]), getAirports(), getSettings()]);
+  const crumbs = [{ name: "Home", path: "/" }, { name: "Blogs", path: "/blog" }];
 
   return (
     <>
@@ -27,6 +28,7 @@ export default async function BlogIndex() {
           <Breadcrumbs items={crumbs} />
           <h1 className="max-w-3xl text-3xl leading-tight font-extrabold sm:text-5xl">Group travel guides from Bangalore</h1>
           <p className="mt-4 max-w-2xl text-lg text-muted">Routes, fares and planning checklists for Tempo Traveller and Force Urbania trips.</p>
+          <div className="mt-8"><BookingForm airports={airports} booking={booking} /></div>
         </div>
       </header>
 

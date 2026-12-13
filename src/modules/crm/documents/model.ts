@@ -8,7 +8,7 @@ import type { DocLine, DocType, DocView, Pair } from "../pdf/types";
 
 export type ServiceType = "airport" | "local" | "round_trip" | "one_way" | "package" | "custom";
 export const SERVICE_LABEL: Record<ServiceType, string> = {
-  airport: "Airport transfer", local: "Local rental", round_trip: "Outstation round trip", one_way: "Outstation one way",
+  airport: "Airport transfer", local: "Local rental", round_trip: "Outstation trip", one_way: "Outstation one way",
   package: "Fixed package", custom: "Custom booking",
 };
 
@@ -228,7 +228,9 @@ export function tripPairs(t: TripSource): Pair[] {
         ["Return date", formatDateIN(str(j.returnAt) || t.endAt)],
         ["Number of days", `${days} day${days > 1 ? "s" : ""}`],
         ["Minimum km per day", str(d.minKmPerDay) ? `${str(d.minKmPerDay)} km` : ""],
-        ["Kilometres included", included ? `${included} km` : ""],
+        // The distance the customer saw with the fare. What the fare covers both ways goes with the odometer reading only.
+        ["Distance by road", t.fare?.distanceKm ? `${t.fare.distanceKm} km one way` : ""],
+        ["Kilometres included", included && km != null ? `${included} km, both ways` : ""],
         ["Kilometres travelled", km != null ? `${km} km` : ""],
         ["Extra kilometres", extraKm],
         ["Nights", days > 1 ? days - 1 : null],

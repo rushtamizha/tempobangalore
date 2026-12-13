@@ -15,7 +15,7 @@ const subRow = "flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 t
 
 /**
  * Mobile and tablet menu (below lg): a drawer from the right with the same links as the desktop nav.
- * Fleet and Services expand in place; the drawer closes as soon as a link is tapped.
+ * Each dropdown of the desktop nav opens in place; the drawer closes as soon as a link is tapped.
  */
 export function MobileMenu({ menu, phone, hours }: { menu: MenuItem[]; phone: string; hours: string }) {
   const [open, setOpen] = useState(false);
@@ -23,6 +23,8 @@ export function MobileMenu({ menu, phone, hours }: { menu: MenuItem[]; phone: st
   useEffect(() => setOpen(false), [pathname]);
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  /** A group is current on its own page and on every page listed in it. */
+  const inGroup = (m: MenuItem) => isActive(m.href) || Boolean(m.items?.some((s) => isActive(s.href)));
   const close = () => setOpen(false);
 
   return (
@@ -48,8 +50,8 @@ export function MobileMenu({ menu, phone, hours }: { menu: MenuItem[]; phone: st
               {menu.map((m) =>
                 m.items?.length ? (
                   <li key={m.label}>
-                    <details className="group/d" open={isActive(m.href) || undefined}>
-                      <summary className={cn(row, "cursor-pointer list-none [&::-webkit-details-marker]:hidden", isActive(m.href) && activeRow)}>
+                    <details className="group/d" open={inGroup(m) || undefined}>
+                      <summary className={cn(row, "cursor-pointer list-none [&::-webkit-details-marker]:hidden", inGroup(m) && activeRow)}>
                         {m.label}
                         <ChevronDown className="size-4 text-muted transition-transform duration-200 group-open/d:rotate-180" aria-hidden />
                       </summary>

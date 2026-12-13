@@ -82,7 +82,7 @@ export const getPricing = cached(async (): Promise<PricingData> => {
     });
   return {
     fareRules: num(must(fr, "fare rules"), ["per_km", "driver_allowance_per_day", "night_allowance", "extra_km_rate", "extra_hour_rate", "tax_percent"]),
-    routeFares: num(must(rf, "route fares"), ["one_way_fare", "permit_charge", "tax_percent"]),
+    routeFares: num(must(rf, "route fares"), ["permit_charge"]),
     localPackages: num(must(lp, "local packages"), ["price", "extra_km_rate", "extra_hour_rate", "tax_percent"]),
     // Airport transfers are priced by the team once the exact pickup or drop place is known (the owner's call,
     // 2026-12-03), so the site never shows a fixed airport fare. Saved airport fares stay in the database, unused.

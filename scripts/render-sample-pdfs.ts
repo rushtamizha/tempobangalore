@@ -8,6 +8,7 @@ import {
   type BillingSettings, type CustomerSnapshot, type DocData, type ServiceType,
 } from "@/modules/crm/documents/model";
 import { PDF_LOGO_PATH, renderPdf } from "@/modules/crm/pdf/render";
+import { OUTSTATION_NOTE } from "@/modules/crm/shared";
 
 const OUT = path.resolve(process.argv[2] ?? "docs/samples");
 mkdirSync(OUT, { recursive: true });
@@ -29,6 +30,8 @@ const corporate: CustomerSnapshot = { ...customer, name: "Arun Kumar", company: 
 
 const vehicle = vehiclePairs({ category: "Tempo Traveller", model: "13 Seater Tempo Traveller", seats: 13, ac: true, registration: "KA 01 AB 1234", driverName: "Ravi", driverPhone: "+91 90000 11111" }, false);
 const voucherVehicle = vehiclePairs({ category: "Tempo Traveller", model: "13 Seater Tempo Traveller", seats: 13, ac: true, registration: "KA 01 AB 1234", driverName: "Ravi", driverPhone: "+91 90000 11111" }, true);
+// A quotation goes out before the trip: no number plate, driver or odometer reading yet.
+const quotedVehicle = vehiclePairs({ category: "Tempo Traveller", model: "13 Seater Tempo Traveller", seats: 13, ac: true, registration: "", driverName: "", driverPhone: "" }, false);
 
 type Case = { service: ServiceType; journey: Record<string, unknown>; details: Record<string, unknown>; start: string; end: string; lines: DocData["lines"]; discount?: number; customer?: CustomerSnapshot; startKm?: number; endKm?: number; fare?: { includedKm: number | null; distanceKm: number | null; extraKmRate: number | null; extraHourRate: number | null } };
 const cases: Case[] = [
@@ -41,14 +44,11 @@ const cases: Case[] = [
   { service: "round_trip", journey: { tripType: "round_trip", pickup: { label: "Bengaluru" }, destination: { label: "Madikeri, Coorg" }, pickupAt: "2026-12-10T05:30", returnAt: "2026-12-12T20:00" },
     details: { route: "Bengaluru → Mysuru → Madikeri → Bengaluru", minKmPerDay: 250 }, start: "2026-12-10T00:00:00Z", end: "2026-12-12T14:30:00Z", startKm: 20000, endKm: 20812,
     fare: { includedKm: 750, distanceKm: 260, extraKmRate: 26, extraHourRate: null },
-    lines: [{ label: "Outstation round trip", detail: "750 km × ₹26 per km", qty: 750, rate: 26, amount: 19500 }, { label: "Extra kilometres", qty: 62, rate: 26, amount: 1612 }, { label: "Driver allowance", qty: 3, rate: 500, amount: 1500 }, { label: "Night allowance", qty: 2, rate: 500, amount: 1000 }, { label: "Tolls and parking", amount: 640 }], discount: 500 },
-  { service: "one_way", journey: { tripType: "one_way", pickup: { label: "Koramangala, Bengaluru" }, destination: { label: "Chennai" }, pickupAt: "2026-12-14T07:00" },
-    details: {}, start: "2026-12-14T01:30:00Z", end: "2026-12-14T09:30:00Z", fare: { includedKm: 350, distanceKm: 346, extraKmRate: null, extraHourRate: null }, customer: corporate,
-    lines: [{ label: "One way drop, Bengaluru to Chennai", detail: "Minimum 350 km", qty: 350, rate: 28, amount: 9800 }, { label: "Driver allowance", amount: 500 }, { label: "Tamil Nadu permit", amount: 1200 }] },
+    lines: [{ label: "Outstation trip", detail: "Minimum 250 km a day for 3 days, at ₹26 a km", amount: 19500 }, { label: "Extra kilometres", qty: 62, rate: 26, amount: 1612 }, { label: "Driver bata", qty: 3, rate: 500, amount: 1500 }, { label: "Driver night allowance", qty: 2, rate: 500, amount: 1000 }, { label: "Tolls and parking", amount: 640 }], discount: 500 },
   { service: "package", journey: { tripType: "round_trip", pickup: { label: "Bengaluru" }, destination: { label: "Ooty" }, pickupAt: "2026-12-20T06:00", returnAt: "2026-12-22T20:00" },
-    details: { packageName: "Ooty weekend, 3 days", destination: "Ooty and Coonoor", daysNights: "3 days, 2 nights", inclusions: "Vehicle, driver, fuel, tolls, permit, driver stay" },
+    details: { packageName: "Ooty weekend, 3 days", destination: "Ooty and Coonoor", daysNights: "3 days, 2 nights", inclusions: "Vehicle, driver, fuel, tolls, permit, driver stay" }, customer: corporate,
     start: "2026-12-20T00:30:00Z", end: "2026-12-22T14:30:00Z", lines: [{ label: "Ooty weekend package, 13 seater", amount: 24000 }, { label: "Package discount", amount: 0 }], discount: 1000 },
-  { service: "custom", journey: { tripType: "one_way", pickup: { label: "Hebbal" }, destination: { label: "Nandi Hills" } },
+  { service: "custom", journey: { tripType: "round_trip", pickup: { label: "Hebbal" }, destination: { label: "Nandi Hills" } },
     details: { description: "Wedding guest shuttle, 3 pickups", journey: "Hebbal hotels to Nandi Hills venue and back" }, start: "2026-12-26T02:30:00Z", end: "2026-12-26T14:30:00Z",
     lines: [{ label: "Wedding shuttle, full day", amount: 7500 }, { label: "Decoration on vehicle (approved)", amount: 1500 }] },
 ];
@@ -59,11 +59,12 @@ async function main() {
   for (const c of cases) {
     const cust = c.customer ?? customer;
     const intra = !cust.gstin || cust.stateCode === settings.stateCode;
+    const trip = { serviceType: c.service, journey: c.journey, tripDetails: c.details, pickupAddress: "", startAt: c.start, endAt: c.end, passengers: 11, airportName: "Kempegowda International Airport", startKm: c.startKm ?? null, endKm: c.endKm ?? null, fare: c.fare ?? null };
     const data: DocData = {
       supplier: sup, customer: cust,
       booking: {
         reference: `TIB26112500${100 + n}`, bookingDate: "2026-11-25", serviceType: c.service, enquiryRef: "ENQ-2041", quotationRef: c.service === "package" ? "QT/26-27/0007" : "", customerRef: c.customer ? "PO-7781" : "",
-        trip: tripPairs({ serviceType: c.service, journey: c.journey, tripDetails: c.details, pickupAddress: "", startAt: c.start, endAt: c.end, passengers: 11, airportName: "Kempegowda International Airport", startKm: c.startKm ?? null, endKm: c.endKm ?? null, fare: c.fare ?? null }),
+        trip: tripPairs(trip),
         vehicle,
       },
       lines: c.lines, discount: c.discount ?? 0,
@@ -80,11 +81,11 @@ async function main() {
     });
     writeFileSync(path.join(OUT, `invoice-${c.service}.pdf`), await renderPdf(view));
     if (c.service === "round_trip") {
-      writeFileSync(path.join(OUT, "proforma-round_trip.pdf"), await renderPdf(financialDocView({ kind: "proforma", number: "PI/26-27/0003", date: "2026-11-20", status: "issued", data: { ...data, lines: [{ label: "Advance for outstation round trip", detail: "30% of the quoted total", amount: 7380 }], discount: 0 }, payments: [], credits: 0, test: false, logoPath: PDF_LOGO_PATH })));
+      writeFileSync(path.join(OUT, "proforma-round_trip.pdf"), await renderPdf(financialDocView({ kind: "proforma", number: "PI/26-27/0003", date: "2026-11-20", status: "issued", data: { ...data, lines: [{ label: "Advance for outstation trip", detail: "30% of the quoted total", amount: 5700 }], discount: 0 }, payments: [], credits: 0, test: false, logoPath: PDF_LOGO_PATH })));
       writeFileSync(path.join(OUT, "credit_note-round_trip.pdf"), await renderPdf(financialDocView({ kind: "credit_note", number: "CN/26-27/0001", date: "2026-11-26", status: "issued", data: { ...data, lines: [{ label: "Reduction: one day less than invoiced", amount: 2000 }], discount: 0, against: { number: "TTB/26-27/0003", date: "2026-11-25" } }, payments: [], credits: 0, test: false, logoPath: PDF_LOGO_PATH })));
-      writeFileSync(path.join(OUT, "quotation-round_trip.pdf"), await renderPdf(quotationView({ number: "QT/26-27/0007", date: "2026-11-18", validUntil: "2026-11-25", customer, serviceType: "round_trip", trip: data.booking.trip, vehicle, lines: c.lines.slice(0, 4), discount: 500, gstRate: 5, enquiryRef: "ENQ-2041", notes: ["Includes driver, fuel and AC."], settings, test: false, logoPath: PDF_LOGO_PATH })));
-      writeFileSync(path.join(OUT, "receipt-advance.pdf"), await renderPdf(receiptView({ receiptNumber: "RCPT/26-27/0011", payment: { date: "2026-11-20", mode: "upi", reference: "UPI 4471 2290", receipt: "RCPT/26-27/0011", amount: 7380, kind: "advance", notes: "" }, customer, booking: { reference: data.booking.reference, serviceType: "round_trip", documentNumber: "PI/26-27/0003" }, settings, voided: false, test: false, logoPath: PDF_LOGO_PATH })));
-      writeFileSync(path.join(OUT, "voucher-round_trip.pdf"), await renderPdf(voucherView({ booking: { ...data.booking, vehicle: voucherVehicle, status: "Confirmed" }, customer, pickupInstructions: ["Pickup from the main gate. The driver will wait 15 minutes."], amountDue: { total, received: 7380 }, payments: [{ date: "20 Nov 2026", mode: "upi", reference: "UPI 4471 2290", receipt: "RCPT/26-27/0011", amount: 7380, kind: "advance" }], settings, test: false, logoPath: PDF_LOGO_PATH })));
+      writeFileSync(path.join(OUT, "quotation-round_trip.pdf"), await renderPdf(quotationView({ number: "QT/26-27/0007", date: "2026-11-18", validUntil: "2026-11-25", customer, serviceType: "round_trip", trip: tripPairs({ ...trip, startKm: null, endKm: null }), vehicle: quotedVehicle, lines: c.lines.slice(0, 1), discount: 500, gstRate: 5, enquiryRef: "ENQ-2041", notes: ["Includes driver, fuel and AC.", OUTSTATION_NOTE], settings, test: false, logoPath: PDF_LOGO_PATH })));
+      writeFileSync(path.join(OUT, "receipt-advance.pdf"), await renderPdf(receiptView({ receiptNumber: "RCPT/26-27/0011", payment: { date: "2026-11-20", mode: "upi", reference: "UPI 4471 2290", receipt: "RCPT/26-27/0011", amount: 5985, kind: "advance", notes: "" }, customer, booking: { reference: data.booking.reference, serviceType: "round_trip", documentNumber: "PI/26-27/0003" }, settings, voided: false, test: false, logoPath: PDF_LOGO_PATH })));
+      writeFileSync(path.join(OUT, "voucher-round_trip.pdf"), await renderPdf(voucherView({ booking: { ...data.booking, vehicle: voucherVehicle, status: "Confirmed" }, customer, pickupInstructions: ["Pickup from the main gate. The driver will wait 15 minutes."], amountDue: { total, received: 5985 }, payments: [{ date: "20 Nov 2026", mode: "upi", reference: "UPI 4471 2290", receipt: "RCPT/26-27/0011", amount: 5985, kind: "advance" }], settings, test: false, logoPath: PDF_LOGO_PATH })));
     }
     n++;
   }
@@ -94,7 +95,7 @@ async function main() {
     bookings: [
       { reference: "TIB26110500021", serviceType: "airport", status: "completed", startAt: "2026-11-05T01:00:00Z", endAt: "2026-11-05T03:00:00Z", journey: cases[0]!.journey, pickupAddress: "", vehicle: "13 Seater Tempo Traveller", amount: 3780 },
       { reference: "TIB26111800034", serviceType: "local", status: "completed", startAt: "2026-11-18T03:30:00Z", endAt: "2026-11-18T12:30:00Z", journey: cases[1]!.journey, pickupAddress: "", vehicle: "13 Seater Tempo Traveller", amount: 5072 },
-      { reference: "TIB26120200051", serviceType: "one_way", status: "cancelled", startAt: "2026-12-02T01:30:00Z", endAt: "2026-12-02T09:30:00Z", journey: cases[3]!.journey, pickupAddress: "", vehicle: "Force Urbania 16 Seater", amount: 1000 },
+      { reference: "TIB26120200051", serviceType: "round_trip", status: "cancelled", startAt: "2026-12-02T01:30:00Z", endAt: "2026-12-03T14:30:00Z", journey: cases[3]!.journey, pickupAddress: "", vehicle: "Force Urbania 16 Seater", amount: 1000 },
       { reference: "TIB26121400063", serviceType: "round_trip", status: "confirmed", startAt: "2026-12-14T00:00:00Z", endAt: "2026-12-16T14:30:00Z", journey: cases[2]!.journey, pickupAddress: "", vehicle: "17 Seater Tempo Traveller", amount: 24940 },
     ],
     payments: [

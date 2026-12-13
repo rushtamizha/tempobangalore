@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { adminNav } from "@/components/admin/nav";
 import { sanitizeRichText } from "@/lib/security/sanitize";
 import { escapeSearch, toCsv } from "@/modules/admin/data";
 import { parseJsonLd } from "@/modules/admin/json-ld";
@@ -49,11 +50,21 @@ describe("admin resource schemas", () => {
   });
 
   it("rejects negative or absurd prices", () => {
-    const fr = resourceSchema(getResource("fare-rules")!);
-    const ok = { model_id: crypto.randomUUID(), trip_type: "round_trip", per_km: 24, effective_from: "2026-11-01", is_active: true };
-    expect(fr.safeParse(ok).success).toBe(true);
-    expect(fr.safeParse({ ...ok, per_km: -5 }).success).toBe(false);
-    expect(fr.safeParse({ ...ok, trip_type: "local" }).success).toBe(false);
+    const permits = resourceSchema(getResource("permits")!);
+    const ok = { state_name: "Tamil Nadu", keywords: ["chennai"], amount: 1500, is_active: true };
+    expect(permits.safeParse(ok).success).toBe(true);
+    expect(permits.safeParse({ ...ok, amount: -5 }).success).toBe(false);
+    const discounts = resourceSchema(getResource("discounts")!);
+    const coupon = { name: "Welcome", kind: "flat", value: 500, is_active: true, auto_apply: false };
+    expect(discounts.safeParse({ ...coupon, trip_types: ["round_trip", "local"] }).success).toBe(true);
+    expect(discounts.safeParse({ ...coupon, trip_types: ["one_way"] }).success).toBe(false);
+  });
+
+  it("has no separate price lists: fares are set on each vehicle", () => {
+    expect(getResource("fare-rules")).toBeUndefined();
+    expect(getResource("local-packages")).toBeUndefined();
+    const menu = adminNav("owner").flatMap((g) => g.items.filter((i) => !i.hidden).map(() => g.group));
+    expect(menu).not.toContain("Pricing");
   });
 });
 

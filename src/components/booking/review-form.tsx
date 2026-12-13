@@ -106,7 +106,7 @@ export function ReviewForm({ modelSlug, defaultEmail, initialFare, cancellationT
               checked={field.value === true}
               onCheckedChange={(v) => field.onChange(v)}
               aria-invalid={Boolean(errors.consent)}
-              label={<span className="font-normal">I confirm the trip details are correct and agree to the <a href="/terms" className="font-semibold text-brand-600 underline" target="_blank">terms & cancellation policy</a>. I understand this is a booking request and will be confirmed by the team.</span>}
+              label={<span className="font-normal">I confirm the trip details are correct and agree to the <a href="/terms" className="font-semibold text-brand-600 underline" target="_blank">terms</a> and the <a href="/cancellation-policy" className="font-semibold text-brand-600 underline" target="_blank">cancellation policy</a>. I understand this is a booking request and will be confirmed by the team.</span>}
             />
           )}
         />

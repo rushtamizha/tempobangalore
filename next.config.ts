@@ -95,6 +95,22 @@ const config: NextConfig = {
     "/api/admin/documents/**": PDF_FILES,
     "/api/d/**": PDF_FILES,
   },
+  async redirects() {
+    const to = (destination: string, ...from: string[]) => from.map((source) => ({ source, destination, permanent: true }));
+    return [
+      // Other common addresses for the same pages.
+      ...to("/about", "/about-us"),
+      ...to("/contact", "/contact-us"),
+      ...to("/blog", "/blogs"),
+      ...to("/blog/:slug", "/blogs/:slug"),
+      ...to("/terms", "/terms-and-conditions", "/terms-and-condition"),
+      ...to("/privacy-policy", "/privacy"),
+      ...to("/pricing-policy", "/pricing"),
+      ...to("/cancellation-policy", "/cancellation", "/refund-policy"),
+      // Prices are set on each vehicle now; the separate lists are gone (12 December 2026).
+      ...to("/admin/fleet", "/admin/fare-rules", "/admin/local-packages"),
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

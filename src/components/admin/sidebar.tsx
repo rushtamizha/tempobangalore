@@ -20,7 +20,8 @@ function NavList({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: () => void
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   return (
     <nav aria-label="Admin" className="space-y-6">
-      {nav.map(({ group, items }) => {
+      {/* A group whose pages are all kept out of the menu has no heading either. */}
+      {nav.filter(({ items }) => items.some((i) => !i.hidden)).map(({ group, items }) => {
         const open = !closed[group] || items.some((i) => isActive(pathname, i.href));
         return (
           <div key={group}>

@@ -11,10 +11,10 @@ import { DateTimeField } from "../date-fields";
 import { Alert } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
 import { convertEnquiryAction, deleteEnquiryAction, saveEnquiryAction } from "@/modules/crm/actions/enquiries";
-import { BOOKING_SOURCES, DELETE_TEXT, whatsappLink, type ServiceType, type TripForm } from "@/modules/crm/shared";
+import { BOOKING_SOURCES, DELETE_TEXT, serviceOptions, whatsappLink, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { cn } from "@/lib/utils";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
-import { CustomerFields, SERVICE_OPTIONS, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
+import { CustomerFields, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
 import { QuotationButton, type QuickQuotationProps } from "./quick-quotation";
 import { useCrmAction, useCrmForm } from "./use-crm-form";
 
@@ -154,7 +154,7 @@ export function EnquiryForm({ id, initial, models, airports, packages, staff, bo
       <Panel title="Trip" description="What the customer asked for. The quotation starts from it.">
         <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Service" htmlFor="enq-serviceType">
-            <Select id="enq-serviceType" value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
+            <Select id="enq-serviceType" value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={serviceOptions(v.serviceType)} />
           </FormRow>
           <FormRow label="Vehicle type" htmlFor="enq-modelId" error={errors.modelId}>
             <Select id="enq-modelId" value={v.modelId ?? NONE} onValueChange={(m) => set({ modelId: m === NONE ? null : m })}
