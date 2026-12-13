@@ -62,7 +62,7 @@ export const demoModels: VehicleModel[] = [
 export const demoServices: Service[] = [
   { id: "s1", slug: "weddings-family-events", title: "Weddings & Family Events", description: "Coordinated group transport for guests, family and the baraat.", image_url: "/images/svc-weddings.svg", link_href: "/book?trip=round_trip" },
   { id: "s2", slug: "corporate-transportation", title: "Corporate Transportation", description: "Employee shuttles, offsites and client visits with dependable drivers and clean vehicles.", image_url: "/images/svc-corporate.svg", link_href: "/contact" },
-  { id: "s3", slug: "outstation-trips", title: "Outstation Trips", description: "Round trips and one-way drops from Bangalore to destinations across South India.", image_url: "/images/svc-outstation.svg", link_href: "/book?trip=round_trip" },
+  { id: "s3", slug: "outstation-trips", title: "Outstation Trips", description: "Trips from Bangalore to other towns and states, charged per km.", image_url: "/images/svc-outstation.svg", link_href: "/book?trip=round_trip" },
   { id: "s4", slug: "weekend-getaways", title: "Weekend Getaways", description: "Coorg, Chikmagalur, Ooty and more. Relax while we handle the road.", image_url: "/images/svc-weekend.svg", link_href: "/book?trip=round_trip" },
   { id: "s5", slug: "airport-local", title: "Airport Transfers & Local Sightseeing", description: "Kempegowda Airport pickups and drops, plus hourly local packages around Bangalore.", image_url: "/images/svc-airport.svg", link_href: "/book?trip=airport" },
 ];
@@ -90,18 +90,13 @@ export const demoHomeSections: HomeSection[] = [
 
 export const demoFaqs: Faq[] = [
   { id: "f1", question: "Do I need to pay online to book?", answer: "No. Submit a booking request without any payment. Our team reviews availability and confirms your booking by phone and email." },
-  { id: "f2", question: "Are toll and parking charges included?", answer: "Toll, parking and state entry permits are usually excluded unless the fare breakdown says otherwise. You can see exactly what is included before you submit." },
-  { id: "f3", question: "How is the outstation fare calculated?", answer: "Round trips are charged per kilometre with a minimum distance per day, plus a daily driver allowance. The full formula is shown in your fare breakdown." },
+  { id: "f2", question: "Are toll and parking charges included?", answer: "No. Toll, parking and state permits are paid separately, and so is driver bata on outstation trips. Fuel and the driver are included." },
+  { id: "f3", question: "How is the outstation fare calculated?", answer: "Per km for the road to your destination and back. Driver bata, toll, parking and state permits are paid on top. Enter your trip in the booking form to see the route and the fare for each vehicle." },
   { id: "f4", question: "Can I change or cancel my booking?", answer: "Yes. Contact us with your booking reference. Cancellation terms are shown on the review page before you submit." },
 ];
 
 const nl = (location: NavLink["location"], label: string, href: string, group_label: string | null = null): NavLink => ({ id: `${location}-${href}`, location, label, href, group_label });
-export const demoNav: NavLink[] = [
-  nl("header", "Home", "/"), nl("header", "Fleet", "/fleet"), nl("header", "Tempo Traveller", "/fleet/tempo-traveller"),
-  nl("header", "Urbania", "/fleet/urbania"), nl("header", "Blog", "/blog"), nl("header", "Contact", "/contact"),
-  nl("footer", "About & Contact", "/contact", "Company"), nl("footer", "Blog", "/blog", "Company"),
-  nl("footer", "Tempo Traveller", "/fleet/tempo-traveller", "Fleet"), nl("footer", "Force Urbania", "/fleet/urbania", "Fleet"),
-  nl("footer_legal", "Privacy Policy", "/privacy-policy"), nl("footer_legal", "Terms & Cancellation", "/terms"),
-];
+// The menu and the footer add the vehicle types, services, company pages and policies by themselves (site-links.ts).
+export const demoNav: NavLink[] = [nl("header", "Home", "/"), nl("header", "Fleet", "/fleet")];
 
 export const demoAirports: Airport[] = [{ code: "BLR", name: "Kempegowda International Airport, Bengaluru", terminals: ["Terminal 1", "Terminal 2"] }];

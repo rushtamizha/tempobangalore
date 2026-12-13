@@ -4,15 +4,13 @@ import { LocationInput } from "@/components/booking/location-input";
 import { Input, Textarea } from "@/components/ui/input";
 import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
-import { SERVICE_LABEL, SERVICE_TYPES, TRIP_EXTRA_FIELDS, type CustomerValue, type ServiceType, type TripForm } from "@/modules/crm/shared";
+import { TRIP_EXTRA_FIELDS, type CustomerValue, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { FormRow } from "../ui";
 
 export type { CustomerValue };
 
 export type Airport = { code: string; name: string; terminals: string[] };
 export type LocalPackage = { label: string; hours: number; km: number };
-
-export const SERVICE_OPTIONS = SERVICE_TYPES.map((s) => ({ value: s, label: SERVICE_LABEL[s] }));
 
 /**
  * A pickup or drop field: Google suggestions as staff type, or the address kept exactly as typed. Trips store the

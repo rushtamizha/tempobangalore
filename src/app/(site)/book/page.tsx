@@ -6,7 +6,7 @@ import { DetailsForm } from "@/components/booking/details-form";
 import { JourneySummary } from "@/components/booking/journey-summary";
 import { Alert } from "@/components/ui/misc";
 import { decodeJourney } from "@/modules/bookings/codec";
-import { journeySchema, TRIP_TYPES, type TripType } from "@/modules/bookings/schemas";
+import { bookableTrip, journeySchema } from "@/modules/bookings/schemas";
 import { siteMetadata } from "@/modules/cms/seo";
 import { getAirports, getFleet, getSettings } from "@/modules/content/queries";
 
@@ -23,8 +23,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
   const [{ booking }, airports, { categories, models }] = await Promise.all([getSettings(), getAirports(), getFleet()]);
   const raw = decodeJourney(sp.j);
   const parsed = raw ? journeySchema.safeParse(raw) : null;
-  const tripType = TRIP_TYPES.includes(sp.trip as TripType) ? (sp.trip as TripType) : undefined;
-  const prefill = { tripType, ...(sp.to ? { destination: { label: sp.to.slice(0, 200) } } : {}) };
+  const prefill = { tripType: bookableTrip(sp.trip), ...(sp.to ? { destination: { label: sp.to.slice(0, 200) } } : {}) };
   // A vehicle type's page sends its own class along, so the next step starts with it chosen.
   const vehicleClass = categories.some((c) => c.slug === sp.class) ? sp.class : undefined;
 

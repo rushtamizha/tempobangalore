@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { BlogPostView } from "@/components/blog/post-view";
 import { CmsPageView } from "@/components/cms/page-view";
-import { LegalFallback, LEGAL_FALLBACK } from "@/components/cms/legal-fallback";
+import { SITE_PAGES } from "@/components/info/registry";
 import { ATTACHED_PAGE_TYPES, pageMetadata, pagePath, siteMetadata } from "@/modules/cms/seo";
 import { previewToken } from "@/modules/cms/preview";
 import type { CmsPage } from "@/modules/content/types";
@@ -17,7 +17,8 @@ type Props = { params: Promise<{ slug: string[] }> };
 
 export async function generateStaticParams() {
   const paths = await getAllPublishedPaths();
-  return paths.filter((p) => !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => ({ slug: p.slug.split("/") }));
+  const published = paths.filter((p) => !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => p.slug);
+  return [...new Set([...published, ...Object.keys(SITE_PAGES)])].map((slug) => ({ slug: slug.split("/") }));
 }
 
 /**
@@ -46,19 +47,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const r = await load(slug);
   if (r) return pageMetadata(r.page, { preview: r.preview });
-  const fb = LEGAL_FALLBACK[slug.join("/")];
-  return fb ? siteMetadata({ title: fb.title, description: fb.description, path: `/${slug.join("/")}` }) : {};
+  const own = SITE_PAGES[slug.join("/")];
+  return own ? siteMetadata({ title: own.title, description: own.description, path: `/${slug.join("/")}` }) : {};
 }
 
 export default async function CmsCatchAll({ params }: Props) {
   const { slug } = await params;
   const r = await load(slug);
   if (!r) {
-    const path = `/${slug.join("/")}`;
-    const rd = await getRedirect(path);
+    const rd = await getRedirect(`/${slug.join("/")}`);
     if (rd) (rd.permanent ? permanentRedirect : redirect)(rd.to_path);
-    if (LEGAL_FALLBACK[slug.join("/")]) return <LegalFallback slug={slug.join("/")} />;
-    notFound();
+    const own = SITE_PAGES[slug.join("/")];
+    if (!own) notFound();
+    return <own.Page />;
   }
   // Blog posts sit at the top level too, at /<slug>.
   if (r.page.type === "blog") return <BlogPostView page={r.page} preview={r.preview} />;

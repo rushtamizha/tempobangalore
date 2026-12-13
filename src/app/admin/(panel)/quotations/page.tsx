@@ -15,7 +15,7 @@ import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
 import { listQuotations, quotationCounts } from "@/modules/crm/server/lists";
 import {
-  emptyTrip, istToISO, journeyFromTrip, QUOTATION_STATUS_LABEL, SERVICE_LABEL, SERVICE_TYPES, todayIST, type ServiceType, type TripForm,
+  emptyTrip, istToISO, journeyFromTrip, QUOTATION_STATUS_LABEL, SERVICE_LABEL, SERVICE_TYPES, serviceOptions, todayIST, type ServiceType, type TripForm,
 } from "@/modules/crm/shared";
 
 export const metadata = { title: "Quotations" };
@@ -88,7 +88,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
           }
           filters={
             <>
-              <div className="min-w-0 sm:w-48"><Select size="sm" name="service" aria-label="Service" defaultValue={service} options={[{ value: "", label: "Service: All" }, ...SERVICE_TYPES.map((k) => ({ value: k, label: SERVICE_LABEL[k] }))]} /></div>
+              <div className="min-w-0 sm:w-48"><Select size="sm" name="service" aria-label="Service" defaultValue={service} options={[{ value: "", label: "Service: All" }, ...serviceOptions(service)]} /></div>
               <div className="min-w-0 sm:w-32"><Select size="sm" name="dir" aria-label="Order" defaultValue={sp.dir ?? "desc"} options={[{ value: "desc", label: "Newest first" }, { value: "asc", label: "Oldest first" }]} /></div>
             </>
           }

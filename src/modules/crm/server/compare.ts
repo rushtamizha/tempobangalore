@@ -15,16 +15,20 @@ export interface CompareRow {
   reason: string | null; // why there is no price
 }
 
+/** The saved prices a trip goes by. Every outstation trip goes by the outstation price, old one-way bookings too. */
+const priceTrip = (j: Journey) => (j.tripType === "one_way" ? "round_trip" : j.tripType);
+
 /**
  * Price one trip on every vendor's rate card with the same fare engine the website uses, so the numbers line up
- * with the customer tariff. Vendor rates have no GST added here; the comparison is cost before tax.
+ * with the customer tariff. Vendor rates have no GST added here; the comparison is cost before tax. The driver's
+ * allowances are part of what a vendor charges us, so they count here, though customers pay them on the trip.
  */
 export async function compareVendorRates(input: { modelId: string; serviceType: ServiceType; trip: TripForm; distanceKm: number | null }) {
   const db = serviceClient();
   const journey = journeyFromTrip(input.serviceType, input.trip) as unknown as Journey;
   const { data: rates } = await db.from("vendor_rates")
     .select("*, vendor:vendors(id, name, phone, is_active)")
-    .eq("model_id", input.modelId).eq("trip_type", journey.tripType).eq("is_active", true);
+    .eq("model_id", input.modelId).eq("trip_type", priceTrip(journey)).eq("is_active", true);
   const byVendor = new Map<string, { vendor: { id: string; name: string; phone: string | null }; rates: Record<string, any>[] }>(); // eslint-disable-line @typescript-eslint/no-explicit-any
   for (const r of rates ?? []) {
     if (!r.vendor?.is_active) continue;
@@ -38,8 +42,8 @@ export async function compareVendorRates(input: { modelId: string; serviceType: 
     rows.push({ vendorId: vendor.id, vendor: vendor.name, phone: vendor.phone, ...price });
   }
   rows.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity));
-  // Our own published tariff for the same trip, to show the margin.
-  const ours = calculateFare({ journey, modelId: input.modelId, pricing: await getPricing(), distanceKm: input.distanceKm });
+  // Our own published tariff for the same trip, with the same allowances counted, to show the margin.
+  const ours = calculateFare({ journey, modelId: input.modelId, pricing: await getPricing(), distanceKm: input.distanceKm, allowances: "included" });
   const tariff = ours.kind === "priced" ? { beforeTax: ours.taxableAmount, total: ours.total } : null;
   return { rows, tariff, tripType: journey.tripType };
 }
@@ -52,8 +56,8 @@ function priceOnRates(rs: RateRow[], input: { journey: Journey; modelId: string;
   const base = (r: RateRow) => ({ id: String(r.id), ...dates(r), is_active: true, model_id: input.modelId, tax_percent: 0 });
   const pricing: PricingData = {
     routeFares: [], permits: [], discounts: [],
-    fareRules: rs.filter((r) => r.trip_type === "round_trip" || r.trip_type === "one_way").map((r) => ({
-      ...base(r), trip_type: r.trip_type, per_km: num(r.per_km), min_km_per_day: num(r.min_km_per_day), min_km_one_way: num(r.min_km_one_way),
+    fareRules: rs.filter((r) => r.trip_type === "round_trip").map((r) => ({
+      ...base(r), trip_type: "round_trip" as const, per_km: num(r.per_km), min_km_per_day: num(r.min_km_per_day),
       driver_allowance_per_day: num(r.driver_allowance_per_day), night_allowance: num(r.night_allowance),
       extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate), extra_hour_rate: r.extra_hour_rate == null ? null : num(r.extra_hour_rate),
     })),
@@ -66,7 +70,7 @@ function priceOnRates(rs: RateRow[], input: { journey: Journey; modelId: string;
       price: num(r.airport_price), included_km: num(r.airport_included_km), extra_km_rate: r.extra_km_rate == null ? null : num(r.extra_km_rate),
     }))),
   };
-  const fare = calculateFare({ journey, modelId: input.modelId, pricing, distanceKm: input.distanceKm });
+  const fare = calculateFare({ journey, modelId: input.modelId, pricing, distanceKm: input.distanceKm, allowances: "included" });
   return fare.kind === "priced"
     ? { cost: fare.subtotal, detail: fare.lines.map((l) => l.formula ? `${l.label}: ${l.formula}` : l.label).join(" · "), reason: null }
     : { cost: null, detail: "", reason: fare.reason };
@@ -81,7 +85,7 @@ export async function compareDriverRates(input: { modelId: string; serviceType: 
   const db = serviceClient();
   const journey = journeyFromTrip(input.serviceType, input.trip) as unknown as Journey;
   const { data: rates } = await db.from("driver_rates").select("*, vehicle:vehicles!inner(model_id)")
-    .eq("vehicle.model_id", input.modelId).eq("trip_type", journey.tripType).eq("is_active", true);
+    .eq("vehicle.model_id", input.modelId).eq("trip_type", priceTrip(journey)).eq("is_active", true);
   const byVehicle = new Map<string, RateRow[]>();
   for (const r of rates ?? []) byVehicle.set(`${r.driver_id}:${r.vehicle_id}`, [...(byVehicle.get(`${r.driver_id}:${r.vehicle_id}`) ?? []), r]);
   return [...byVehicle.values()].map((rs) => ({

@@ -1,3 +1,4 @@
+import { BRAND_BYLINE } from "@/lib/brand";
 import { escapeHtml as e } from "@/lib/security/sanitize";
 import { formatDateTime, formatINR } from "@/lib/utils";
 import type { FareResult } from "@/modules/fares/engine";
@@ -10,7 +11,7 @@ function layout(title: string, body: string, siteName = "TTBooking.in") {
   return `<!doctype html><html><body style="margin:0;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" style="max-width:600px;background:#fff;border-radius:16px;overflow:hidden">
-<tr><td style="background:${BRAND};color:#fff;padding:20px 24px;font-size:18px;font-weight:bold">${e(siteName)}</td></tr>
+<tr><td style="background:${BRAND};color:#fff;padding:20px 24px"><div style="font-size:18px;font-weight:bold;line-height:1.2">${e(siteName)}</div><div style="font-size:13px;line-height:1.4;margin-top:2px">${e(BRAND_BYLINE)}</div></td></tr>
 <tr><td style="padding:24px"><h1 style="font-size:20px;margin:0 0 16px">${e(title)}</h1>${body}</td></tr>
 <tr><td style="padding:16px 24px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0">This is a transactional email about your enquiry with ${e(siteName)}.</td></tr>
 </table></td></tr></table></body></html>`;
@@ -26,10 +27,13 @@ function journeyRows(j: Journey) {
 
 function fareHtml(fare: FareResult) {
   if (fare.kind === "quote") return `<p style="font-size:14px">Fare: <strong>Custom quote</strong>. Our team will share the final price.</p>`;
-  const lines = fare.lines.map((l) => row(l.label, formatINR(l.amount))).join("");
+  const outstation = fare.distanceKm != null;
+  const distance = outstation ? row("Distance by road", `${fare.distanceKm} km, one way`) : "";
+  const lines = fare.lines.map((l) => row(l.label, outstation && l.formula ? `${formatINR(l.amount)} (${l.formula.charAt(0).toLowerCase()}${l.formula.slice(1)})` : formatINR(l.amount))).join("");
   const disc = fare.discount ? row(`Discount (${fare.discount.label})`, `− ${formatINR(fare.discount.amount)}`) : "";
-  const tax = fare.tax ? row(`Taxes (${fare.taxPercent}%)`, formatINR(fare.tax)) : "";
-  return table(lines + disc + tax + row("Estimated total", formatINR(fare.total)));
+  const tax = fare.tax ? row(`GST (${fare.taxPercent}%)`, formatINR(fare.tax)) : "";
+  const extras = outstation ? `<p style="font-size:13px;color:#64748b;margin:8px 0 0">Not included: ${e(fare.exclusions.join(", "))}.</p>` : "";
+  return table(distance + lines + disc + tax + row("Estimated total", formatINR(fare.total))) + extras;
 }
 
 // The pickup and drop places come from journeyRows; the form no longer asks for a separate pickup address.

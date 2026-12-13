@@ -11,7 +11,7 @@ import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
 import { getAirports, getSettings } from "@/modules/content/queries";
 import { getBillingSettings } from "@/modules/crm/server/billing";
-import { QUOTATION_STATUS_LABEL, SERVICE_LABEL, rupees, emptyTrip, todayIST, tripFormFrom, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
+import { QUOTATION_STATUS_LABEL, SERVICE_LABEL, quotationNote, rupees, emptyTrip, todayIST, tripFormFrom, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
 
 export const metadata = { title: "Quotation" };
 
@@ -68,7 +68,7 @@ export default async function QuotationPage({ params, searchParams }: { params: 
     const model = (models ?? []).find((m) => m.id === e?.model_id);
     initial = {
       enquiryId: e?.id ?? null, isTest: e?.is_test ?? false, serviceType: service, modelId: e?.model_id ?? null, discount: 0,
-      validUntil: addDays(todayIST(), billing.quoteValidDays), notes: "", terms: billing.quotationTerms.join("\n"),
+      validUntil: addDays(todayIST(), billing.quoteValidDays), notes: quotationNote(service), terms: billing.quotationTerms.join("\n"),
       customer: { ...emptyCustomer(), name: lead.full_name ?? "", phone: lead.phone ?? "", email: lead.email ?? "", company: lead.company ?? "", address: lead.billing_address ?? "", gstin: lead.gstin ?? "", state: lead.state ?? "", stateCode: lead.state_code ?? "" },
       trip: e ? { ...tripFromJourney(e.journey, e.pickup_address), passengers: e.passenger_count ?? e.capacity ?? null, extra: (e.journey?.extra as Record<string, string>) ?? {} } : emptyTrip(),
       lines: [{ label: `${SERVICE_LABEL[service]}${model ? ` · ${model.name}` : ""}`, detail: "", qty: null, rate: null, amount: 0 }],

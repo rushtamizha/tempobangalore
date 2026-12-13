@@ -32,7 +32,7 @@ import { FLOW_NEXT } from "@/modules/crm/stages";
 import { getBookingWorkspace } from "@/modules/crm/server/bookings";
 import { invoiceOptionsFor } from "@/modules/crm/server/invoicing";
 import {
-  BOOKING_STATUS_LABEL, SERVICE_LABEL, SOURCE_LABEL, isoToIst, rupees, stageProgress, whatsappLink, type ServiceType,
+  BOOKING_STATUS_LABEL, SERVICE_LABEL, SOURCE_LABEL, isoToIst, quotationNote, rupees, stageProgress, whatsappLink, type ServiceType,
 } from "@/modules/crm/shared";
 import type { FareResult } from "@/modules/fares/engine";
 
@@ -233,6 +233,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
       ].filter(Boolean),
       gst: { registered: billing.gstRegistered, rate: billing.gstRate },
       validDays: billing.quoteValidDays || 7,
+      // An agreed price may cover the extras, so only a fresh price starts with the note about them.
+      notes: agreed == null ? quotationNote(service) : "",
       terms: billing.quotationTerms,
       canSaveTerms: can(admin.role, "system"),
       agreedPrice: agreed == null ? null : billing.gstRegistered ? Math.round((agreed / (1 + billing.gstRate / 100)) * 100) / 100 : agreed,

@@ -1,7 +1,7 @@
 import {
   Activity, BadgeIndianRupee, BadgePercent, Building2, Bus, CalendarCheck, CarFront, ChartColumn, ClipboardList, Coins, FilePen, Globe,
-  Handshake, HelpCircle, IdCard, Images, Landmark, LayoutDashboard, ListTodo, Mail, MapPinned, Navigation,
-  PenLine, Plane, Quote, Receipt, Route, ScrollText, Settings, Shield, Tags, UserCog, Users, Wallet, Wrench, type LucideIcon,
+  Handshake, HelpCircle, IdCard, Images, Landmark, LayoutDashboard, ListTodo, Mail, Navigation,
+  PenLine, Plane, Quote, Receipt, ScrollText, Settings, Shield, Tags, UserCog, Users, Wallet, Wrench, type LucideIcon,
 } from "lucide-react";
 import { RESOURCES, resourcePerm } from "@/modules/admin/resources";
 import { can, type Permission, type Role } from "@/modules/auth/permissions";
@@ -9,7 +9,7 @@ import { can, type Permission, type Role } from "@/modules/auth/permissions";
 export const ADMIN_ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard, bookings: CalendarCheck, enquiries: ClipboardList, customers: Users,
   "fleet-units": CarFront, categories: Tags, vehicles: Bus, "vehicle-images": Images,
-  "fare-rules": Route, "local-packages": MapPinned, airports: Building2, "airport-pricing": Plane, "route-pricing": Navigation,
+  airports: Building2, "airport-pricing": Plane, "route-pricing": Navigation,
   permits: Shield, discounts: BadgePercent, services: Wrench, faqs: HelpCircle,
   testimonials: Quote, partners: Globe, "email-logs": Mail, "audit-logs": ScrollText,
   settings: Settings, blog: PenLine,
@@ -64,7 +64,6 @@ const HIDDEN_FROM_MENU = new Set([
 const ORDER: Record<string, string[]> = {
   Accounts: ["payments", "vendors", "drivers", "vendor-payments", "driver-payments"],
   Fleet: ["our-vehicles", "categories"],
-  Pricing: ["fare-rules", "local-packages", "airport-pricing", "airports"],
 };
 
 /** The menu for a role: only pages that role can open. */

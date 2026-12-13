@@ -2,6 +2,7 @@
 // schema used on the server (unknown keys rejected → no mass assignment) and cache revalidation.
 import { z } from "zod";
 import type { Permission } from "@/modules/auth/permissions";
+import { BOOKABLE_TRIPS, TRIP_LABELS } from "@/modules/bookings/schemas";
 import { DELETE_TEXT } from "@/modules/crm/shared";
 
 export type FieldType =
@@ -69,7 +70,7 @@ const GROUP_PERM: Record<ResourceDef["group"], Permission> = {
 export const resourcePerm = (def: ResourceDef): Permission => def.perm ?? GROUP_PERM[def.group];
 
 const opts = (...v: string[]) => v.map((x) => ({ value: x, label: x.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) }));
-const TRIP = opts("round_trip", "one_way", "local", "airport");
+const TRIP = BOOKABLE_TRIPS.map((t) => ({ value: t, label: TRIP_LABELS[t] }));
 const MODEL = { table: "vehicle_models", label: "name" };
 const effective: FieldDef[] = [
   { name: "effective_from", label: "Effective from", type: "date", required: true, section: "Validity" },
@@ -216,42 +217,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "sort_order", ascending: true }, tags: ["fleet"], canDelete: true,
   },
   // ---------------------------------------------------------------- Pricing
-  {
-    key: "fare-rules", table: "fare_rules", title: "Km-based pricing", singular: "Km rate", description: "Per-km rates, minimum km, and driver and night allowances for each vehicle.", group: "Pricing",
-    fields: [
-      { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
-      { name: "trip_type", label: "Trip type", type: "select", options: opts("round_trip", "one_way"), required: true },
-      { name: "per_km", label: "Rate per km (₹)", type: "money", required: true, section: "Rates" },
-      { name: "min_km_per_day", label: "Minimum km per day (round trip)", type: "number", section: "Rates" },
-      { name: "min_km_one_way", label: "Minimum km (one way)", type: "number", section: "Rates" },
-      { name: "driver_allowance_per_day", label: "Driver allowance / day (₹)", type: "money", section: "Rates" },
-      { name: "night_allowance", label: "Night allowance / night (₹)", type: "money", section: "Rates" },
-      { name: "extra_km_rate", label: "Extra km rate (₹)", type: "money", section: "Rates" },
-      { name: "extra_hour_rate", label: "Extra hour rate (₹)", type: "money", section: "Rates" },
-      { name: "tax_percent", label: "Tax %", type: "number", min: 0, max: 40, section: "Rates" },
-      ...effective,
-      { name: "notes", label: "Internal notes", type: "textarea" },
-    ],
-    columns: ["model_id", "trip_type", "per_km", "min_km_per_day", "effective_from", "is_active"], searchable: ["notes"],
-    filters: [{ name: "trip_type", label: "Trip", options: opts("round_trip", "one_way") }],
-    defaultSort: { column: "effective_from", ascending: false }, tags: PRICING, canDelete: true,
-  },
-  {
-    key: "local-packages", table: "local_packages", title: "Hour-based packages", singular: "Hour package", description: "City packages by hours and kilometres, with extra km and extra hour rates.", group: "Pricing",
-    fields: [
-      { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
-      { name: "label", label: "Label", type: "text", required: true, help: "e.g. 8 hrs / 80 km. Must match a package in Settings → Booking." },
-      { name: "hours", label: "Hours", type: "number", required: true },
-      { name: "km", label: "Kilometres", type: "number", required: true },
-      { name: "price", label: "Price (₹)", type: "money", required: true },
-      { name: "extra_km_rate", label: "Extra km (₹)", type: "money" },
-      { name: "extra_hour_rate", label: "Extra hour (₹)", type: "money" },
-      { name: "tax_percent", label: "Tax %", type: "number" },
-      ...effective, order,
-    ],
-    columns: ["model_id", "label", "price", "effective_from", "is_active"], searchable: ["label"],
-    defaultSort: { column: "sort_order", ascending: true }, tags: PRICING, canDelete: true,
-  },
+  // Outstation and local prices are set on each vehicle (Fleet → Our vehicles), so they have no list of their own.
   {
     key: "airports", table: "airports", title: "Airports", singular: "Airport", description: "Airports and terminals customers can pick for airport trips.", group: "Pricing",
     fields: [
@@ -281,7 +247,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "created_at", ascending: false }, tags: PRICING, canDelete: true,
   },
   {
-    key: "route-pricing", table: "route_fares", title: "Route Pricing", singular: "Route fare", description: "Fixed one-way fares for set routes, with permit charges and tolls.", group: "Pricing",
+    key: "route-pricing", table: "route_fares", title: "Route distances", singular: "Route", description: "Road distances you have checked and the state permit for a route. The fare comes from the vehicle's own rate per km.", group: "Pricing",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "origin", label: "Origin", type: "text", required: true },
@@ -290,17 +256,14 @@ export const RESOURCES: ResourceDef[] = [
       { name: "distance_km", label: "One-way distance (km)", type: "number" },
       { name: "duration_text", label: "Drive time", type: "text" },
       { name: "distance_verified", label: "Distance verified", type: "boolean", help: "Only verified distances are used for pricing and shown publicly" },
-      { name: "one_way_fare", label: "Fixed one-way fare (₹)", type: "money", help: "Optional; overrides per-km calculation for one-way trips" },
       { name: "permit_charge", label: "Permit charge (₹)", type: "money" },
-      { name: "toll_included", label: "Tolls included", type: "boolean" },
-      { name: "tax_percent", label: "Tax %", type: "number" },
       ...effective,
     ],
-    columns: ["model_id", "destination", "distance_km", "one_way_fare", "is_active"], searchable: ["origin", "destination"],
+    columns: ["model_id", "destination", "distance_km", "is_active"], searchable: ["origin", "destination"],
     defaultSort: { column: "destination", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "permits", table: "permit_charges", title: "Interstate Permits", singular: "Permit", description: "Interstate permit charges added to trips into other states.", group: "Pricing",
+    key: "permits", table: "permit_charges", title: "Interstate Permits", singular: "Permit", description: "Permit amounts for trips into other states. Customers see them listed as extra.", group: "Pricing",
     fields: [
       { name: "state_name", label: "State", type: "text", required: true },
       { name: "model_id", label: "Vehicle (optional)", type: "relation", relation: MODEL, help: "Empty = all vehicles" },

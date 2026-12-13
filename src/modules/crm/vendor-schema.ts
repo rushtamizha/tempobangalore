@@ -29,12 +29,6 @@ const roundTrip = z.object({
   if (r.per_km === 0 || (r.per_km === null && typed(r.min_km_per_day, r.driver_allowance_per_day, r.night_allowance)))
     ctx.addIssue({ code: "custom", path: ["per_km"], message: "Add the rate per km, or clear this trip" });
 });
-const oneWay = z.object({
-  id: id.nullable(), per_km: money, min_km_one_way: whole(2000), driver_allowance_per_day: money, extra_km_rate: money,
-}).strict().superRefine((r, ctx) => {
-  if (r.per_km === 0 || (r.per_km === null && typed(r.min_km_one_way, r.driver_allowance_per_day, r.extra_km_rate)))
-    ctx.addIssue({ code: "custom", path: ["per_km"], message: "Add the rate per km, or clear this trip" });
-});
 const localPackage = z.object({
   id: id.nullable(), package_hours: whole(48), package_km: whole(2000), package_price: money, extra_km_rate: money, extra_hour_rate: money,
 }).strict().superRefine((r, ctx) => {
@@ -50,10 +44,9 @@ const airport = z.object({
     ctx.addIssue({ code: "custom", path: ["airport_price"], message: "Add the transfer price, or clear this trip" });
 });
 
-/** The four kinds of trip a supplier prices: a vendor for each vehicle type, one of our drivers for each vehicle. */
+/** The three kinds of trip a supplier prices: a vendor for each vehicle type, one of our drivers for each vehicle. */
 export const tripPrices = {
   round_trip: roundTrip,
-  one_way: oneWay,
   local: z.array(localPackage).max(10, "Up to 10 local packages"),
   airport,
 };
@@ -100,14 +93,13 @@ export type Fleet = z.infer<typeof fleetItem>[];
 type Prices = Pick<Fleet[number], keyof typeof tripPrices>;
 
 /** The stored rows for one set of prices: one per priced trip, one per local package. Blank trips get no row. */
-export function priceRows({ round_trip: rt, one_way: ow, local, airport: ap }: Prices) {
+export function priceRows({ round_trip: rt, local, airport: ap }: Prices) {
   const base = {
-    per_km: null, min_km_per_day: 0, min_km_one_way: 0, driver_allowance_per_day: 0, night_allowance: 0, package_label: null, package_hours: null,
+    per_km: null, min_km_per_day: 0, driver_allowance_per_day: 0, night_allowance: 0, package_label: null, package_hours: null,
     package_km: null, package_price: null, airport_price: null, airport_included_km: null, extra_km_rate: null, extra_hour_rate: null, is_active: true,
   };
   return [
     ...(rt.per_km ? [{ id: rt.id, row: { ...base, trip_type: "round_trip", per_km: rt.per_km, min_km_per_day: rt.min_km_per_day ?? 0, driver_allowance_per_day: rt.driver_allowance_per_day ?? 0, night_allowance: rt.night_allowance ?? 0 } }] : []),
-    ...(ow.per_km ? [{ id: ow.id, row: { ...base, trip_type: "one_way", per_km: ow.per_km, min_km_one_way: ow.min_km_one_way ?? 0, driver_allowance_per_day: ow.driver_allowance_per_day ?? 0, extra_km_rate: ow.extra_km_rate } }] : []),
     ...local.filter((p) => p.package_price).map((p) => ({ id: p.id, row: {
       ...base, trip_type: "local", package_hours: p.package_hours, package_km: p.package_km, package_price: p.package_price,
       package_label: `${p.package_hours} hrs / ${p.package_km} km`, extra_km_rate: p.extra_km_rate, extra_hour_rate: p.extra_hour_rate,

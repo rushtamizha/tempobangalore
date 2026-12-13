@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/checkbox";
 import { Input, Textarea } from "@/components/ui/input";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Select } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
 import { saveFleetVehicleAction } from "@/modules/admin/fleet-actions";
 import { MAX_FLEET_PHOTOS, VIEWS } from "@/modules/admin/fleet-schema";
 import { Block, hasValues, NumField, priced, Trip, type Num } from "./crm/price-fields";
@@ -27,7 +27,6 @@ export interface FleetValue {
   seating_layout: string; description: string; amenities: string[]; inclusions: string[]; exclusions: string[];
   photos: FleetPhoto[]; plates: FleetPlate[]; tax_percent: Num;
   round_trip: { id: string | null; per_km: Num; min_km_per_day: Num; driver_allowance_per_day: Num; night_allowance: Num };
-  one_way: { id: string | null; per_km: Num; min_km_one_way: Num; driver_allowance_per_day: Num; extra_km_rate: Num };
   local: FleetLocal[]; airports: FleetAirport[];
 }
 
@@ -35,6 +34,14 @@ const AVAILABILITY = [{ value: "available", label: "Available to book" }, { valu
 const VIEW_LABEL: Record<FleetPhoto["view"], string> = { exterior: "Outside", interior: "Inside", seats: "Seats", luggage: "Luggage space", other: "Other" };
 const STATUS = [{ value: "active", label: "Active" }, { value: "maintenance", label: "In repair" }, { value: "retired", label: "Not used any more" }];
 const thumb = (url: string) => url.replace("/upload/f_auto,q_auto/", "/upload/f_auto,q_auto,c_fill,w_480,h_360/");
+
+/** What customers would pay for a known trip with the rate as typed, so the owner can check it before saving. */
+function outstationExample({ per_km, min_km_per_day }: FleetValue["round_trip"]) {
+  const [km, days] = [341, 2];
+  const byMinimum = (min_km_per_day ?? 0) * days > km * 2;
+  const fare = Math.max(km * 2, (min_km_per_day ?? 0) * days) * (per_km ?? 0);
+  return `Example: Chennai, ${km} km, for ${days} days is ${formatINR(fare)}${byMinimum ? ", from the minimum km per day" : ""}. GST is added if you set it above.`;
+}
 
 /**
  * A vehicle type on the website in one form: details, photos, our own number plates and the prices for every kind
@@ -57,7 +64,7 @@ export function FleetForm({ id, slug, initial, categories, packages, canUpload }
 
   /** Change a nested part and drop the error of the field that changed. */
   const change = (path: string, patch: (x: FleetValue) => FleetValue) => { f.setV(patch); f.clearErrors((k) => k === path); };
-  const setTrip = (trip: "round_trip" | "one_way", field: string, val: Num) => change(`${trip}.${field}`, (x) => ({ ...x, [trip]: { ...x[trip], [field]: val } }));
+  const setOutstation = (field: keyof FleetValue["round_trip"], val: Num) => change(`round_trip.${field}`, (x) => ({ ...x, round_trip: { ...x.round_trip, [field]: val } }));
   const setLocal = (i: number, field: keyof FleetLocal, val: Num) => change(`local.${i}.${field}`, (x) => ({ ...x, local: x.local.map((p, n) => (n === i ? { ...p, [field]: val } : p)) }));
   const addLocal = (hours: Num = null, km: Num = null) => {
     const i = v.local.length;
@@ -126,27 +133,20 @@ export function FleetForm({ id, slug, initial, categories, packages, canUpload }
               </div>
             </div>
             <div className="space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
-              <Block title="Km-based" help="Charged per km, with a minimum per day.">
-                <div className="space-y-3">
-                  <Trip title="Outstation round trip" offered={priced(v.round_trip.per_km)}
-                    onClear={hasValues(v.round_trip) ? () => { f.setV((x) => ({ ...x, round_trip: { ...x.round_trip, per_km: null, min_km_per_day: null, driver_allowance_per_day: null, night_allowance: null } })); f.clearErrors((k) => k.startsWith("round_trip.")); } : undefined}>
-                    <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-                      <NumField id={fid("round_trip.per_km")} label="Per km" prefix="₹" value={v.round_trip.per_km} error={e["round_trip.per_km"]} onChange={(x) => setTrip("round_trip", "per_km", x)} />
-                      <NumField id={fid("round_trip.min_km_per_day")} label="Minimum km per day" suffix="km" whole value={v.round_trip.min_km_per_day} error={e["round_trip.min_km_per_day"]} onChange={(x) => setTrip("round_trip", "min_km_per_day", x)} />
-                      <NumField id={fid("round_trip.driver_allowance_per_day")} label="Driver allowance per day" prefix="₹" value={v.round_trip.driver_allowance_per_day} error={e["round_trip.driver_allowance_per_day"]} onChange={(x) => setTrip("round_trip", "driver_allowance_per_day", x)} />
-                      <NumField id={fid("round_trip.night_allowance")} label="Night allowance" prefix="₹" value={v.round_trip.night_allowance} error={e["round_trip.night_allowance"]} onChange={(x) => setTrip("round_trip", "night_allowance", x)} />
-                    </div>
-                  </Trip>
-                  <Trip title="Outstation one way" offered={priced(v.one_way.per_km)}
-                    onClear={hasValues(v.one_way) ? () => { f.setV((x) => ({ ...x, one_way: { ...x.one_way, per_km: null, min_km_one_way: null, driver_allowance_per_day: null, extra_km_rate: null } })); f.clearErrors((k) => k.startsWith("one_way.")); } : undefined}>
-                    <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-                      <NumField id={fid("one_way.per_km")} label="Per km" prefix="₹" value={v.one_way.per_km} error={e["one_way.per_km"]} onChange={(x) => setTrip("one_way", "per_km", x)} />
-                      <NumField id={fid("one_way.min_km_one_way")} label="Minimum km" suffix="km" whole value={v.one_way.min_km_one_way} error={e["one_way.min_km_one_way"]} onChange={(x) => setTrip("one_way", "min_km_one_way", x)} />
-                      <NumField id={fid("one_way.driver_allowance_per_day")} label="Driver allowance per day" prefix="₹" value={v.one_way.driver_allowance_per_day} error={e["one_way.driver_allowance_per_day"]} onChange={(x) => setTrip("one_way", "driver_allowance_per_day", x)} />
-                      <NumField id={fid("one_way.extra_km_rate")} label="Extra km" prefix="₹" value={v.one_way.extra_km_rate} error={e["one_way.extra_km_rate"]} onChange={(x) => setTrip("one_way", "extra_km_rate", x)} />
-                    </div>
-                  </Trip>
-                </div>
+              <Block title="Outstation" help="Fare = km to the destination × 2 × your rate, because the vehicle has to come back. Customers see the km to their destination and the fare.">
+                <Trip title="Outstation trips" offered={priced(v.round_trip.per_km)}
+                  onClear={hasValues(v.round_trip) ? () => { f.setV((x) => ({ ...x, round_trip: { ...x.round_trip, per_km: null, min_km_per_day: null, driver_allowance_per_day: null, night_allowance: null } })); f.clearErrors((k) => k.startsWith("round_trip.")); } : undefined}>
+                  <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
+                    <NumField id={fid("round_trip.per_km")} label="Per km" prefix="₹" value={v.round_trip.per_km} error={e["round_trip.per_km"]} onChange={(x) => setOutstation("per_km", x)} />
+                    <NumField id={fid("round_trip.min_km_per_day")} label="Minimum km per day" suffix="km" whole value={v.round_trip.min_km_per_day} error={e["round_trip.min_km_per_day"]} onChange={(x) => setOutstation("min_km_per_day", x)} />
+                    <NumField id={fid("round_trip.driver_allowance_per_day")} label="Driver bata per day" prefix="₹" value={v.round_trip.driver_allowance_per_day} error={e["round_trip.driver_allowance_per_day"]} onChange={(x) => setOutstation("driver_allowance_per_day", x)} />
+                    <NumField id={fid("round_trip.night_allowance")} label="Night allowance" prefix="₹" value={v.round_trip.night_allowance} error={e["round_trip.night_allowance"]} onChange={(x) => setOutstation("night_allowance", x)} />
+                  </div>
+                  <div className="mt-3 space-y-1 text-xs text-muted">
+                    {priced(v.round_trip.per_km) && <p className="font-medium text-ink/80">{outstationExample(v.round_trip)}</p>}
+                    <p>Driver bata and night allowance are listed for customers as extra, with toll, parking and state permit. They are not added to the fare.</p>
+                  </div>
+                </Trip>
               </Block>
 
               <Block title="Hour-based packages" help="Local rental within the city: a fixed price for so many hours and km.">

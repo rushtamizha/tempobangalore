@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { Snowflake, Users } from "lucide-react";
 import { BookingSteps } from "@/components/booking/steps";
 import { ReviewForm } from "@/components/booking/review-form";
+import { RouteCard } from "@/components/booking/route-card";
 import { SmartImage } from "@/components/site/smart-image";
 import { Alert } from "@/components/ui/misc";
 import { describeJourney } from "@/modules/bookings/describe";
-import { getEnquirySession, isJourneyStillValid, quoteModel } from "@/modules/bookings/service";
+import { getEnquirySession, isJourneyStillValid, quoteModel, resolveRoute } from "@/modules/bookings/service";
 import { getFleet, getSettings } from "@/modules/content/queries";
 
 export const metadata: Metadata = { title: "Review your booking", robots: { index: false, follow: false } };
@@ -22,7 +23,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const model = models.find((m) => m.slug === vehicle && m.availability !== "hidden");
   if (!model) redirect("/book/results");
   const valid = isJourneyStillValid(session.journey);
-  const fare = await quoteModel(session.journey, model);
+  const route = await resolveRoute(session.journey);
+  const fare = await quoteModel(session.journey, model, { route });
 
   return (
     <>
@@ -39,7 +41,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           )}
         </div>
         <aside className="order-1 space-y-4 lg:order-2">
-          <div className="card overflow-hidden lg:sticky lg:top-24">
+          <div className="card overflow-hidden">
             <div className="relative aspect-[16/9] bg-brand-50">
               {model.images[0] && <SmartImage src={model.images[0].url} alt={model.name} fill sizes="380px" className="object-cover" />}
             </div>
@@ -58,6 +60,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               </dl>
             </div>
           </div>
+          <RouteCard journey={session.journey} route={route} compact />
         </aside>
       </div>
     </div>

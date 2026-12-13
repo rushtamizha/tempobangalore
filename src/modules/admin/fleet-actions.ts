@@ -117,13 +117,9 @@ export async function saveFleetVehicleAction(raw: unknown): Promise<Result> {
       return price ? db.from(table).insert({ ...fresh, ...row }) : { error: null };
     };
     const rt = v.round_trip;
-    const ow = v.one_way;
     const results = [
       await write("fare_rules", rt.id, rt.per_km, {
         trip_type: "round_trip", per_km: rt.per_km, min_km_per_day: rt.min_km_per_day ?? 0, driver_allowance_per_day: rt.driver_allowance_per_day ?? 0, night_allowance: rt.night_allowance ?? 0,
-      }),
-      await write("fare_rules", ow.id, ow.per_km, {
-        trip_type: "one_way", per_km: ow.per_km, min_km_one_way: ow.min_km_one_way ?? 0, driver_allowance_per_day: ow.driver_allowance_per_day ?? 0, extra_km_rate: ow.extra_km_rate,
       }),
     ];
 

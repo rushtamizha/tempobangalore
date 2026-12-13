@@ -83,16 +83,17 @@ export function SeoDirectory({ section, links }: { section: HomeSection; links: 
   );
 }
 
-export function ContactCta({ section, site }: { section: HomeSection; site: SiteSettings }) {
+/** The dark photo band that closes a page: what to do next, and the phone number. */
+export function CtaBand({ heading, text, label = "Start booking", href = "/book", site }: { heading?: string | null; text?: string | null; label?: string; href?: string; site: SiteSettings }) {
   return (
     <section className="container-x py-12">
       {/* The same dark photo band as the reviews, kept as a rounded box so it stays apart from the dark footer. */}
       <div className="cta-band rounded-[2rem] px-6 py-12 sm:px-12 sm:py-14">
         <div className="max-w-2xl">
-          <h2 className="text-3xl font-bold text-white sm:text-4xl">{section.heading}</h2>
-          {section.subheading && <p className="mt-3 text-base text-white/80 sm:text-lg">{section.subheading}</p>}
+          <h2 className="text-3xl font-bold text-white sm:text-4xl">{heading}</h2>
+          {text && <p className="mt-3 text-base text-white/80 sm:text-lg">{text}</p>}
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Button asChild size="lg" className="h-12 bg-white px-6 text-ink hover:bg-amber-50"><Link href={section.cta_href ?? "/book"}>{section.cta_label ?? "Start booking"} <ArrowRight aria-hidden /></Link></Button>
+            <Button asChild size="lg" className="h-12 bg-white px-6 text-ink hover:bg-amber-50"><Link href={href}>{label} <ArrowRight aria-hidden /></Link></Button>
             <Button asChild size="lg" variant="ghost" className="h-12 bg-white/[0.07] px-6 text-white ring-1 ring-white/25 backdrop-blur hover:bg-white/15 hover:text-white">
               <a href={`tel:${site.phone.replace(/\s/g, "")}`}><Phone aria-hidden /> Call {site.phone}</a>
             </Button>
@@ -101,4 +102,8 @@ export function ContactCta({ section, site }: { section: HomeSection; site: Site
       </div>
     </section>
   );
+}
+
+export function ContactCta({ section, site }: { section: HomeSection; site: SiteSettings }) {
+  return <CtaBand heading={section.heading} text={section.subheading} label={section.cta_label ?? undefined} href={section.cta_href ?? undefined} site={site} />;
 }

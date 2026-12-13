@@ -85,7 +85,7 @@ export function DriverForm({ id, initial, models, vendors, known, canOwnVehicles
       vehicles: v.vehicles.map((x) => ({
         id: x.id, model_id: x.model_id, registration_no: x.registration_no, status: x.status,
         // A vendor's driver goes by the vendor's prices, so theirs are left blank.
-        ...(owner ? blankPrices() : { round_trip: x.round_trip, one_way: x.one_way, local: x.local, airport: x.airport }),
+        ...(owner ? blankPrices() : { round_trip: x.round_trip, local: x.local, airport: x.airport }),
       })),
     };
     f.save(() => saveDriverAction(payload), id ? "Driver saved" : "Driver added", (r) => (id ? f.router.refresh() : f.router.replace(`/admin/drivers/${r.id}`)));

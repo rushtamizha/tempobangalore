@@ -46,11 +46,11 @@ describe("vendor vehicle cards", () => {
 
   it("flags numbers typed for a trip without its main price, instead of dropping them", () => {
     expect(issues(vendor([card({
-      one_way: { id: null, per_km: null, min_km_one_way: null, driver_allowance_per_day: 300, extra_km_rate: null },
+      round_trip: { id: null, per_km: null, min_km_per_day: null, driver_allowance_per_day: 300, night_allowance: null },
       airport: { id: null, airport_price: null, airport_included_km: 30, extra_km_rate: null },
       local: [{ id: null, package_hours: 8, package_km: null, package_price: null, extra_km_rate: null, extra_hour_rate: null }],
     })]))).toEqual([
-      ["fleet.0.one_way.per_km", "Add the rate per km, or clear this trip"],
+      ["fleet.0.round_trip.per_km", "Add the rate per km, or clear this trip"],
       ["fleet.0.local.0.package_km", "Add the km"],
       ["fleet.0.local.0.package_price", "Add the price"],
       ["fleet.0.airport.airport_price", "Add the transfer price, or clear this trip"],
@@ -100,7 +100,7 @@ describe("reading a vendor back into cards", () => {
   });
 
   it("sums up each card in short lines", () => {
-    expect(priceLines(fleet[1]!)).toEqual(["Round trip ₹22/km", "2 local packages"]);
+    expect(priceLines(fleet[1]!)).toEqual(["Outstation ₹22/km", "2 local packages"]);
     expect(priceLines(fleet[0]!)).toEqual(["Airport ₹1,800"]);
     expect(tripsPriced(fleet[1]!)).toBe(2);
   });

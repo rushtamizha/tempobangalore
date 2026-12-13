@@ -2,7 +2,7 @@
 
 import * as Tabs from "@radix-ui/react-tabs";
 import { AnimatePresence, m } from "framer-motion";
-import { ArrowRight, Plane, PlaneLanding, PlaneTakeoff, Repeat, Clock, MoveRight, Route } from "lucide-react";
+import { ArrowRight, Clock, Plane, PlaneLanding, PlaneTakeoff, Route } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,14 @@ import { Alert } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
 import { updateSearch } from "@/modules/bookings/actions";
 import { encodeJourney } from "@/modules/bookings/codec";
-import { BOOKING_RULES, journeySchema, TRIP_LABELS, type Journey, type Place, type TripType } from "@/modules/bookings/schemas";
+import { bookableTrip, BOOKING_RULES, journeySchema, type BookableTrip, type Journey, type Place, type TripType } from "@/modules/bookings/schemas";
 import type { Airport, BookingSettings } from "@/modules/content/types";
 import { addDaysLocal, DateTimeInput, minPickupLocal } from "./datetime-input";
 import { LocationInput } from "./location-input";
 import { useTransitionRouter } from "@/lib/use-transition-router";
 
 interface FormValues {
-  tripType: TripType;
+  tripType: BookableTrip;
   pickup?: Place;
   destination?: Place;
   pickupAt?: string;
@@ -31,18 +31,15 @@ interface FormValues {
   location?: Place;
 }
 
-type TabKey = "outstation" | "local" | "airport";
-const TABS: { key: TabKey; label: string; icon: typeof Plane; color: string }[] = [
-  { key: "outstation", label: "Outstation", icon: Route, color: "text-emerald-600" },
+const TABS: { key: BookableTrip; label: string; icon: typeof Plane; color: string }[] = [
+  { key: "round_trip", label: "Outstation", icon: Route, color: "text-emerald-600" },
   { key: "local", label: "Local Trip", icon: Clock, color: "text-amber-500" },
   { key: "airport", label: "Airport Trip", icon: Plane, color: "text-sky-500" },
 ];
-const tabOf = (t: TripType): TabKey => (t === "round_trip" || t === "one_way" ? "outstation" : t);
 
 function toJourney(v: FormValues): unknown {
   switch (v.tripType) {
     case "round_trip": return { tripType: v.tripType, pickup: v.pickup, destination: v.destination, pickupAt: v.pickupAt, returnAt: v.returnAt };
-    case "one_way": return { tripType: v.tripType, pickup: v.pickup, destination: v.destination, pickupAt: v.pickupAt };
     case "local": return { tripType: v.tripType, pickup: v.pickup, packageKey: v.packageKey, pickupAt: v.pickupAt };
     case "airport": return { tripType: v.tripType, direction: v.direction, airportCode: v.airportCode, terminal: v.terminal, location: v.location, pickupAt: v.pickupAt };
   }
@@ -59,7 +56,7 @@ const resolver: Resolver<FormValues> = async (values) => {
   return { values: {}, errors: errors as never };
 };
 
-/** Pill switch above the fields for a tab's two kinds of trip: round trip or one way, airport pickup or drop. */
+/** Pill switch above the fields for a tab's two kinds of trip: airport pickup or drop. */
 function ModeToggle<T extends string>({ label, layoutId, value, onChange, options }: {
   label: string; layoutId: string; value: T; onChange: (v: T) => void;
   /** `short` replaces the label on phones so the switch never runs past the card. */
@@ -115,7 +112,7 @@ export function BookingForm({
       terminal: undefined,
       packageKey: booking.localPackages[1] ? `${booking.localPackages[1].hours}-${booking.localPackages[1].km}` : undefined,
       ...init,
-      tripType: init?.tripType ?? "round_trip",
+      tripType: bookableTrip(init?.tripType) ?? "round_trip",
     },
   });
 
@@ -184,7 +181,7 @@ export function BookingForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className={cn("booking-card rounded-[var(--radius-card)] border border-line bg-white p-3 sm:p-5", compact && "shadow-none border-0 p-0 sm:p-0")} aria-label="Search vehicles">
-      <Tabs.Root value={tabOf(v.tripType)} onValueChange={(t) => setValue("tripType", t === "outstation" ? "round_trip" : (t as TripType))}>
+      <Tabs.Root value={v.tripType} onValueChange={(t) => setValue("tripType", t as BookableTrip)}>
         <Tabs.List aria-label="Trip type" className="mb-4 grid grid-cols-3 border-b border-line">
           {TABS.map(({ key, label, icon: Icon, color }) => (
             <Tabs.Trigger
@@ -192,21 +189,14 @@ export function BookingForm({
               value={key}
               className="relative -mb-px flex flex-col items-center gap-1 px-1 pt-1 pb-3 text-[12px] font-semibold text-muted transition-colors hover:text-ink data-[state=active]:border-brand-500 data-[state=active]:text-brand-600 sm:flex-row sm:justify-center sm:gap-2 sm:text-sm"
             >
-              <Icon className={cn("size-4 transition-transform duration-300", color, tabOf(v.tripType) === key && "scale-110")} aria-hidden /> {label}
-              {tabOf(v.tripType) === key && (
+              <Icon className={cn("size-4 transition-transform duration-300", color, v.tripType === key && "scale-110")} aria-hidden /> {label}
+              {v.tripType === key && (
                 <m.span layoutId="trip-tab-underline" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-500" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
               )}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
 
-        {tabOf(v.tripType) === "outstation" && (
-          <ModeToggle label="Outstation trip" layoutId="outstation-pill" value={v.tripType as "round_trip" | "one_way"} onChange={(t) => setValue("tripType", t)}
-            options={[
-              { value: "round_trip", label: TRIP_LABELS.round_trip, icon: Repeat, color: "text-emerald-600" },
-              { value: "one_way", label: TRIP_LABELS.one_way, icon: MoveRight, color: "text-violet-500" },
-            ]} />
-        )}
         {v.tripType === "airport" && (
           <ModeToggle label="Airport transfer" layoutId="airport-pill" value={v.direction ?? "pickup"} onChange={(d) => setValue("direction", d)}
             options={[
@@ -224,12 +214,12 @@ export function BookingForm({
           transition={{ duration: 0.18, ease: "easeOut" }}
           className={lay("flex flex-col gap-3 lg:flex-row lg:items-start", "grid gap-3 sm:grid-cols-2 sm:items-start sm:gap-4")}
         >
-          {(v.tripType === "round_trip" || v.tripType === "one_way") && (
+          {v.tripType === "round_trip" && (
             <>
               {place("pickup", "Pickup", "Search address or area")}
               {place("destination", "Destination", "Where to?", "drop")}
-              {when("pickupAt", "Pickup date & time", v.tripType === "one_way")}
-              {v.tripType === "round_trip" && when("returnAt", "Return date & time")}
+              {when("pickupAt", "Pickup date & time")}
+              {when("returnAt", "Return date & time")}
             </>
           )}
 

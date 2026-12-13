@@ -1,12 +1,21 @@
 /*
  * CRM labels and small pure helpers shared by server code and admin screens (no database, no secrets).
  */
-import type { ServiceType } from "./documents/model";
+import { SERVICE_LABEL, type ServiceType } from "./documents/model";
 
-export type { ServiceType };
-export { SERVICE_LABEL } from "./documents/model";
+export { SERVICE_LABEL, type ServiceType };
 
 export const SERVICE_TYPES: ServiceType[] = ["airport", "local", "round_trip", "one_way", "package", "custom"];
+/** Services to choose from. "Outstation one way" is no longer offered, so it shows only on a record saved with it. */
+export const serviceOptions = (current?: string) =>
+  SERVICE_TYPES.filter((s) => s !== "one_way" || current === "one_way").map((s) => ({ value: s, label: SERVICE_LABEL[s] }));
+
+/**
+ * What an outstation price leaves out, as on the website. A new outstation quotation starts with it as a note for the
+ * customer, and staff change it when their price covers more.
+ */
+export const OUTSTATION_NOTE = "Driver bata, toll, parking and state permit are not included.";
+export const quotationNote = (service: string | null | undefined) => (service === "round_trip" || service === "one_way" ? OUTSTATION_NOTE : "");
 
 // A booking waiting for the customer's go-ahead is "Quoted" in the team's words.
 export const BOOKING_STATUS_LABEL: Record<string, string> = {

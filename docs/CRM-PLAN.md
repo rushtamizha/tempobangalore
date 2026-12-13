@@ -60,7 +60,7 @@ One master A4 design (royal blue, gold and white) is used for every document; on
 
 * Numbers are assigned only when a document is issued, never reused, and stay under GST's 16-character limit.
 * An issued invoice can't be edited or deleted (enforced in the database). Corrections go through a credit or debit note.
-* Trip details change by service type: Airport, Local, Outstation round trip, Outstation one way, Fixed package, Custom.
+* Trip details change by service type: Airport, Local, Outstation, Fixed package, Custom.
 * Fare lines with a zero value and empty fields are left out.
 * Customer documents never include vendor cost, vendor payout or profit.
 * Each document can be downloaded, printed, emailed as a PDF attachment or shared on WhatsApp with its private link.

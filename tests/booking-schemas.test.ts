@@ -55,7 +55,7 @@ describe("journey validation", () => {
     const j = journeySchema.parse({ tripType: "round_trip", pickup: place("Koramangala, Bengaluru"), destination: place("Coorg (Madikeri)"), pickupAt: inDays(5), returnAt: inDays(7, 20) });
     expect(journeySchema.parse(decodeJourney(encodeJourney(j)))).toEqual(j);
     expect(decodeJourney("%%%not-base64")).toBeNull();
-    expect(describeJourney(j)[0]).toEqual(["Trip", "Round Trip"]);
+    expect(describeJourney(j)[0]).toEqual(["Trip", "Outstation Trip"]);
     const w = journeyWindow(j);
     expect(new Date(w.end).getTime()).toBeGreaterThan(new Date(w.start).getTime());
   });

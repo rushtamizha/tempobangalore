@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BRAND_BYLINE } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,7 +15,7 @@ export function AdminBrand({ href, onLight }: { href?: string; onLight?: boolean
       </span>
       <span className="leading-tight">
         <span className={cn("block font-display text-[15px] font-semibold", onLight ? "text-ink" : "text-white")}>TTBooking.in</span>
-        <span className={cn("block text-[11px] font-medium", onLight ? "text-muted" : "text-white/45")}>Admin console</span>
+        <span className={cn("block text-[11px] font-medium", onLight ? "text-muted" : "text-white/70")}>{BRAND_BYLINE} · Admin console</span>
       </span>
     </>
   );

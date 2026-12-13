@@ -39,11 +39,10 @@ export default async function FleetPage() {
     const cover = [...(m.images ?? [])].sort((a: any, b: any) => a.sort_order - b.sort_order)[0]?.url as string | undefined;
     const own = of(plates as any[], m.id).filter((p) => p.status !== "retired");
     const rt = low(of(fares as any[], m.id).filter((f) => f.trip_type === "round_trip").map((f) => Number(f.per_km)));
-    const ow = low(of(fares as any[], m.id).filter((f) => f.trip_type === "one_way").map((f) => Number(f.per_km)));
     const lp = of(locals as any[], m.id).map((l) => Number(l.price));
     const ap = low(of(airports as any[], m.id).map((a) => Number(a.price)));
     const prices = [
-      rt != null && `Round trip ${rupees(rt)}/km`, ow != null && `One way ${rupees(ow)}/km`,
+      rt != null && `Outstation ${rupees(rt)}/km`,
       lp.length > 0 && `${lp.length} hour ${lp.length === 1 ? "package" : "packages"} from ${rupees(low(lp))}`, ap != null && `Airport from ${rupees(ap)}`,
     ].filter(Boolean) as string[];
     return { id: m.id as string, name: m.name as string, seats: m.seats as number, category: m.category?.name as string | undefined, availability: m.availability as string, cover, plates: own.length, prices };

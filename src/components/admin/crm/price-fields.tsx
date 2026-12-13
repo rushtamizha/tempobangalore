@@ -4,12 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
-import { blankAirport, blankLocal, blankOneWay, blankRoundTrip, type LocalPrice, type TripPrices } from "@/modules/crm/vendor-fleet";
+import { blankAirport, blankLocal, blankRoundTrip, type LocalPrice, type TripPrices } from "@/modules/crm/vendor-fleet";
 import { focusField } from "../ui";
 
 /*
  * Price entry pieces shared by the vendor form, the driver form and the Our vehicles form: a titled block, one kind of
- * trip (offered once its main price is filled in), a number field with a ₹ or km marker, and the prices of all four
+ * trip (offered once its main price is filled in), a number field with a ₹ or km marker, and the prices of all three
  * kinds of trip.
  */
 
@@ -70,10 +70,10 @@ export function NumField({ id, label, value, onChange, prefix, suffix, whole, er
 
 /** A local package the website offers, given as a one-tap starting point. */
 export type PackagePreset = { label: string; hours: number; km: number };
-type PricedTrip = "round_trip" | "one_way" | "airport";
+type PricedTrip = "round_trip" | "airport";
 
 /**
- * The price of each kind of trip: outstation round trip, outstation one way, local packages and airport transfer.
+ * The price of each kind of trip: outstation, local packages and airport transfer.
  * `at` turns a field into its form path (for errors and ids), e.g. "round_trip.per_km" → "fleet.0.round_trip.per_km".
  */
 export function TripPriceFields({ value, onChange, at, errors, fid, clearErrors, packages }: {
@@ -85,7 +85,7 @@ export function TripPriceFields({ value, onChange, at, errors, fid, clearErrors,
   const change = (path: string, fn: (x: TripPrices) => TripPrices) => { onChange(fn); clearErrors((k) => k === at(path)); };
   const setPrice = (trip: PricedTrip, field: string, val: Num) => change(`${trip}.${field}`, (x) => ({ ...x, [trip]: { ...x[trip], [field]: val } }));
   const clearTrip = (trip: PricedTrip | "local") => {
-    onChange((x) => ({ ...x, round_trip: trip === "round_trip" ? blankRoundTrip() : x.round_trip, one_way: trip === "one_way" ? blankOneWay() : x.one_way,
+    onChange((x) => ({ ...x, round_trip: trip === "round_trip" ? blankRoundTrip() : x.round_trip,
       airport: trip === "airport" ? blankAirport() : x.airport, local: trip === "local" ? [] : x.local }));
     clearErrors((k) => k.startsWith(at(`${trip}.`)));
   };
@@ -108,20 +108,12 @@ export function TripPriceFields({ value, onChange, at, errors, fid, clearErrors,
 
   return (
     <div className="space-y-3">
-      <Trip title="Outstation round trip" offered={priced(value.round_trip.per_km)} onClear={hasValues(value.round_trip) ? () => clearTrip("round_trip") : undefined}>
+      <Trip title="Outstation" offered={priced(value.round_trip.per_km)} onClear={hasValues(value.round_trip) ? () => clearTrip("round_trip") : undefined}>
         <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
           {field("round_trip", "per_km", "Per km")}
           {field("round_trip", "min_km_per_day", "Minimum km per day", { suffix: "km", whole: true })}
           {field("round_trip", "driver_allowance_per_day", "Driver allowance per day")}
           {field("round_trip", "night_allowance", "Night allowance")}
-        </div>
-      </Trip>
-      <Trip title="Outstation one way" offered={priced(value.one_way.per_km)} onClear={hasValues(value.one_way) ? () => clearTrip("one_way") : undefined}>
-        <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @2xl:grid-cols-4">
-          {field("one_way", "per_km", "Per km")}
-          {field("one_way", "min_km_one_way", "Minimum km", { suffix: "km", whole: true })}
-          {field("one_way", "driver_allowance_per_day", "Driver allowance per day")}
-          {field("one_way", "extra_km_rate", "Extra km")}
         </div>
       </Trip>
       <Trip title="Local packages" offered={value.local.some((p) => priced(p.package_price))} onClear={value.local.length ? () => clearTrip("local") : undefined}>

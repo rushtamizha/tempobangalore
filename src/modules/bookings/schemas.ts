@@ -6,8 +6,15 @@ import { z } from "zod";
 export const TRIP_TYPES = ["round_trip", "one_way", "local", "airport"] as const;
 export type TripType = (typeof TRIP_TYPES)[number];
 
+/** Trips anyone can choose. One way is no longer offered (12 December 2026); it stays above so older trips still open. */
+export const BOOKABLE_TRIPS = ["round_trip", "local", "airport"] as const;
+export type BookableTrip = (typeof BOOKABLE_TRIPS)[number];
+/** The trip to open for a link, page or post: an old one-way one opens the outstation form. */
+export const bookableTrip = (t: string | null | undefined): BookableTrip | undefined =>
+  t === "one_way" ? "round_trip" : BOOKABLE_TRIPS.find((x) => x === t);
+
 export const TRIP_LABELS: Record<TripType, string> = {
-  round_trip: "Round Trip",
+  round_trip: "Outstation Trip",
   one_way: "One Way",
   local: "Local Trip",
   airport: "Airport Trip",

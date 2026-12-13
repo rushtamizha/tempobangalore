@@ -5,9 +5,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { createBookingAction } from "@/modules/crm/actions/bookings";
-import { BOOKING_SOURCES, emptyCustomer, emptyTrip, type ServiceType, type TripForm } from "@/modules/crm/shared";
+import { BOOKING_SOURCES, emptyCustomer, emptyTrip, serviceOptions, type ServiceType, type TripForm } from "@/modules/crm/shared";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
-import { CustomerFields, SERVICE_OPTIONS, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
+import { CustomerFields, TripFields, type Airport, type CustomerValue, type LocalPackage } from "./trip-fields";
 import { useCrmForm } from "./use-crm-form";
 
 interface Value {
@@ -39,7 +39,7 @@ export function NewBookingForm({ models, airports, packages }: { models: { id: s
       <Panel title="Trip" description="Service, vehicle type, places and times. The voucher and invoices print these.">
         <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormRow label="Service" htmlFor="nb-serviceType">
-            <Select id="nb-serviceType" value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={SERVICE_OPTIONS} />
+            <Select id="nb-serviceType" value={v.serviceType} onValueChange={(s) => set({ serviceType: s as ServiceType })} options={serviceOptions(v.serviceType)} />
           </FormRow>
           <FormRow label="Vehicle type" htmlFor="nb-modelId" required error={errors.modelId}>
             <Select id="nb-modelId" value={v.modelId} placeholder="Choose the vehicle" onValueChange={(m) => set({ modelId: m })}

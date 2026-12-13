@@ -13,6 +13,7 @@ import { SectionHeading } from "@/components/ui/misc";
 import { LinkButton } from "@/components/ui/pending-buttons";
 import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { getAirports, getContextPage, getFleet, getPricing, getSettings } from "@/modules/content/queries";
+import { vehicleCover } from "@/modules/fares/engine";
 
 export const revalidate = 3600;
 
@@ -50,6 +51,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
   const related = r.models.filter((m) => m.id !== model.id && m.availability !== "hidden" && (m.category_id === model.category_id || Math.abs(m.seats - model.seats) <= 4)).slice(0, 3);
   const crumbs = [{ name: "Home", path: "/" }, { name: category.name, path: `/fleet/${category.slug}` }, { name: model.name, path: `/vehicles/${model.slug}` }];
   const hero = model.images[0];
+  const cover = vehicleCover(model);
 
   const phone = site.phone.replace(/\s/g, "");
 
@@ -112,7 +114,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                 <LinkButton href="/book" size="lg" className="w-full">Book this vehicle <ArrowRight aria-hidden /></LinkButton>
                 <Button asChild size="lg" variant="outline" className="w-full"><a href={`tel:${phone}`} aria-label={`Call ${site.phone}`}><Phone aria-hidden /> Call now</a></Button>
               </div>
-              <p className="flex items-start gap-1.5 text-xs text-muted"><ShieldCheck className="mt-px size-3.5 shrink-0 text-emerald-600" aria-hidden />No advance payment to request. Your exact fare is shown before you submit; tolls, parking and permits are extra unless stated.</p>
+              <p className="flex items-start gap-1.5 text-xs text-muted"><ShieldCheck className="mt-px size-3.5 shrink-0 text-emerald-600" aria-hidden />No advance payment to request. On outstation trips, driver bata, toll, parking and state permit are extra.</p>
             </div>
           </div>
         </div>
@@ -132,8 +134,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                 </div>
               </header>
               <ul className="divide-y divide-white/10 px-5 sm:px-6">
-                {model.inclusions.map((i) => <li key={i} className="flex items-center gap-3 py-3.5 text-sm font-medium text-white"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-emerald-200"><Check className="size-3" strokeWidth={3} aria-hidden /></span>{i}</li>)}
-                {!model.inclusions.length && <li className="py-3.5 text-sm text-emerald-100/80">Shown in your fare breakdown.</li>}
+                {cover.included.map((i) => <li key={i} className="flex items-center gap-3 py-3.5 text-sm font-medium text-white"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-emerald-200"><Check className="size-3" strokeWidth={3} aria-hidden /></span>{i}</li>)}
+                {!cover.included.length && <li className="py-3.5 text-sm text-emerald-100/80">Shown in your fare breakdown.</li>}
               </ul>
             </section>
             <section className="tone-excluded rounded-2xl">
@@ -145,8 +147,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                 </div>
               </header>
               <ul className="divide-y divide-white/10 px-5 sm:px-6">
-                {model.exclusions.map((i) => <li key={i} className="flex items-center gap-3 py-3.5 text-sm font-medium text-white"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-rose-400/20 text-rose-200"><X className="size-3" strokeWidth={3} aria-hidden /></span>{i}</li>)}
-                {!model.exclusions.length && <li className="py-3.5 text-sm text-rose-100/80">Nothing extra listed for this vehicle.</li>}
+                {cover.extra.map((i) => <li key={i} className="flex items-center gap-3 py-3.5 text-sm font-medium text-white"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-rose-400/20 text-rose-200"><X className="size-3" strokeWidth={3} aria-hidden /></span>{i}</li>)}
               </ul>
             </section>
           </div>

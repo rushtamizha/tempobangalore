@@ -24,28 +24,29 @@ const render = (initial: DriverValue) =>
   renderToStaticMarkup(h(DriverForm, { id: null, initial, models, vendors, known: [], canOwnVehicles: true, packages }));
 
 describe("driver form prices", () => {
-  it("shows the four kinds of trip on our own driver's vehicle, with saved prices filled in", () => {
+  it("shows the three kinds of trip on our own driver's vehicle, with saved prices filled in", () => {
     const html = render(driver({}));
-    for (const t of ["Prices", "Outstation round trip", "Outstation one way", "Local packages", "Airport transfer", "8 hrs / 80 km"]) expect(html).toContain(t);
+    for (const t of ["Prices", "Outstation", "Local packages", "Airport transfer", "8 hrs / 80 km"]) expect(html).toContain(t);
+    expect(html).not.toMatch(/one way/i);
     expect(html).toMatch(/id="[^"]*vehicles\.0\.round_trip\.per_km"[^>]*value="18"|value="18"[^>]*id="[^"]*vehicles\.0\.round_trip\.per_km"/);
   });
 
   it("points a vendor's driver to the vendor's prices instead", () => {
     const html = render(driver({ vendor_id: VENDOR }));
     expect(html).toContain("Prices for this vehicle come from the vendor, Sri Travels.");
-    expect(html).not.toContain("Outstation round trip");
+    expect(html).not.toContain("Local packages");
   });
 });
 
 describe("vendor form prices", () => {
-  it("shows the same four kinds of trip on a vehicle type, with saved prices filled in", () => {
+  it("shows the same three kinds of trip on a vehicle type, with saved prices filled in", () => {
     const item = { ...emptyFleetItem("m1", MODEL), round_trip: { id: "r1", per_km: 22, min_km_per_day: 250, driver_allowance_per_day: 300, night_allowance: null } };
     const initial = {
       name: "Sri Travels", contact_person: "", phone: "", whatsapp: "", email: "", city: "", address: "", gstin: "", pan: "", bank_details: "",
       upi_id: "", is_active: true, notes: "", fleet: [item],
     };
     const html = renderToStaticMarkup(h(VendorForm, { id: null, initial, models, packages, canUpload: false }));
-    for (const t of ["What the vendor charges us for this vehicle", "Outstation round trip", "Local packages", "Airport transfer", "8 hrs / 80 km"]) expect(html).toContain(t);
+    for (const t of ["What the vendor charges us for this vehicle", "Outstation", "Local packages", "Airport transfer", "8 hrs / 80 km"]) expect(html).toContain(t);
     expect(html).toMatch(/id="[^"]*fleet\.0\.round_trip\.per_km"[^>]*value="22"|value="22"[^>]*id="[^"]*fleet\.0\.round_trip\.per_km"/);
   });
 });

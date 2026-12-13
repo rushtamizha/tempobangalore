@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { slugify } from "@/lib/utils";
-import { TRIP_TYPES, type TripType } from "@/modules/bookings/schemas";
+import { bookableTrip, TRIP_TYPES, type TripType } from "@/modules/bookings/schemas";
 
 /*
  * Blog posts are lists of blocks, so no HTML is written or stored by hand. This module is shared by the admin
@@ -40,7 +40,8 @@ export const blockSchema = z.discriminatedUnion("type", [
     distance: text(80, "the distance"), time: text(80, "the time to spend"), best: text(80, "the best time"), book: z.boolean(),
   }),
   z.object({ type: z.literal("vehicles"), show: z.enum(["categories", "models"]), categories: slugs, models: slugs, fares: z.boolean() }),
-  z.object({ type: z.literal("booking"), to: text(120, "the place"), trip: z.enum(TRIP_TYPES), title: text(120, "the title"), text: text(500, "the text") }),
+  // Posts saved with a one-way trip open the outstation form, which is the only kind of outstation trip now.
+  z.object({ type: z.literal("booking"), to: text(120, "the place"), trip: z.enum(TRIP_TYPES).transform((t) => bookableTrip(t)!), title: text(120, "the title"), text: text(500, "the text") }),
 ]);
 
 export const blocksSchema = z.array(blockSchema).max(200, "A post can have up to 200 blocks");

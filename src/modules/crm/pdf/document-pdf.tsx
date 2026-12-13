@@ -1,6 +1,7 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Styles } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
+import { BRAND_BYLINE } from "@/lib/brand";
 import { longestWord, textWidth, wrapLines, type Weight } from "./metrics";
 import { tidyView } from "./tidy";
 import type { DocLine, DocParty, DocView, Pair } from "./types";
@@ -144,13 +145,15 @@ const s = StyleSheet.create({
   // Letterhead: logo and wordmark on the left, the document title on the right, a thin brand rule under both
   letterhead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   brand: { flexDirection: "row", alignItems: "center", flexShrink: 1, marginRight: GUTTER },
-  logoBox: { width: 34, height: 34, borderRadius: 8, backgroundColor: C.logo, overflow: "hidden", marginRight: 10 },
+  logoBox: { width: 34, height: 34, flexShrink: 0, borderRadius: 8, backgroundColor: C.logo, overflow: "hidden", marginRight: 10 },
   // The logo file is a presentation square (mark + caption); zoom in so only the mark shows, as the site header does.
   logoImg: { position: "absolute", top: -15.3, left: -15.3, width: 64.6, height: 64.6 },
   brandText: { flexShrink: 1 },
   wordmark: { fontFamily: DISPLAY, fontSize: T.logo, lineHeight: 1.15, fontWeight: W.bold, color: C.ink },
-  tagline: { fontSize: T.small, color: C.muted, marginTop: 2 },
-  titleBlock: { alignItems: "flex-end", maxWidth: 260 },
+  // "by Olyezy" and the tagline share the line under the name.
+  byline: { fontSize: T.small, color: C.muted, marginTop: 2 },
+  bylineName: { fontWeight: W.medium, color: C.text },
+  titleBlock: { alignItems: "flex-end", maxWidth: 260, flexShrink: 0, marginLeft: 12 },
   title: { fontFamily: DISPLAY, fontSize: T.title, lineHeight: 1.1, fontWeight: W.semibold, color: C.ink, textAlign: "right" },
   subtitle: { fontSize: T.small, color: C.muted, marginTop: 3, textAlign: "right" },
   letterRule: { height: 1.25, backgroundColor: C.brand, marginTop: 12, marginBottom: 14 },
@@ -439,7 +442,7 @@ function MoneyRow({ v, notesBeside, style }: { v: DocView; notesBeside: boolean;
  * Fare breakup with the totals. The header row repeats on every page the table runs onto, and the last row always
  * prints on the same page as the totals. Only called with at least one row.
  */
-function FareTable({ v, notesBeside, keepNext }: { v: DocView; notesBeside: boolean; keepNext: boolean }) {
+function FareTable({ v, notesBeside }: { v: DocView; notesBeside: boolean }) {
   const first = v.lines[0]!;
   const final = v.lines[v.lines.length - 1]!;
   const title = v.type === "receipt" ? "Payment" : v.type === "statement" ? "Bookings" : "Fare breakup";
@@ -458,7 +461,7 @@ function FareTable({ v, notesBeside, keepNext }: { v: DocView; notesBeside: bool
   // One row: heading, table and totals move as one piece.
   if (last === 0) {
     return (
-      <View style={s.block} wrap={false} {...(keepNext ? KEEP_NEXT : {})}>
+      <View style={s.block} wrap={false}>
         <Heading flush>{title}</Heading>
         {head(false)}
         <LineRow line={first} i={0} last cols={cols} />
@@ -580,9 +583,9 @@ export function DocumentPdf({ view, anchorSignOff = true }: { view: DocView; anc
   const howToPay = !!v.payment && v.payment.instructions.length > 0;
   const notesBelow = v.notes.length > 0 && !notesBeside;
   const payRows = v.payment?.rows.length ?? 0;
-  // The block just before the terms moves to the next page with them when the two don't fit, so the last page never
-  // holds the terms and signature alone. A table longer than one row can't move as a piece, so it doesn't take part.
-  const before = !signOff ? null : notesBelow ? "notes" : howToPay ? "howToPay" : payRows > 0 ? "payments" : v.lines.length > 0 ? "fare" : null;
+  // The block just before the terms moves to the next page with them when the two don't fit, so the last page doesn't
+  // hold the terms and signature alone. The fare never moves for them: the price belongs on the first page.
+  const before = !signOff ? null : notesBelow ? "notes" : howToPay ? "howToPay" : payRows > 0 ? "payments" : null;
   const withTerms = (block: typeof before) => before === block;
   return (
     <Document title={docName} author={v.supplier.name} creator={v.brand.name} producer={v.brand.name}>
@@ -615,7 +618,7 @@ export function DocumentPdf({ view, anchorSignOff = true }: { view: DocView; anc
               )}
               <View style={s.brandText}>
                 <Wordmark name={v.brand.name} />
-                {v.brand.tagline ? <Text style={s.tagline}>{v.brand.tagline}</Text> : null}
+                <Text style={s.byline}><Text style={s.bylineName}>{BRAND_BYLINE}</Text>{v.brand.tagline ? ` · ${v.brand.tagline}` : ""}</Text>
               </View>
             </View>
             <View style={s.titleBlock}>
@@ -647,7 +650,7 @@ export function DocumentPdf({ view, anchorSignOff = true }: { view: DocView; anc
 
           {/* Fare breakup, then the payment summary beside the totals and the total */}
           {v.lines.length > 0 ? (
-            <FareTable v={v} notesBeside={notesBeside} keepNext={withTerms("fare")} />
+            <FareTable v={v} notesBeside={notesBeside} />
           ) : (v.totals || v.payment) && (
             <MoneyRow v={v} notesBeside={notesBeside} style={s.block} />
           )}

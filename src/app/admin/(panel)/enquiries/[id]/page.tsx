@@ -18,7 +18,7 @@ import { quoteAll } from "@/modules/bookings/service";
 import { getAirports, getSettings } from "@/modules/content/queries";
 import { getBillingSettings } from "@/modules/crm/server/billing";
 import { getStaffOptions } from "@/modules/crm/server/lists";
-import { BOOKING_STATUS_LABEL, ENQUIRY_STATUS_LABEL, QUOTATION_STATUS_LABEL, SERVICE_LABEL, SOURCE_LABEL, emptyTrip, isoToIst, rupees, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
+import { BOOKING_STATUS_LABEL, ENQUIRY_STATUS_LABEL, QUOTATION_STATUS_LABEL, SERVICE_LABEL, SOURCE_LABEL, emptyTrip, isoToIst, quotationNote, rupees, tripFromJourney, type ServiceType, emptyCustomer } from "@/modules/crm/shared";
 
 export const metadata = { title: "Enquiry" };
 
@@ -102,6 +102,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
       ].filter(Boolean),
       gst: { registered: billing.gstRegistered, rate: billing.gstRate },
       validDays: billing.quoteValidDays || 7,
+      notes: quotationNote(service),
       terms: billing.quotationTerms,
       canSaveTerms: can(admin.role, "system"),
     };

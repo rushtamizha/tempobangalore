@@ -91,7 +91,7 @@ export function VendorForm({ id, initial, models, packages, canUpload }: {
       fleet: v.fleet.map((x) => ({
         model_id: x.model_id, cover: x.cover, photos: x.photos,
         vehicles: x.vehicles.map((p) => ({ id: p.id, registration_no: p.registration_no, status: p.status })),
-        round_trip: x.round_trip, one_way: x.one_way, local: x.local, airport: x.airport,
+        round_trip: x.round_trip, local: x.local, airport: x.airport,
       })),
     };
     f.save(() => saveVendorAction(payload), id ? "Vendor saved" : "Vendor added", (r) => (id ? f.router.refresh() : f.router.replace(`/admin/vendors/${r.id}`)));

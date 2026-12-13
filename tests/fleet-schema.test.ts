@@ -9,7 +9,6 @@ const vehicle = (patch: Record<string, unknown> = {}) => ({
   id: null, name: "12 Seater Tempo Traveller", category_id: C, seats: 12, availability: "available", is_ac: true, is_luxury: false,
   seating_layout: "", description: "", amenities: ["AC"], inclusions: [], exclusions: [], photos: [], plates: [], tax_percent: 0,
   round_trip: { id: null, per_km: null, min_km_per_day: null, driver_allowance_per_day: null, night_allowance: null },
-  one_way: { id: null, per_km: null, min_km_one_way: null, driver_allowance_per_day: null, extra_km_rate: null },
   local: [], airports: [], ...patch,
 });
 const issues = (schema: { safeParse: (x: unknown) => { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } } }, raw: unknown) => {
@@ -34,14 +33,14 @@ describe("Our vehicles form", () => {
   it("names the missing details and flags numbers typed without a main price", () => {
     expect(issues(fleetSchema, vehicle({
       name: "", category_id: "", seats: null,
-      one_way: { id: null, per_km: null, min_km_one_way: 100, driver_allowance_per_day: null, extra_km_rate: null },
+      round_trip: { id: null, per_km: null, min_km_per_day: 250, driver_allowance_per_day: null, night_allowance: null },
       local: [{ id: null, hours: 8, km: null, price: null, extra_km_rate: null, extra_hour_rate: null }],
       airports: [{ airport_id: A, pickup_id: null, pickup: null, drop_id: null, drop: 0, included_km: 30, extra_km_rate: null }],
     }))).toEqual([
       ["name", "Add the vehicle name"],
       ["category_id", "Choose the category"],
       ["seats", "Add the seats"],
-      ["one_way.per_km", "Add the rate per km, or clear this trip"],
+      ["round_trip.per_km", "Add the rate per km, or clear this trip"],
       ["local.0.km", "Add the km"],
       ["local.0.price", "Add the price"],
       ["airports.0.drop", "Add the price, or leave it blank"],
