@@ -258,6 +258,20 @@ export function whatsappLink(phone: string | null | undefined, text: string) {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
+/** The trip as the driver and the vendor get it: no prices, with the guest's contact. Built on the booking page. */
+export type CrewTrip = { reference: string; lines: string[]; guest: string };
+
+/** The WhatsApp text that sends the driver or the vendor the trip, the vehicle, the driver and the guest's contact. */
+export function crewMessage(hello: string, trip: CrewTrip, crew: { vehicle?: string | null; driverName?: string | null; driverPhone?: string | null }) {
+  return [
+    `${hello}, trip ${trip.reference}`,
+    ...trip.lines,
+    crew.vehicle ? `Vehicle: ${crew.vehicle}` : "",
+    crew.driverName ? `Driver: ${crew.driverName}${crew.driverPhone ? `, ${crew.driverPhone}` : ""}` : "",
+    `Guest: ${trip.guest}`,
+  ].filter(Boolean).join("\n");
+}
+
 /** What a delete removes, for the delete pop-ups. A record's page and its list say the same. */
 export const DELETE_TEXT = {
   booking: "This removes the booking with its quotation, invoices, receipts, payments and history. Its enquiry goes too, and so does the customer if they have nothing else with us.",

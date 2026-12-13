@@ -12,6 +12,7 @@ import { TariffTable } from "@/components/cms/tariff-table";
 import { FaqList } from "@/components/home/simple-sections";
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
+import { TextBlocks } from "@/components/ui/text-blocks";
 import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { absoluteUrl } from "@/lib/utils";
 import { shownModels } from "@/modules/content/fleet";
@@ -38,7 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   if (!r) return {};
   if (r.page) return pageMetadata({ ...r.page, canonical_url: r.page.canonical_url ?? `/fleet/${r.category.slug}` });
   return siteMetadata({
-    title: `${r.category.name} on Rent in Bangalore`,
+    title: r.category.page_heading || r.category.name,
     description: `${r.category.short_description ?? ""} ${r.category.seat_range ?? ""}. ${r.models.length ? "View seating options, tariff and book online." : "Fares are on request. Send your trip online or call us."}`.replace(/\s+/g, " ").trim(),
     path: `/fleet/${r.category.slug}`,
     image: r.category.image_url,
@@ -59,11 +60,12 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
 
   return (
     <>
+      {/* The heading and the text under it come from Admin → Vehicle Categories. */}
       <header className="page-hero">
         <div className="container-x pt-10 pb-12 sm:pt-14 sm:pb-16">
           <Breadcrumbs items={crumbs} />
-          <h1 className="max-w-4xl text-3xl leading-tight font-extrabold sm:text-5xl lg:text-6xl"><Keywords text={page?.h1 ?? `${category.name} on Rent in Bangalore`} /></h1>
-          <p className="mt-4 max-w-3xl text-lg text-muted">{page?.intro ?? category.description}</p>
+          <h1 className="max-w-4xl text-3xl leading-tight font-extrabold sm:text-5xl lg:text-6xl"><Keywords text={category.page_heading || category.name} /></h1>
+          <TextBlocks text={category.short_description} className="mt-4 max-w-3xl space-y-2 text-lg text-muted" />
           <div className="mt-8"><BookingForm airports={airports} booking={booking} vehicleClass={category.slug} /></div>
         </div>
       </header>
@@ -93,6 +95,13 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
               <a href={`tel:${site.phone.replace(/\s/g, "")}`}><Phone aria-hidden /> Call {site.phone}</a>
             </Button>
           </div>
+        </section>
+      )}
+
+      {category.description?.trim() && (
+        <section className="container-x py-10" aria-labelledby="about-h">
+          <h2 id="about-h" className="mb-5 text-2xl font-bold sm:text-3xl"><Keywords text={`About the ${category.name}`} /></h2>
+          <TextBlocks text={category.description} className="max-w-3xl text-base leading-relaxed text-ink/80 sm:text-lg" />
         </section>
       )}
 

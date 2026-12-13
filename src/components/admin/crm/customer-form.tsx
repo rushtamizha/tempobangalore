@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { saveCustomerAction } from "@/modules/crm/actions/customers";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { useCrmForm } from "./use-crm-form";
+import { AddressInput } from "@/components/booking/location-input";
 
 export interface CustomerValue { fullName: string; email: string; company: string; gstin: string; state: string; billingAddress: string }
 
@@ -39,7 +40,7 @@ export function CustomerForm({ id, phone, initial }: { id: string; phone: string
             <Input id={f.fid("state")} value={v.state} maxLength={60} placeholder="Karnataka" onChange={(x) => set({ state: x.target.value })} />
           </FormRow>
           <FormRow label="Billing address" htmlFor={f.fid("billingAddress")} error={e.billingAddress} wide>
-            <Textarea id={f.fid("billingAddress")} rows={2} value={v.billingAddress} maxLength={400} onChange={(x) => set({ billingAddress: x.target.value })} />
+            <AddressInput id={f.fid("billingAddress")} value={v.billingAddress} invalid={Boolean(e.billingAddress)} onChange={(billingAddress) => set({ billingAddress })} />
           </FormRow>
         </div>
       </Panel>

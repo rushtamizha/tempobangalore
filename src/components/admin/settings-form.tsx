@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/checkbox";
 import { TagsInput } from "./fields";
 import { ActionBar, FormRow, Panel, SaveStatus } from "./ui";
 import { ImagePicker } from "./image-picker";
+import { AddressInput } from "@/components/booking/location-input";
 
 /** Save one settings group; `current` is the payload as it stands, compared with the last saved one. */
 function useSaver(key: "site", initial: unknown, current: unknown) {
@@ -30,8 +31,8 @@ function useSaver(key: "site", initial: unknown, current: unknown) {
 }
 
 // Settings fields share the admin FormRow layout.
-const L = ({ label, children, wide, err, help }: { label: string; children: React.ReactNode; wide?: boolean; err?: string; help?: string }) => (
-  <FormRow label={label} wide={wide} error={err} help={help}>{children}</FormRow>
+const L = ({ label, children, wide, err, help, htmlFor }: { label: string; children: React.ReactNode; wide?: boolean; err?: string; help?: string; htmlFor?: string }) => (
+  <FormRow label={label} htmlFor={htmlFor} wide={wide} error={err} help={help}>{children}</FormRow>
 );
 const Group = ({ title, children, cols = 2 }: { title: string; children: React.ReactNode; cols?: 2 | 3 }) => (
   <div className="border-t border-line pt-5 first:border-0 first:pt-0">
@@ -59,7 +60,10 @@ export function SiteSettingsForm({ initial }: { initial: SiteSettings }) {
         <L label="WhatsApp"><Input value={s.whatsapp} onChange={(x) => set("whatsapp", x.target.value)} /></L>
         <L label="Contact email" err={e.email}><Input type="email" value={s.email} onChange={(x) => set("email", x.target.value)} /></L>
         <L label="Business hours"><Input value={s.hours} onChange={(x) => set("hours", x.target.value)} /></L>
-        <L label="Street address" wide><Input value={s.address.street} onChange={(x) => set("address", { ...s.address, street: x.target.value })} /></L>
+        <L label="Street address" htmlFor="settings-street" wide help="Pick your address from Google Maps to fill in the city, state and PIN code too.">
+          <AddressInput id="settings-street" value={s.address.street} maxLength={300} onChange={(street) => set("address", { ...s.address, street })}
+            onAddress={(a) => setS((p) => ({ ...p, address: { ...p.address, street: a.street || p.address.street, locality: a.locality || p.address.locality, region: a.region || p.address.region, postalCode: a.postalCode || p.address.postalCode } }))} />
+        </L>
         <L label="City"><Input value={s.address.locality} onChange={(x) => set("address", { ...s.address, locality: x.target.value })} /></L>
         <L label="State"><Input value={s.address.region} onChange={(x) => set("address", { ...s.address, region: x.target.value })} /></L>
         <L label="PIN code"><Input value={s.address.postalCode} onChange={(x) => set("address", { ...s.address, postalCode: x.target.value })} /></L>

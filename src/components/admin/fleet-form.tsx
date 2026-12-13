@@ -23,7 +23,7 @@ export type FleetPlate = { id: string | null; registration_no: string; status: "
 export type FleetLocal = { id: string | null; hours: Num; km: Num; price: Num; extra_km_rate: Num; extra_hour_rate: Num };
 export type FleetAirport = { airport_id: string; pickup_id: string | null; pickup: Num; drop_id: string | null; drop: Num; included_km: Num; extra_km_rate: Num };
 export interface FleetValue {
-  name: string; category_id: string; seats: Num; availability: "available" | "enquiry_only" | "hidden"; is_ac: boolean; is_luxury: boolean;
+  name: string; page_heading: string; category_id: string; seats: Num; availability: "available" | "enquiry_only" | "hidden"; is_ac: boolean; is_luxury: boolean;
   seating_layout: string; description: string; amenities: string[]; inclusions: string[]; exclusions: string[];
   photos: FleetPhoto[]; plates: FleetPlate[]; tax_percent: Num;
   round_trip: { id: string | null; per_km: Num; min_km_per_day: Num; driver_allowance_per_day: Num; night_allowance: Num };
@@ -72,8 +72,8 @@ export function FleetForm({ id, slug, initial, categories, packages, canUpload }
     setTimeout(() => focusField(fid(`local.${i}.${hours ? "price" : "hours"}`)), 50);
   };
   const quick = packages.filter((p) => !v.local.some((l) => l.hours === p.hours && l.km === p.km));
-  const text = (k: "name" | "seating_layout", label: string, opts: { required?: boolean; max: number; placeholder?: string }) => (
-    <FormRow label={label} htmlFor={fid(k)} required={opts.required} error={e[k]}>
+  const text = (k: "name" | "page_heading" | "seating_layout", label: string, opts: { required?: boolean; max: number; placeholder?: string; help?: string; wide?: boolean }) => (
+    <FormRow label={label} htmlFor={fid(k)} required={opts.required} help={opts.help} error={e[k]} wide={opts.wide}>
       <Input id={fid(k)} value={v[k]} maxLength={opts.max} placeholder={opts.placeholder} aria-invalid={e[k] ? true : undefined} onChange={(x) => set({ [k]: x.target.value })} />
     </FormRow>
   );
@@ -100,8 +100,9 @@ export function FleetForm({ id, slug, initial, categories, packages, canUpload }
                 <Input id={fid("seats")} type="number" min={1} max={80} inputMode="numeric" value={v.seats ?? ""} aria-invalid={e.seats ? true : undefined}
                   onChange={(x) => change("seats", (y) => ({ ...y, seats: x.target.value === "" ? null : Number(x.target.value) }))} />
               </FormRow>
+              {text("page_heading", "Page heading", { max: 120, wide: true, placeholder: "12 Seater Tempo Traveller on Rent in Bangalore", help: "The large heading at the top of this vehicle's page. Leave it empty to show the name." })}
               {text("seating_layout", "Seating layout", { max: 120, placeholder: "2 + 1 pushback seats" })}
-              <FormRow label="About this vehicle" htmlFor={fid("description")} error={e.description} wide>
+              <FormRow label="About this vehicle" htmlFor={fid("description")} help="Shown under the page heading." error={e.description} wide>
                 <Textarea id={fid("description")} rows={3} value={v.description} maxLength={4000} onChange={(x) => set({ description: x.target.value })} />
               </FormRow>
               <FormRow label="Features" htmlFor={fid("amenities")} help="For example: AC, pushback seats, music system." wide>

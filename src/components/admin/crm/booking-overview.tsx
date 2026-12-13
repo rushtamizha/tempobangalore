@@ -1,10 +1,11 @@
 import type { LucideIcon } from "lucide-react";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { ArrowRight, CircleAlert, MessageCircle, Phone } from "lucide-react";
 import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { BOOKING_STAGES } from "@/modules/crm/shared";
+import { BOOKING_STAGES, crewMessage, whatsappLink, type CrewTrip } from "@/modules/crm/shared";
 import { STAGE_NEXT as NEXT, STAGE_PHASES as PHASES } from "@/modules/crm/stages";
+import { Panel, Plate } from "../ui";
 import { TabLink } from "./record-tabs";
 
 /** Key facts under the booking header, in one card. Two per row on phones (short label/value pairs). */
@@ -98,5 +99,48 @@ export function PropertyGrid({ items }: { items: { label: string; value: ReactNo
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * The assigned vehicle, and the driver and the vendor with Call and a WhatsApp button that sends them the trip: pickup,
+ * route, vehicle and the guest's contact, without prices. Nothing shows until a vehicle or a driver is assigned.
+ */
+export function CrewPanel({ vehicle, model, trip, driver, vendor }: {
+  vehicle: string | null; model: string; trip: CrewTrip;
+  driver: { name: string; phone: string } | null;
+  /** Only for staff who can see vendors. */
+  vendor: { name: string; phone: string } | null;
+}) {
+  const crew = [...(driver ? [{ role: "Driver", ...driver }] : []), ...(vendor ? [{ role: "Vendor", ...vendor }] : [])];
+  if (!vehicle && !crew.length) return null;
+  const line = { vehicle, driverName: driver?.name, driverPhone: driver?.phone };
+  return (
+    <Panel title="Vehicle and driver" description="Send them the trip on WhatsApp: pickup, route, vehicle and the guest's contact, without prices.">
+      <div className="divide-y divide-line">
+        {vehicle && (
+          <div className="pb-3 last:pb-0">
+            <p className="text-xs font-medium text-muted">Vehicle</p>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink"><Plate>{vehicle}</Plate> {model}</p>
+          </div>
+        )}
+        {crew.map((c) => (
+          <div key={c.role} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-0 flex-1 basis-40">
+              <p className="text-xs font-medium text-muted">{c.role}</p>
+              <p className="mt-0.5 truncate text-sm text-ink">{c.name}{c.phone && <span className="text-muted"> · {c.phone}</span>}</p>
+            </div>
+            {c.phone ? (
+              <div className="flex gap-1.5">
+                <a href={`tel:${c.phone}`} className={buttonVariants({ variant: "outline", size: "sm" })}><Phone className="size-4" aria-hidden /> Call</a>
+                <a href={whatsappLink(c.phone, crewMessage(`Hi ${c.name}`, trip, line))} target="_blank" rel="noopener" className={buttonVariants({ variant: "success", size: "sm" })}>
+                  <MessageCircle className="size-4" aria-hidden /> Send trip
+                </a>
+              </div>
+            ) : <span className="text-xs text-muted">No mobile number saved</span>}
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 }

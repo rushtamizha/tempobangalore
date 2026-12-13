@@ -58,3 +58,29 @@ export function offerTyped(q: string, items: Suggestion[]): boolean {
 export function keepsPlace(text: string, picked: { label: string } | null): boolean {
   return Boolean(picked && picked.label && text.includes(picked.label));
 }
+
+/** A postal address from Google, whole (without the country) and in the parts the Settings form keeps. */
+export type AddressParts = { full: string; street: string; locality: string; region: string; postalCode: string };
+
+type Component = { longText?: string; types?: string[] };
+
+/**
+ * The address in a Places API (New) place details answer (fields addressComponents and formattedAddress). The street
+ * is the formatted address without its city, state, PIN code and country, e.g. "Plumeria Street, Ramanashree
+ * California Gardens Layout" from "…, Bengaluru, Karnataka 560064, India".
+ */
+export function addressFromGoogle(json: unknown): AddressParts | null {
+  const d = json as { formattedAddress?: string; addressComponents?: Component[] } | null;
+  if (!d?.formattedAddress) return null;
+  const part = (...types: string[]) =>
+    types.map((t) => d.addressComponents?.find((c) => c.types?.includes(t))?.longText).find(Boolean) ?? "";
+  const locality = part("locality", "postal_town", "administrative_area_level_3");
+  const region = part("administrative_area_level_1");
+  const postalCode = part("postal_code");
+  const country = part("country").toLowerCase();
+  const parts = d.formattedAddress.split(",").map((p) => p.trim()).filter(Boolean);
+  const full = parts.filter((p) => p.toLowerCase() !== country).join(", ");
+  const tail = new Set([locality, region, postalCode, `${region} ${postalCode}`].map((p) => p.trim().toLowerCase()).filter(Boolean));
+  const street = parts.filter((p) => p.toLowerCase() !== country && !tail.has(p.toLowerCase())).join(", ");
+  return { full, street, locality, region, postalCode };
+}

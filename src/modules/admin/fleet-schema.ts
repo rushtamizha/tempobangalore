@@ -59,6 +59,7 @@ const airport = z.object({
 export const fleetSchema = z.object({
   id: id.nullable(),
   name: z.string().trim().min(2, "Add the vehicle name").max(80, "Too long"),
+  page_heading: z.string().trim().max(120, "Up to 120 characters").default(""),
   category_id: z.string().uuid("Choose the category"),
   seats: z.coerce.number({ invalid_type_error: "Add the seats" }).int("Whole numbers only").min(1, "Add the seats").max(80, "Up to 80"),
   availability: z.enum(["available", "enquiry_only", "hidden"]),

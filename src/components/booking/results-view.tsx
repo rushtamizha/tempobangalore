@@ -26,9 +26,9 @@ export function ResultsView({ results, categories, initialClass, initialSeats, p
     return results
       .filter(({ model: m }) => (!cat || m.category_id === cat.id) && (!seats || m.seats >= seats))
       .sort((a, b) => {
-        const pa = a.fare.kind === "priced" ? a.fare.total : Infinity;
-        const pb = b.fare.kind === "priced" ? b.fare.total : Infinity;
-        return pa - pb || a.model.seats - b.model.seats;
+        // Cheapest first: a fare, or the least a trip can cost while its distance is confirmed. On request last.
+        const price = ({ fare: f }: (typeof results)[number]) => (f.kind === "priced" ? f.total : f.rate?.minimumTotal ?? Infinity);
+        return price(a) - price(b) || a.model.seats - b.model.seats;
       });
   }, [results, categories, cls, seats]);
 

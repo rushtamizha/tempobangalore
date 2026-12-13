@@ -15,7 +15,7 @@ import { shareLinkAction } from "@/modules/crm/actions/documents";
 import { recordDriverPaymentAction } from "@/modules/crm/actions/drivers";
 import { assignTripAction, completeTripAction, flowInvoiceAction, startTripAction } from "@/modules/crm/actions/flow";
 import { markSettledAction, recordPaymentAction, recordVendorPaymentAction } from "@/modules/crm/actions/money";
-import { PAYMENT_MODES, isoToIst, rupees, todayIST, whatsappLink } from "@/modules/crm/shared";
+import { PAYMENT_MODES, crewMessage, isoToIst, rupees, todayIST, whatsappLink, type CrewTrip } from "@/modules/crm/shared";
 import { FormRow } from "../ui";
 import { DateField, DateTimeField } from "../date-fields";
 import { ShareButtons, type Shared } from "./quick-quotation";
@@ -62,13 +62,17 @@ export interface FlowContext {
   canVendors: boolean;
   vehicles: { id: string; registration_no: string; vendor_id: string | null; conflict: string | null; driver_id: string | null }[];
   drivers: { id: string; full_name: string; phone: string; vendor_id: string | null }[];
-  vendors: { id: string; name: string }[];
+  vendors: { id: string; name: string; phone?: string | null; whatsapp?: string | null }[];
+  /** The trip lines for the driver's and the vendor's WhatsApp message (no prices). */
+  trip: CrewTrip;
   vendorPrices: { vendorId: string; cost: number | null }[];
   /** What each of our own drivers charges for this trip with each of their vehicles (Drivers → their prices). */
   driverPrices: { driverId: string; vehicleId: string; cost: number | null }[];
 }
 
-type Done = { title: string; text?: string; share?: Shared };
+/** The trip on WhatsApp for the driver or the vendor. An empty phone means their number isn't saved. */
+export type CrewSend = { who: "driver" | "vendor"; name: string; phone: string; message: string };
+type Done = { title: string; text?: string; share?: Shared; crew?: CrewSend[] };
 
 const META: Record<FlowStep["key"], { label: string; icon: typeof QrCode; title: string; description: string; wide?: boolean }> = {
   advance: { label: "Collect advance", icon: QrCode, wide: true, title: "Collect the advance", description: "Show the customer a UPI QR code for the advance, then record what they paid." },
@@ -116,12 +120,37 @@ export function BookingFlow({ step, ctx, secondary = false }: { step: FlowStep |
         className={meta.wide && !done ? "dialog-anim sm:max-w-2xl" : "dialog-anim sm:max-w-lg"}>
         {done ? (
           <div className="space-y-4">
-            {done.share && <ShareButtons s={done.share} />}
-            <div className="flex justify-end"><DialogClose asChild><Button variant={done.share ? "ghost" : "primary"}>Done</Button></DialogClose></div>
+            {done.crew?.length ? <CrewButtons crew={done.crew} /> : null}
+            {done.share && (done.crew?.length
+              ? <div className="space-y-2"><p className="text-[13px] font-semibold text-ink/85">Vehicle and driver for the customer</p><ShareButtons s={done.share} /></div>
+              : <ShareButtons s={done.share} />)}
+            <div className="flex justify-end"><DialogClose asChild><Button variant={done.share || done.crew?.length ? "ghost" : "primary"}>Done</Button></DialogClose></div>
           </div>
         ) : open && active ? <StepForm step={active} ctx={ctx} onDone={setDone} /> : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** After assigning: one WhatsApp button each for the driver and the vendor, with the trip and the guest's contact. */
+export function CrewButtons({ crew }: { crew: CrewSend[] }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-[13px] font-semibold text-ink/85">Trip details for the {crew.length > 1 ? "driver and the vendor" : "driver"}</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {crew.map((c) => c.phone ? (
+          <Button key={c.who} asChild variant="success">
+            {/* A long vendor name is cut short in two columns; the tooltip shows it whole. */}
+            <a href={whatsappLink(c.phone, c.message)} target="_blank" rel="noopener" title={c.who === "driver" ? `To driver ${c.name}` : `To ${c.name}`}>
+              <MessageCircle aria-hidden /> <span className="truncate">{c.who === "driver" ? `To driver ${c.name}` : `To ${c.name}`}</span>
+            </a>
+          </Button>
+        ) : (
+          <Button key={c.who} variant="outline" disabled title="Add their WhatsApp number on their page"><MessageCircle aria-hidden /> <span className="truncate">{c.name} has no number</span></Button>
+        ))}
+      </div>
+      <p className="text-xs text-muted">Pickup, route, vehicle and the guest&apos;s contact, without prices.</p>
+    </div>
   );
 }
 
@@ -392,7 +421,24 @@ function AssignVehicle({ ctx, current, onDone }: { ctx: FlowContext; current: As
       driverId: pickedDriver || null, driverName: pickedDriver ? "" : driverName, driverPhone: pickedDriver ? "" : driverPhone,
     });
     if (!r.ok) setErrors(r.fieldErrors ?? {});
-    else onDone({ title: "Vehicle and driver assigned", text: r.data ? "Send the customer the vehicle number and the driver's name and mobile." : undefined, share: r.data });
+    else {
+      // The trip for the driver and, on a vendor's vehicle, the vendor: what was just saved, as the Details tab sends it.
+      const driver = pickedDriver ? ctx.drivers.find((d) => d.id === pickedDriver) : undefined;
+      const name = driver?.full_name ?? driverName.trim();
+      const phone = driver?.phone ?? driverPhone.trim();
+      const vehicle = pickedVehicle ? ctx.vehicles.find((x) => x.id === pickedVehicle)?.registration_no : vehicleReg.trim();
+      const vendor = own ? undefined : ctx.vendors.find((x) => x.id === vendorId);
+      const line = { vehicle, driverName: name, driverPhone: phone };
+      const crew: CrewSend[] = [
+        { who: "driver", name, phone, message: crewMessage(`Hi ${name}`, ctx.trip, line) },
+        ...(vendor ? [{ who: "vendor" as const, name: vendor.name, phone: vendor.whatsapp || vendor.phone || "", message: crewMessage(`Hi ${vendor.name}`, ctx.trip, line) }] : []),
+      ];
+      onDone({
+        title: "Vehicle and driver assigned",
+        text: `Send ${vendor ? "the driver and the vendor" : "the driver"} the trip details${r.data ? ", and the customer the vehicle and driver" : ""}.`,
+        share: r.data, crew,
+      });
+    }
     return r;
   }, "Assigned", () => {});
 

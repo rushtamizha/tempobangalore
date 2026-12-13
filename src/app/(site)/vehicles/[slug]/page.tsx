@@ -10,6 +10,7 @@ import { VehicleGallery } from "@/components/fleet/vehicle-gallery";
 import { VehiclePricing } from "@/components/fleet/vehicle-pricing";
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/misc";
+import { TextBlocks } from "@/components/ui/text-blocks";
 import { LinkButton } from "@/components/ui/pending-buttons";
 import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { getAirports, getContextPage, getFleet, getPricing, getSettings } from "@/modules/content/queries";
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!r) return {};
   if (r.page) return pageMetadata({ ...r.page, canonical_url: r.page.canonical_url ?? `/vehicles/${r.model.slug}` });
   return siteMetadata({
-    title: `${r.model.name} on Rent in Bangalore`,
+    title: r.model.page_heading || r.model.name,
     description: `${r.model.name}: ${r.model.seats} seats, ${r.model.seating_layout ?? ""} ${r.model.is_ac ? "AC" : ""}. Amenities, tariff and online booking.`.replace(/\s+/g, " "),
     path: `/vehicles/${r.model.slug}`,
     image: r.model.images[0]?.url,
@@ -57,7 +58,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      {/* Header: text only */}
+      {/* Header: text only. The heading and the text under it come from the vehicle in Admin → Our vehicles. */}
       <header className="page-hero">
         <div className="container-x pt-8 pb-10 sm:pt-12 sm:pb-12">
           <Breadcrumbs items={crumbs} />
@@ -66,8 +67,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
             {model.is_luxury && <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-[#0b1220]"><Crown className="size-3" aria-hidden />Luxury</span>}
             {model.availability === "enquiry_only" && <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-amber-200 ring-1 ring-white/20">Available on enquiry</span>}
           </div>
-          <h1 className="max-w-4xl text-[1.75rem] leading-tight font-extrabold sm:text-5xl"><Keywords text={page?.h1 ?? `${model.name} on Rent in Bangalore`} /></h1>
-          {(page?.intro ?? model.description) && <p className="mt-3 max-w-3xl text-base text-muted sm:text-lg">{page?.intro ?? model.description}</p>}
+          <h1 className="max-w-4xl text-[1.75rem] leading-tight font-extrabold sm:text-5xl"><Keywords text={model.page_heading || model.name} /></h1>
+          <TextBlocks text={model.description} className="mt-3 max-w-3xl space-y-2 text-base text-muted sm:text-lg" />
         </div>
       </header>
 

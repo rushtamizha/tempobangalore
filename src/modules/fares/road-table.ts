@@ -139,6 +139,9 @@ export interface TableRoute { km: number; /** From the pickup end to the drop en
  */
 const CITY = new RegExp(String.raw`\b(bengaluru|bangalore|blr|kempegowda|majestic|mg road|koramangala|indiranagar|whitefield|electronic city|hsr layout|btm layout|jayanagar|jp nagar|marathahalli|hebbal|yelahanka|banashankari|basavanagudi|rajajinagar|malleshwaram|malleswaram|bellandur|sarjapur road|bannerghatta|yeshwanthpur|yeshwantpur|yesvantpur|vijayanagar|nagarbhavi|kengeri|rr nagar|rajarajeshwari nagar|kr puram|krishnarajapuram|domlur|ulsoor|halasuru|shivajinagar|frazer town|kalyan nagar|kammanahalli|hennur|thanisandra|jalahalli|peenya|dasarahalli|mathikere|sadashivanagar|richmond town|silk board|bommanahalli|begur|hulimavu|uttarahalli|padmanabhanagar|brookefield|mahadevapura|varthur|hoodi|cv raman nagar|old airport road|devanahalli airport)\b`, "i");
 
+/** A place inside Bengaluru: an area, a landmark, or any address that names the city. */
+export const inBengaluru = (label: string) => CITY.test(label);
+
 /** "Mysore Road" or "Hosur Main Road" is a street, so a place name followed by one of these words doesn't count. */
 const STREET = String.raw`(?!\s+(?:main\s+)?(?:road|rd|street|st|cross|layout|circle|highway|nagar|colony|bank|cafe|hotel|hospitals?)\b)`;
 const placeIn = (label: string) => DESTINATIONS.filter(([, , , names]) => new RegExp(String.raw`\b(?:${names})\b${STREET}`, "i").test(label));
