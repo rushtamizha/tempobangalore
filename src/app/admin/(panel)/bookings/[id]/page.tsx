@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { BadgeIndianRupee, CalendarCheck, CalendarClock, CarFront, MessageCircle, Phone, Route, Wallet } from "lucide-react";
 import { ResendButton } from "@/components/admin/booking-actions";
 import { BookingForm, type BookingFormValue } from "@/components/admin/crm/booking-form";
-import { ProgressCard, PropertyGrid, SummaryStrip } from "@/components/admin/crm/booking-overview";
+import { CrewPanel, ProgressCard, PropertyGrid, SummaryStrip } from "@/components/admin/crm/booking-overview";
 import { ChargesPanel, DocumentsPanel, MoneyPanel, PaymentsPanel, VendorPaymentsPanel } from "@/components/admin/crm/booking-panels";
 import { BookingStatusActions } from "@/components/admin/crm/booking-status-actions";
 import { routeOf as listRoute, whenLabel } from "@/components/admin/crm/list-bits";
@@ -250,7 +250,10 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     bookingId: b.id, reference: b.reference, customer: { name: lead.full_name, phone: b.guest_phone }, siteName: site.name,
     upi: { id: billing.bank?.upiId ?? "", name: billing.bank?.accountName || site.name },
     canVendors: w.can.vendors, vehicles: w.vehicles, drivers: w.drivers, vendors: w.vendors, vendorPrices: w.vendorPrices, driverPrices: w.driverPrices,
+    trip: share,
   };
+  // The vendor's WhatsApp number for the Overview's Send trip button, else their phone.
+  const vendorPhone: string = b.vendor ? w.vendors.find((x) => x.id === b.vendor!.id)?.whatsapp || b.vendor.phone || "" : "";
   // Always rendered in the same places, so a step's dialog stays open on its "done" panel while the page refreshes.
   const next = (
     <>
@@ -292,6 +295,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             ...(b.notes ? [{ label: "Notes from the customer", value: <span className="block rounded-lg bg-surface px-3 py-2 font-normal">{b.notes}</span>, wide: true }] : []),
           ]} />
         </Panel>
+        <CrewPanel vehicle={reg} model={model.name} trip={share}
+          driver={b.driver_name ? { name: b.driver_name, phone: b.driver_phone ?? "" } : null}
+          vendor={w.can.vendors && b.vendor ? { name: b.vendor.name, phone: vendorPhone } : null} />
         {fare?.kind === "priced" && (
           <Panel title="Website fare" description="Worked out when the customer booked. Later tariff changes don't alter it.">
             <FareBreakdown fare={fare} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m } from "framer-motion";
-import { ArrowRight, Check, ChevronDown, Info, MessageSquareQuote, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Info, MessageSquareQuote } from "lucide-react";
 import { useId, useState } from "react";
 import { VehicleBadges, VehicleSpecs, vehicleCardSurface } from "@/components/fleet/vehicle-meta";
 import { SpotlightCard } from "@/components/reactbits/spotlight-card";
@@ -10,6 +10,7 @@ import { LinkButton } from "@/components/ui/pending-buttons";
 import { cn, formatINR } from "@/lib/utils";
 import type { VehicleModel } from "@/modules/content/types";
 import type { FareResult } from "@/modules/fares/engine";
+import { FareBreakdown } from "./fare-breakdown";
 
 const MAX_AMENITIES = 3;
 
@@ -23,9 +24,11 @@ export function VehicleResultCard({ model, fare, categoryName, priority = false 
   const panelId = useId();
   const img = model.images[0];
   const priced = fare.kind === "priced" ? fare : null;
+  // An outstation trip whose distance we confirm later: the rate per km, and the least the trip can cost.
+  const rate = fare.kind === "quote" ? fare.rate : undefined;
   const extra = model.amenities.length - MAX_AMENITIES;
   // Outstation fares go by distance: the rate per km is on the card, and so is what the fare leaves out.
-  const outstation = priced?.distanceKm != null;
+  const outstation = priced?.distanceKm != null || rate != null;
 
   return (
     <SpotlightCard as="article" glowBorder className={vehicleCardSurface}>
@@ -77,14 +80,21 @@ export function VehicleResultCard({ model, fare, categoryName, priority = false 
               {outstation && <p className="mt-0.5 max-w-48 text-xs text-ink/80">{priced.lines[0]?.formula}</p>}
               {(priced.tax > 0 || !outstation) && <p className="text-[11px] text-muted">{priced.tax ? `Includes ${formatINR(priced.tax)} GST` : "Toll and parking extra"}</p>}
             </div>
+          ) : rate ? (
+            <div className="min-w-0 leading-tight xl:text-right">
+              <p className="text-xs font-medium text-muted">{rate.minimumTotal ? "Fare from" : "Rate"}</p>
+              <p className="font-display text-xl font-extrabold text-ink tabular-nums sm:text-2xl">{rate.minimumTotal ? formatINR(rate.minimumTotal) : `${formatINR(rate.perKm)}/km`}</p>
+              <p className="mt-0.5 max-w-48 text-xs text-ink/80">{rate.minimumKm ? `${formatINR(rate.perKm)} a km, for at least ${rate.minimumKm} km` : "We confirm the distance"}</p>
+              {rate.minimumTotal && rate.taxPercent > 0 && <p className="text-[11px] text-muted">Includes GST</p>}
+            </div>
           ) : (
             <div className="min-w-0 leading-tight xl:text-right">
               <p className="inline-flex items-center gap-1.5 text-sm font-bold text-ink"><MessageSquareQuote className="size-4 text-brand-500" aria-hidden />Custom quote</p>
               <p className="mt-0.5 line-clamp-2 text-[11px] text-muted">{fare.kind === "quote" ? fare.reason : ""}</p>
             </div>
           )}
-          <LinkButton href={`/book/review?vehicle=${model.slug}`} variant={priced ? "primary" : "outline"} className="h-10 shrink-0 px-4 xl:w-full">
-            {priced ? "Select" : "Send enquiry"} <ArrowRight aria-hidden />
+          <LinkButton href={`/book/review?vehicle=${model.slug}`} variant={priced || rate ? "primary" : "outline"} className="h-10 shrink-0 px-4 xl:w-full">
+            {priced || rate ? "Select" : "Send enquiry"} <ArrowRight aria-hidden />
           </LinkButton>
         </div>
       </div>
@@ -100,32 +110,8 @@ export function VehicleResultCard({ model, fare, categoryName, priority = false 
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="relative z-[3] overflow-hidden border-t border-line/70 bg-surface/50"
           >
-            <div className="space-y-4 p-4 text-sm sm:p-5">
-              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                {[
-                  ["Base fare", formatINR(priced.subtotal)],
-                  outstation ? ["Distance, one way", `${priced.distanceKm} km`] : ["Included km", priced.includedKm ? `${priced.includedKm} km` : "—"],
-                  ["Extra km", priced.extraKmRate ? `${formatINR(priced.extraKmRate)}/km` : "—"],
-                  [priced.discount ? "Discount" : "Taxes", priced.discount ? `− ${formatINR(priced.discount.amount)}` : priced.taxPercent ? `${priced.taxPercent}%` : "—"],
-                ].map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 ring-1 ring-line/70 sm:block"><dt className="text-[11px] text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>
-                ))}
-              </dl>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <ul className="space-y-1.5">
-                  {priced.lines.map((l) => (
-                    <li key={l.label} className="flex justify-between gap-3">
-                      <span>{l.label}{l.formula && <span className="block text-xs text-muted">{l.formula}</span>}</span>
-                      <span className="font-medium tabular-nums">{formatINR(l.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="space-y-2">
-                  <ul className="space-y-1">{priced.inclusions.map((i) => <li key={i} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />{i}</li>)}</ul>
-                  <ul className="space-y-1">{priced.exclusions.map((i) => <li key={i} className="flex gap-2 text-muted"><X className="mt-0.5 size-4 shrink-0 text-rose-500" aria-hidden />{i}</li>)}</ul>
-                </div>
-              </div>
-              {priced.notes.map((n) => <p key={n} className="flex gap-2 text-xs text-muted"><Info className="size-3.5 shrink-0" aria-hidden />{n}</p>)}
+            <div className="px-4 py-4 sm:px-5 sm:py-5">
+              <FareBreakdown fare={priced} listHeading="h4" />
             </div>
           </m.div>
         )}

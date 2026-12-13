@@ -147,6 +147,18 @@ export interface QuoteOnly {
   reason: string;
   couponError: string | null;
   calculatedAt: string;
+  /**
+   * An outstation trip whose road distance isn't known yet still has a price per km, and a daily minimum puts a floor
+   * under the fare: it can't cost less than the minimum km for its days. `minimumTotal` includes GST.
+   */
+  rate?: OutstationRate;
+}
+
+export interface OutstationRate {
+  perKm: Money;
+  minimumKm: number | null;
+  minimumTotal: Money | null;
+  taxPercent: number;
 }
 
 export type FareResult = PricedFare | QuoteOnly;
@@ -248,6 +260,9 @@ const TRIP_EXTRAS: [string, RegExp][] = [
 ];
 const tripExtra = (label: string) => TRIP_EXTRAS.find(([, match]) => match.test(label))?.[0] ?? null;
 
+/** "Base fare" typed into a vehicle's included list is the fare itself, not something the fare covers. */
+const coveredItem = (label: string) => !/^base\s*fares?$/i.test(label.trim());
+
 /**
  * The "Not included" list of an outstation fare: driver bata, night allowance, toll, parking and state permit, with
  * the amounts we know, then anything else the vehicle or the site lists as extra.
@@ -271,8 +286,19 @@ export function vehicleCover({ inclusions, exclusions }: { inclusions: string[];
   const listed = new Set(exclusions.map(tripExtra));
   const missing = Object.entries({ toll: "Toll charges", parking: "Parking fees", permit: "State permit" }).filter(([k]) => !listed.has(k));
   return {
-    included: inclusions.filter((x) => !tripExtra(x)),
+    included: inclusions.filter((x) => !tripExtra(x) && coveredItem(x)),
     extra: ["Driver bata on outstation trips", ...exclusions.filter((x) => tripExtra(x) !== "bata"), ...missing.map(([, label]) => label)],
+  };
+}
+
+/** The rate and the least an outstation trip can cost, for a trip whose distance isn't known. GST as on a fare. */
+function outstationRate(rule: FareRule, minKm: number): OutstationRate {
+  const base = round(minKm * rule.per_km);
+  return {
+    perKm: rule.per_km,
+    minimumKm: minKm > 0 ? minKm : null,
+    minimumTotal: minKm > 0 ? base + round((base * rule.tax_percent) / 100) : null,
+    taxPercent: rule.tax_percent,
   };
 }
 
@@ -302,14 +328,14 @@ export function calculateFare(input: FareInput): FareResult {
       onDate,
     );
     if (!rule) return quote("The fare for this vehicle is not published yet");
-    if (!distanceKm) return quote("We need to confirm the road distance for this trip");
+    const days = j.tripType === "round_trip" ? tripDays(j.pickupAt, j.returnAt) : 1;
+    const minKm = days * rule.min_km_per_day;
+    if (!distanceKm) return { ...quote("We need to confirm the road distance for this trip"), ...(rule.per_km > 0 && { rate: outstationRate(rule, minKm) }) };
     refs.fareRuleId = rule.id;
     taxPercent = rule.tax_percent;
     extraKmRate = rule.extra_km_rate ?? rule.per_km;
     extraHourRate = rule.extra_hour_rate;
 
-    const days = j.tripType === "round_trip" ? tripDays(j.pickupAt, j.returnAt) : 1;
-    const minKm = days * rule.min_km_per_day;
     const byMinimum = minKm > distanceKm * 2;
     includedKm = byMinimum ? minKm : distanceKm * 2;
     const perDay = `${rule.min_km_per_day} km a day`;
@@ -403,7 +429,7 @@ export function calculateFare(input: FareInput): FareResult {
     extraKmRate,
     extraHourRate,
     distanceKm,
-    inclusions: [...new Set(inclusions)],
+    inclusions: [...new Set(inclusions)].filter(coveredItem),
     exclusions: [...new Set(exclusions)].filter((e) => !inclusions.some((i) => i.toLowerCase() === e.toLowerCase())),
     notes,
     couponError,

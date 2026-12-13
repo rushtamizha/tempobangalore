@@ -116,6 +116,29 @@ describe("the outstation fare a customer sees", () => {
     expect(screens.breakdown).toContain("₹27,280");
   });
 
+  it("says how the fare is confirmed when the road couldn't be measured, with the least it can cost", () => {
+    const far = { ...journey, destination: { label: "Kotagiri" } };
+    const card = renderToStaticMarkup(h(RouteCard, { journey: far, route: null }));
+    expect(card).toContain("Koramangala, Bengaluru");
+    expect(card).toContain("Kotagiri");
+    expect(card).toContain("We confirm the distance");
+    expect(card).toContain("https://www.google.com/maps/dir/?");
+    const withMinimum: PricingData = { ...pricing, fareRules: [{ ...pricing.fareRules[0]!, per_km: 25, min_km_per_day: 300 }] };
+    const fare = calculateFare({ journey: { ...far, pickupAt: "2026-12-25T02:00", returnAt: "2026-12-27T23:00" }, modelId: "m1", pricing: withMinimum, distanceKm: null });
+    const panel = renderToStaticMarkup(h(FareBreakdown, { fare })).replace(/<[^>]+>/g, " ");
+    expect(panel).toContain("₹22,500"); // three days at 300 km a day, ₹25 a km
+    expect(panel).toContain("for at least 900 km");
+    expect(panel).toMatch(/bata, toll, parking and state permit/);
+  });
+
+  it("points a trip inside Bengaluru to a local trip or an airport transfer", () => {
+    const inCity = { ...journey, pickup: { label: "Marathahalli, Bengaluru" }, destination: { label: "Kempegowda International Airport, Bengaluru" } };
+    const card = renderToStaticMarkup(h(RouteCard, { journey: inCity, route: null }));
+    expect(card).toContain("Both places are in Bengaluru");
+    expect(card).toContain('href="/book?trip=local"');
+    expect(card).toContain('href="/book?trip=airport"');
+  });
+
   it("draws no route for a local trip", () => {
     const local = { tripType: "local", pickup: { label: "Indiranagar" }, packageKey: "8-80", pickupAt: "2026-12-20T06:00" } as unknown as Journey;
     expect(renderToStaticMarkup(h(RouteCard, { journey: local, route }))).toBe("");

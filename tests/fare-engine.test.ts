@@ -58,6 +58,19 @@ describe("fare engine", () => {
     expect(r.distanceKm).toBe(341);
   });
 
+  it("shows the rate and the least the trip can cost when the road distance is unknown", () => {
+    // Two days with a 250 km daily minimum: at least 500 km at ₹25, plus 5% GST
+    const r = calculateFare({ journey: rt("Kotagiri", "2026-12-10T06:00", "2026-12-11T20:00"), modelId: M, pricing: pricing(), distanceKm: null });
+    expect(r).toMatchObject({ kind: "quote", reason: "We need to confirm the road distance for this trip", rate: { perKm: 25, minimumKm: 500, minimumTotal: 13_125, taxPercent: 5 } });
+  });
+
+  it("gives only the rate when the vehicle has no daily minimum", () => {
+    const p = pricing();
+    Object.assign(p.fareRules[0]!, { min_km_per_day: 0 });
+    const r = calculateFare({ journey: rt("Kotagiri"), modelId: M, pricing: p, distanceKm: null });
+    expect(r).toMatchObject({ kind: "quote", rate: { perKm: 25, minimumKm: null, minimumTotal: null } });
+  });
+
   it("never shows the customer the doubled distance", () => {
     const r = chennai();
     if (r.kind !== "priced") throw new Error("expected priced");
@@ -202,12 +215,13 @@ describe("local packages offered in the booking forms", () => {
 });
 
 describe("what a vehicle's page lists as covered", () => {
-  it("never lists driver allowance as included, however it is typed, and keeps the rest", () => {
+  it("never lists driver allowance or the base fare as included, however they are typed, and keeps the rest", () => {
     const cover = vehicleCover({
       inclusions: ["Driver", "Fuel", "Base Fare", "Driver Allowance (as per fare)"],
       exclusions: ["Toll Charges", "Parking Fees", "State Permit Charges", "GST (if applicable)"],
     });
-    expect(cover.included).toEqual(["Driver", "Fuel", "Base Fare"]);
+    // "Base Fare" is the fare itself, not something it covers.
+    expect(cover.included).toEqual(["Driver", "Fuel"]);
     expect(cover.extra).toEqual(["Driver bata on outstation trips", "Toll Charges", "Parking Fees", "State Permit Charges", "GST (if applicable)"]);
   });
 

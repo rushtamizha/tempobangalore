@@ -1,6 +1,6 @@
 "use client";
 
-import { LocationInput } from "@/components/booking/location-input";
+import { AddressInput, LocationInput } from "@/components/booking/location-input";
 import { Input, Textarea } from "@/components/ui/input";
 import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
@@ -55,7 +55,7 @@ export function CustomerFields({ value, onChange, errors, prefix, billing = true
             <Input id={id("gstin")} value={value.gstin} maxLength={15} className="uppercase" onChange={(e) => { const g = e.target.value.toUpperCase(); set({ gstin: g, stateCode: /^\d{2}/.test(g) ? g.slice(0, 2) : "" }); }} />
           </FormRow>
           <FormRow label="Billing address" htmlFor={id("address")} error={err("address")} help="Leave empty to use the pickup address." wide>
-            <Textarea id={id("address")} rows={2} value={value.address} maxLength={400} onChange={(e) => set({ address: e.target.value })} />
+            <AddressInput id={id("address")} value={value.address} invalid={Boolean(err("address"))} onChange={(address) => set({ address })} />
           </FormRow>
         </>
       )}

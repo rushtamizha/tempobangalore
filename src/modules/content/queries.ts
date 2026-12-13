@@ -53,10 +53,9 @@ export const getFleet = cached(async (): Promise<{ categories: Category[]; model
   const db = publicClient();
   if (!db) return { categories: demo.demoCategories, models: demo.demoModels };
   const [cats, models] = await Promise.all([
-    db.from("vehicle_categories").select("id, slug, name, short_description, description, seat_range, image_url, sort_order").order("sort_order"),
-    db.from("vehicle_models")
-      .select("id, category_id, slug, name, seats, seating_layout, is_ac, is_luxury, amenities, inclusions, exclusions, description, availability, sort_order, images:vehicle_images(url, alt, width, height, view, sort_order)")
-      .order("sort_order"),
+    // Whole rows: both tables hold only what the website shows, and a new column such as the page heading comes through.
+    db.from("vehicle_categories").select("*").order("sort_order"),
+    db.from("vehicle_models").select("*, images:vehicle_images(url, alt, width, height, view, sort_order)").order("sort_order"),
   ]);
   type Img = VehicleModel["images"][number] & { sort_order: number };
   const ms = must(models, "vehicles") as (Omit<VehicleModel, "images"> & { images: Img[] })[];

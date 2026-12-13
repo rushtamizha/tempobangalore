@@ -171,9 +171,10 @@ export const RESOURCES: ResourceDef[] = [
     fields: [
       { name: "name", label: "Name", type: "text", required: true, maxLength: 60 },
       { name: "slug", label: "Slug", type: "slug", required: true },
+      { name: "page_heading", label: "Page heading", type: "text", maxLength: 120, wide: true, help: "The large heading at the top of this category's page. Leave it empty to show the name." },
       { name: "seat_range", label: "Seat range label", type: "text", help: "e.g. 12 – 26 seats" },
-      { name: "short_description", label: "Short description", type: "textarea", maxLength: 300 },
-      { name: "description", label: "Description", type: "textarea", wide: true },
+      { name: "short_description", label: "Short description", type: "textarea", maxLength: 300, help: "Shown under the page heading and on this category's card." },
+      { name: "description", label: "Description", type: "textarea", wide: true, help: "Shown further down the category's page, after the prices. Start a line with • or - to make a list." },
       { name: "image_url", label: "Image", type: "image" },
       { name: "is_published", label: "Published (visible on website)", type: "boolean" },
       order,

@@ -195,11 +195,11 @@
   radial-gradient(rgb(255 255 255 / 0.1) 1px, transparent 1.3px) 0 0 / 18px 18px;
   mask-image: linear-gradient(180deg, black, transparent 85%); }
 
-/* The developer's badge at the bottom of the footer: a gold plate with a light that passes over it every few seconds. */
+/* The developer's credit at the bottom of the footer: small gold coins that a light passes over every few seconds, one after the other. */
 @keyframes badge-glint { 0%, 75% { transform: translateX(-160%) skewX(-18deg); } 100% { transform: translateX(460%) skewX(-18deg); } }
-.dev-badge { position: relative; overflow: hidden; background: linear-gradient(180deg, #fde68a, #fbbf24); }
-.dev-badge::after { content: ""; position: absolute; inset-block: 0; left: 0; width: 28%; pointer-events: none; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.8), transparent); transform: translateX(-160%) skewX(-18deg); animation: badge-glint 6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .dev-badge::after { animation: none; } }
+.dev-badge-mark { position: relative; overflow: hidden; background: linear-gradient(180deg, #fde68a, #fbbf24); }
+.dev-badge-mark::after { content: ""; position: absolute; inset-block: 0; left: 0; width: 45%; pointer-events: none; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.85), transparent); transform: translateX(-160%) skewX(-18deg); animation: badge-glint 6s ease-in-out var(--glint-delay, 0s) infinite; }
+@media (prefers-reduced-motion: reduce) { .dev-badge-mark::after { animation: none; } }
 
 /* Admin mobile drawer slides in from the left */
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }

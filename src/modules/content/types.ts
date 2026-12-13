@@ -32,6 +32,8 @@ export interface Category {
   id: string;
   slug: string;
   name: string;
+  /** The heading at the top of the category's page, written in the admin. Empty shows the name. */
+  page_heading?: string | null;
   short_description: string | null;
   description: string | null;
   seat_range: string | null;
@@ -55,6 +57,8 @@ export interface VehicleModel {
   category_id: string;
   slug: string;
   name: string;
+  /** The heading at the top of the vehicle's page, written in the admin. Empty shows the name. */
+  page_heading?: string | null;
   seats: number;
   seating_layout: string | null;
   is_ac: boolean;

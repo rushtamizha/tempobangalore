@@ -55,7 +55,7 @@ export async function saveFleetVehicleAction(raw: unknown): Promise<Result> {
 
   // 1. The vehicle type.
   const fields = {
-    name: v.name, category_id: v.category_id, seats: v.seats, availability: v.availability, is_ac: v.is_ac, is_luxury: v.is_luxury,
+    name: v.name, page_heading: v.page_heading || null, category_id: v.category_id, seats: v.seats, availability: v.availability, is_ac: v.is_ac, is_luxury: v.is_luxury,
     seating_layout: v.seating_layout || null, description: v.description || null, amenities: v.amenities, inclusions: v.inclusions, exclusions: v.exclusions,
   };
   let saved = v.id;

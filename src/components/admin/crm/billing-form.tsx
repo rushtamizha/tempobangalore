@@ -8,6 +8,7 @@ import { saveBillingAction } from "@/modules/crm/actions/billing";
 import type { BillingSettings } from "@/modules/crm/documents/model";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { useCrmForm } from "./use-crm-form";
+import { AddressInput } from "@/components/booking/location-input";
 
 type Value = Omit<BillingSettings, "invoiceTerms" | "quotationTerms" | "voucherNotes"> & { invoiceTerms: string; quotationTerms: string; voucherNotes: string };
 
@@ -45,7 +46,7 @@ export function BillingForm({ initial }: { initial: BillingSettings }) {
           {text("tagline", "Line under the brand name")}
           {text("website", "Website", { max: 80 })}
           <FormRow label="Address" htmlFor={f.fid("address")} error={e.address} required wide>
-            <Textarea id={f.fid("address")} rows={3} value={v.address} maxLength={400} onChange={(x) => set({ address: x.target.value })} />
+            <AddressInput id={f.fid("address")} value={v.address} invalid={Boolean(e.address)} onChange={(address) => set({ address })} />
           </FormRow>
           {text("stateName", "State", { required: true, max: 40 })}
           {text("stateCode", "State code", { help: "Two digits. Karnataka is 29.", max: 2 })}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SUGGESTIONS, keepsPlace, localMatches, offerTyped, suggestionsFromGoogle } from "@/components/booking/place-suggestions";
+import { MAX_SUGGESTIONS, addressFromGoogle, keepsPlace, localMatches, offerTyped, suggestionsFromGoogle } from "@/components/booking/place-suggestions";
 
 describe("place suggestions", () => {
   it("reads Google's autocomplete answer", () => {
@@ -39,5 +39,29 @@ describe("place suggestions", () => {
     expect(keepsPlace("Prestige Shantiniketan, Whitefield, near gate 3", picked)).toBe(true);
     expect(keepsPlace("Prestige Shantiniketan", picked)).toBe(false);
     expect(keepsPlace("Anything", null)).toBe(false);
+  });
+
+  it("splits Google's postal address into street, city, state and PIN code", () => {
+    // Shapes taken from Google's answers for two Bengaluru places.
+    const component = (longText: string, ...types: string[]) => ({ longText, types });
+    const plumeria = {
+      formattedAddress: "Plumeria Street, Ramanashree California Gardens Layout, Bengaluru, Karnataka 560064, India",
+      addressComponents: [
+        component("Plumeria Street", "route"), component("Ramanashree California Gardens Layout", "neighborhood", "political"),
+        component("Bengaluru", "locality", "political"), component("Bengaluru Urban", "administrative_area_level_3", "political"),
+        component("Karnataka", "administrative_area_level_1", "political"), component("India", "country", "political"), component("560064", "postal_code"),
+      ],
+    };
+    expect(addressFromGoogle(plumeria)).toEqual({
+      full: "Plumeria Street, Ramanashree California Gardens Layout, Bengaluru, Karnataka 560064",
+      street: "Plumeria Street, Ramanashree California Gardens Layout", locality: "Bengaluru", region: "Karnataka", postalCode: "560064",
+    });
+    const brigade = {
+      formattedAddress: "Brigade Gateway, Brigade Gateway Resident Ln, Rajajinagar, Bengaluru, Karnataka 560055, India",
+      addressComponents: [component("Bengaluru", "locality"), component("Karnataka", "administrative_area_level_1"), component("India", "country"), component("560055", "postal_code")],
+    };
+    expect(addressFromGoogle(brigade)?.street).toBe("Brigade Gateway, Brigade Gateway Resident Ln, Rajajinagar");
+    expect(addressFromGoogle({ error: { code: 404 } })).toBeNull();
+    expect(addressFromGoogle(null)).toBeNull();
   });
 });

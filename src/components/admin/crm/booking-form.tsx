@@ -7,12 +7,13 @@ import { DateTimeField } from "../date-fields";
 import { Select } from "@/components/ui/select";
 import { saveBookingAction } from "@/modules/crm/actions/bookings";
 import { MessageCircle } from "lucide-react";
-import { emptyTrip, rupees, serviceOptions, whatsappLink, type ServiceType } from "@/modules/crm/shared";
+import { crewMessage, emptyTrip, rupees, serviceOptions, whatsappLink, type CrewTrip, type ServiceType } from "@/modules/crm/shared";
 import { cn } from "@/lib/utils";
 import { ActionBar, FormRow, Panel, SaveStatus } from "../ui";
 import { TripFields } from "./trip-fields";
 import { useTabFlag } from "./record-tabs";
 import { useCrmForm } from "./use-crm-form";
+import { AddressInput } from "@/components/booking/location-input";
 
 export interface BookingFormValue {
   serviceType: ServiceType;
@@ -80,7 +81,7 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
   /** What each vendor would charge for this trip (vendor roles only). */
   vendorPrices?: { vendorId: string; cost: number | null; reason: string | null }[];
   /** Trip lines for the WhatsApp message to the vendor and the driver. */
-  share: { reference: string; lines: string[]; guest: string };
+  share: CrewTrip;
 }) {
   const f = useCrmForm(initial, "bk");
   useTabFlag("details", f.dirty);
@@ -106,13 +107,7 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
     });
   };
   const vehicleText = v.vehicleId ? vehicles.find((x) => x.id === v.vehicleId)?.registration_no ?? "" : v.vehicleReg;
-  const message = (hello: string) => [
-    `${hello}, trip ${share.reference}`,
-    ...share.lines,
-    vehicleText ? `Vehicle: ${vehicleText}` : "",
-    v.driverName ? `Driver: ${v.driverName}${v.driverPhone ? `, ${v.driverPhone}` : ""}` : "",
-    `Guest: ${share.guest}`,
-  ].filter(Boolean).join("\n");
+  const message = (hello: string) => crewMessage(hello, share, { vehicle: vehicleText, driverName: v.driverName, driverPhone: v.driverPhone });
   // Our own vehicles, or the chosen vendor's saved vehicles. Busy or inactive ones can't be picked.
   const vehicleChoices = vehicles.filter((x) => (v.vendorId ? x.vendor_id === v.vendorId : !x.vendor_id));
   const typing = !v.vehicleId && (!ownVehicle || vehicleChoices.length === 0);
@@ -152,7 +147,7 @@ export function BookingForm({ bookingId, initial, can, vehicles, vendors, driver
               onChange={(x) => { const g = x.target.value.toUpperCase(); set({ billingGstin: g, billingStateCode: /^\d{2}/.test(g) ? g.slice(0, 2) : "" }); }} />
           </FormRow>
           <FormRow label="Billing address" htmlFor={f.fid("billingAddress")} error={e.billingAddress} help="Leave empty to use the pickup address." wide>
-            <Textarea id={f.fid("billingAddress")} rows={2} value={v.billingAddress} maxLength={400} onChange={(x) => set({ billingAddress: x.target.value })} />
+            <AddressInput id={f.fid("billingAddress")} value={v.billingAddress} invalid={Boolean(e.billingAddress)} onChange={(billingAddress) => set({ billingAddress })} />
           </FormRow>
           <div className="md:col-span-2">
             <Checkbox checked={v.saveToCustomer} onCheckedChange={(c) => set({ saveToCustomer: c })} label="Remember these billing details for this customer's next booking" />

@@ -66,7 +66,7 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
   });
 
   const initial: FleetValue = {
-    name: model?.name ?? "", category_id: model?.category_id ?? "", seats: n(model?.seats), availability: model?.availability ?? "available",
+    name: model?.name ?? "", page_heading: model?.page_heading ?? "", category_id: model?.category_id ?? "", seats: n(model?.seats), availability: model?.availability ?? "available",
     is_ac: Boolean(model?.is_ac), is_luxury: Boolean(model?.is_luxury), seating_layout: model?.seating_layout ?? "", description: model?.description ?? "",
     amenities: model?.amenities ?? [], inclusions: model?.inclusions ?? [], exclusions: model?.exclusions ?? [],
     photos: ((images ?? []) as any[]).map((i) => ({ id: i.id, url: i.url, width: i.width, height: i.height, view: i.view, alt: i.alt })),

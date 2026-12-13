@@ -17,6 +17,7 @@ import { emptyFleetItem, MAX_PHOTOS, priceLines, tripsPriced, type FleetItem, ty
 import { ActionBar, focusField, FormRow, Panel, SaveStatus } from "../ui";
 import { Block, TripPriceFields, type PackagePreset } from "./price-fields";
 import { useCrmForm, type Msg } from "./use-crm-form";
+import { AddressInput } from "@/components/booking/location-input";
 
 export interface VendorValue {
   name: string; contact_person: string; phone: string; whatsapp: string; email: string; city: string; address: string;
@@ -111,7 +112,7 @@ export function VendorForm({ id, initial, models, packages, canUpload }: {
               {text("email", "Email", { inputMode: "email" })}
               {text("city", "City", { max: 60 })}
               <FormRow label="Address" htmlFor={f.fid("address")} error={e.address} wide>
-                <Textarea id={f.fid("address")} rows={2} value={v.address} maxLength={300} onChange={(x) => set({ address: x.target.value })} />
+                <AddressInput id={f.fid("address")} value={v.address} maxLength={300} invalid={Boolean(e.address)} onChange={(address) => set({ address })} />
               </FormRow>
             </div>
           </Panel>

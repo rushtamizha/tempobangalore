@@ -19,6 +19,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
   const [{ site, booking }, airports, quotes] = await Promise.all([getSettings(), getAirports(), quoteAll(session.journey)]);
   const cls = sp.class?.slice(0, 60) ?? quotes.categories.find((c) => c.id === session.categoryId)?.slug;
   const seats = Number(sp.seats ?? session.capacity ?? 0) || undefined;
+  const outstation = session.journey.tripType === "round_trip" || session.journey.tripType === "one_way";
 
   return (
     <>
@@ -30,7 +31,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
         <JourneySummary journey={session.journey} airports={airports} booking={booking} mode="update" />
         {!isJourneyStillValid(session.journey) && <Alert tone="warn">Your trip date has passed or is too soon. Please update your search.</Alert>}
         {/* Outstation: the route beside the fares worked out from it. Below lg it comes first. */}
-        <div className={quotes.route ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_396px]" : undefined}>
+        <div className={outstation ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_396px]" : undefined}>
           <aside className="lg:order-2 empty:hidden"><RouteCard journey={session.journey} route={quotes.route} className="lg:sticky lg:top-24" /></aside>
           <ResultsView results={quotes.results} categories={quotes.categories} initialClass={cls} initialSeats={seats} phone={site.phone} />
         </div>
