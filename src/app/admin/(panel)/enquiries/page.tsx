@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Download, Inbox, Plus, RotateCcw, Search } from "lucide-react";
-import { routeOf, tripRoute, whenLabel } from "@/components/admin/crm/list-bits";
 import { EnquiriesList } from "@/components/admin/crm/enquiries-list";
 import { Pager, SegmentedTabs } from "@/components/admin/list-ui";
 import { AdminFilterBar } from "@/components/admin/filter-bar";
@@ -11,19 +10,14 @@ import { Input } from "@/components/ui/input";
 import { FilterSubmitButton } from "@/components/ui/pending-buttons";
 import { Select } from "@/components/ui/select";
 import { serviceClient } from "@/lib/supabase/admin";
-import { formatDateTime, istLocalToISO } from "@/lib/utils";
 import { escapeSearch, PAGE_SIZE } from "@/modules/admin/data";
 import { requireAdmin } from "@/modules/auth/guard";
 import { can } from "@/modules/auth/permissions";
-import { TRIP_LABELS, type TripType } from "@/modules/bookings/schemas";
+import { TRIP_LABELS } from "@/modules/bookings/schemas";
 import { ENQUIRY_STATUS_LABEL } from "@/modules/crm/shared";
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- journey JSON and embedded rows from Supabase */
+import { ENQUIRY_LIST_SELECT, enquiryRow } from "@/modules/crm/server/enquiry-rows";
 
 const STATUSES = Object.keys(ENQUIRY_STATUS_LABEL);
-/** Still being worked on: these need a reply or a follow-up. */
-const OPEN = new Set(["new", "contacted", "quoted"]);
-const DAY = 86_400_000;
 
 /**
  * Enquiries list: status tabs with counts, then one row per enquiry that opens it, with the trip,
@@ -39,7 +33,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   const db = serviceClient();
 
   let q = db.from("enquiries")
-    .select("id, status, trip_type, journey, pickup_address, next_follow_up_at, created_at, is_test, passenger_count, capacity, lead:guest_leads(full_name, phone)", { count: "exact" })
+    .select(ENQUIRY_LIST_SELECT, { count: "exact" })
     .order("created_at", { ascending: sp.dir === "asc" });
   if (status) q = q.eq("status", status);
   if (trip) q = q.eq("trip_type", trip);
@@ -65,23 +59,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   const filtered = Boolean(term || trip || sp.from || sp.to);
   const now = Date.now();
 
-  const rows = ((data ?? []) as any[]).map((e) => {
-    const name: string = e.lead?.full_name ?? "Guest";
-    const pax = e.passenger_count ?? e.capacity;
-    const travel = typeof e.journey?.pickupAt === "string" ? istLocalToISO(e.journey.pickupAt) : null;
-    const follow = e.next_follow_up_at as string | null;
-    const age = Math.floor((now - new Date(e.created_at).getTime()) / DAY);
-    return {
-      id: e.id as string, href: `/admin/enquiries/${e.id}`, name, phone: e.lead?.phone as string | undefined, status: e.status as string, statusLabel: ENQUIRY_STATUS_LABEL[e.status] ?? e.status, test: Boolean(e.is_test),
-      trip: [TRIP_LABELS[e.trip_type as TripType], routeOf(e.journey) || String(e.pickup_address ?? "").split(",")[0], pax ? `${pax} people` : ""].filter(Boolean).join(" · "),
-      route: tripRoute(e.journey, TRIP_LABELS[e.trip_type as TripType] ?? "Trip"), people: pax ? String(pax) : null,
-      travel: travel ? whenLabel(travel) : null,
-      follow: follow ? whenLabel(follow) : null, open: OPEN.has(e.status),
-      overdue: Boolean(follow) && OPEN.has(e.status) && new Date(follow!).getTime() < now,
-      waiting: e.status === "new" && age >= 1 ? `Not contacted for ${age} day${age === 1 ? "" : "s"}` : null,
-      received: whenLabel(e.created_at), receivedFull: formatDateTime(e.created_at),
-    };
-  });
+  const rows = (data ?? []).map((e) => enquiryRow(e, now));
   return (
     <div>
       <PageTitle

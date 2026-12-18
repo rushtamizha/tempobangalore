@@ -9,6 +9,7 @@ import { getBillingSettings } from "@/modules/crm/server/billing";
 import { followUpsDue, listTasks } from "@/modules/crm/server/lists";
 import { rupees } from "@/modules/crm/shared";
 import { ownerNotifyEmail } from "@/modules/email/notify";
+import { telegramChatCount } from "@/modules/telegram/settings";
 import { Panel } from "../ui";
 import { EnvVarChip, PurgeTestDataButton, TestEmailButton } from "./system-buttons";
 import { TasksBoard, type TaskGroup } from "./tasks-board";
@@ -89,13 +90,14 @@ export async function OverviewTasks({ role, adminId, pending, pendingCount }: {
 
 export async function OwnerChecks() {
   const db = serviceClient();
-  const [{ site }, billing, failed, tests, vendors, staff] = await Promise.all([
+  const [{ site }, billing, failed, tests, vendors, staff, telegramChats] = await Promise.all([
     getSettings(),
     getBillingSettings(),
     db.from("email_outbox").select("last_error, updated_at").in("status", ["failed", "dead"]).order("updated_at", { ascending: false }).limit(1),
     db.from("bookings").select("id", { count: "exact", head: true }).eq("is_test", true),
     db.from("vendors").select("id", { count: "exact", head: true }),
     db.from("staff_users").select("id", { count: "exact", head: true }).eq("is_active", true),
+    telegramChatCount(),
   ]);
   const notify = ownerNotifyEmail();
   const lastError = failed.data?.[0]?.last_error ?? null;
@@ -115,6 +117,10 @@ export async function OwnerChecks() {
     {
       key: "alerts", ok: Boolean(notify), label: notify ? `New-booking alerts go to ${notify}` : "Email for new-booking alerts",
       hint: "Add this setting in your hosting dashboard.", fix: <EnvVarChip name="ADMIN_NOTIFY_EMAIL" />,
+    },
+    {
+      key: "telegram", ok: telegramChats > 0, label: "Telegram alerts for new bookings",
+      hint: "Get each new enquiry and booking request as a Telegram message on your phone.", fix: go("/admin/telegram", "Open Telegram alerts"),
     },
     {
       key: "contact", ok: !looksPlaceholder(site.phone) && !looksPlaceholder(site.email), label: "Real phone and email on the website",

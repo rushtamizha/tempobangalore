@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { faqJsonLd, JsonLd } from "@/modules/cms/seo";
 import { cancellationRule } from "@/modules/content/policy";
 import { getSettings } from "@/modules/content/queries";
+import { getSitePage } from "@/modules/content/site-pages-server";
 import type { Faq, SiteSettings } from "@/modules/content/types";
 import { InfoBody, InfoHero, PolicyLinks, Steps, TextLink, type InfoSection } from "./parts";
 
@@ -38,7 +39,7 @@ function CancelTimeline({ hours, charge }: { hours: number; charge: string }) {
 }
 
 export async function CancellationPolicy() {
-  const { site } = await getSettings();
+  const [{ site }, text] = await Promise.all([getSettings(), getSitePage("cancellation-policy")]);
   const rule = cancellationRule(site.cancellationTerms);
   const days = rule && rule.hours % 24 === 0 && rule.hours < 168 ? rule.hours / 24 : 0;
 
@@ -91,8 +92,8 @@ export async function CancellationPolicy() {
   return (
     <>
       <InfoHero
-        path="/cancellation-policy" name="Cancellation Policy" eyebrow="Policies" title="Cancellation Policy"
-        lead="What it costs to cancel, how to tell us, and what to do when your plan changes."
+        path="/cancellation-policy" name={text.name} eyebrow="Policies" title={text.heading}
+        lead={text.summary}
         facts={rule ? [
           { icon: CalendarCheck2, value: "Free", label: `Up to ${rule.hours} hours before pickup` },
           { icon: CalendarX2, value: `Up to ${rule.charge}`, label: `Within ${rule.hours} hours of pickup` },

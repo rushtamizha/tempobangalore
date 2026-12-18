@@ -38,7 +38,7 @@ export default async function BookingStatusPage({ params, searchParams }: { para
         <h2 className="mt-4 text-3xl font-bold">{s.title}</h2>
         <p className="mt-2 text-muted">{s.body}</p>
         <p className="mt-4 inline-block rounded-xl bg-surface px-4 py-2 font-mono text-lg font-bold tracking-wide">{b.reference}</p>
-        {isNew && <p className="mt-3 text-sm text-muted">A copy has been sent to <strong>{b.contact_email}</strong>. Bookmark this page to check your status.</p>}
+        {isNew && <p className="mt-3 text-sm text-muted">{b.contact_email ? <>A copy has been sent to <strong>{b.contact_email}</strong>. </> : null}Bookmark this page to check your status.</p>}
       </div>
       <div className="mt-6 grid gap-6 sm:grid-cols-2">
         <section className="card p-5 text-sm">

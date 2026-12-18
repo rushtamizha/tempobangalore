@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Clock, Info, Moon, Plane, Route, Sun, Ticket, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { formatINR, istDate } from "@/lib/utils";
-import { pickEffective, type PricingData } from "@/modules/fares/engine";
+import { andList, formatINR, istDate } from "@/lib/utils";
+import { airportRangeLabel, permitStates, pickEffective, type PricingData } from "@/modules/fares/engine";
 
 /*
  * Detailed tariff for one vehicle, read live from the active fare rules, local packages and airport fares.
@@ -42,7 +42,12 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
   const pkgs = pricing.localPackages
     .filter((p) => p.model_id === modelId && p.price > 0 && pickEffective([p], today))
     .sort((a, b) => a.hours - b.hours || a.km - b.km);
-  const airport = pricing.airportFares.filter((a) => a.model_id === modelId && a.price > 0 && pickEffective([a], today));
+  // Pickups and drops cost the same, so the pickup rows give the ranges, nearest first.
+  const airport = pricing.airportFares
+    .filter((a) => a.model_id === modelId && a.direction === "pickup" && a.price > 0 && pickEffective([a], today))
+    .sort((a, b) => a.airport_code.localeCompare(b.airport_code) || (a.included_km || Infinity) - (b.included_km || Infinity));
+  const airportCodes = new Set(airport.map((a) => a.airport_code));
+  const permits = permitStates(pricing.permits, modelId);
 
   // Show shared extra-charge rates once; fall back to per-package hints when packages differ.
   const same = <K extends "extra_km_rate" | "extra_hour_rate">(k: K) => {
@@ -79,7 +84,7 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
               {out.min_km_per_day > 0 && <Row icon={Route} label="Minimum per day" value={`${out.min_km_per_day} km`} />}
               <Row icon={Sun} label="Driver bata" hint="Not in the fare" value={out.driver_allowance_per_day > 0 ? perUnit(out.driver_allowance_per_day, "day") : "Extra"} />
               {out.night_allowance > 0 && <Row icon={Moon} label="Driver night allowance" hint="Not in the fare" value={perUnit(out.night_allowance, "night")} />}
-              <Row icon={Ticket} label="Toll, parking and state permit" hint="Not in the fare" value="As charged" />
+              <Row icon={Ticket} label="Toll, parking and state permit" hint={permits.length ? `Not in the fare, except the ${andList(permits)} permit` : "Not in the fare"} value="As charged" />
               {out.extra_km_rate && <Row label="Extra km" value={perUnit(out.extra_km_rate, "km")} />}
               {out.extra_hour_rate && <Row label="Extra hour" value={perUnit(out.extra_hour_rate, "hr")} />}
             </ul>
@@ -112,12 +117,12 @@ export function VehiclePricing({ modelId, pricing, stacked = false }: { modelId:
         {airport.length > 0 && (
           <Card icon={Plane} title="Airport transfers" tone="bg-sky-50 text-sky-600 ring-sky-100">
             <ul className="divide-y divide-line/70">
-              {airport.map((a) => (
-                <Row key={a.id} label={`${a.direction === "pickup" ? "Pickup from" : "Drop to"} ${a.airport_code}`}
-                  hint={a.included_km ? `Includes ${a.included_km} km${a.extra_km_rate ? `, then ${formatINR(a.extra_km_rate)}/km` : ""}` : undefined}
-                  value={formatINR(a.price)} />
-              ))}
+              {airport.map((a, i) => {
+                const before = airport[i - 1]?.airport_code === a.airport_code ? airport[i - 1]!.included_km : null;
+                return <Row key={a.id} label={`${airportCodes.size > 1 ? `${a.airport_code}, ` : ""}${airportRangeLabel(a.included_km, before)}`} value={formatINR(a.price)} />;
+              })}
             </ul>
+            <p className="mt-3 text-xs text-muted">By road, between the airport and your place. A pickup costs the same as a drop.</p>
           </Card>
         )}
       </div>

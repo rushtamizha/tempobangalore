@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, ChevronDown, ChevronRight, Clock, Mail, Phone, Users } from "lucide-react";
+import { ArrowRight, CalendarCheck, ChevronDown, ChevronRight, Clock, FileText, Mail, Phone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { COMPANY_LINKS, POLICY_LINKS, type SiteLink } from "@/modules/content/site-links";
 import type { Category, NavLink, Service, SiteSettings, VehicleModel } from "@/modules/content/types";
@@ -36,11 +36,11 @@ function LinkList({ links }: { links: SiteLink[] }) {
   return (
     <ul className="space-y-1">
       {links.map(({ href, label, hint }) => {
-        const Icon = LINK_ICONS[href];
+        const Icon = LINK_ICONS[href] ?? FileText;
         return (
           <li key={href}>
             <Link href={href} className={`${itemCls} justify-start py-2.5`}>
-              {Icon && <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 transition-colors group-hover/item:bg-white"><Icon className="size-[18px]" aria-hidden /></span>}
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 transition-colors group-hover/item:bg-white"><Icon className="size-[18px]" aria-hidden /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-ink group-hover/item:text-brand-700">{label}</span>
                 <span className="mt-0.5 block text-xs text-muted">{hint}</span>
@@ -73,13 +73,15 @@ export function TopBar({ site }: { site: SiteSettings }) {
   );
 }
 
-export function Navbar({ site, links, fleet, services }: {
+export function Navbar({ site, links, fleet, services, pageLinks = { company: COMPANY_LINKS, policies: POLICY_LINKS } }: {
   site: SiteSettings; links: NavLink[]; fleet: { categories: Category[]; models: VehicleModel[] }; services: Service[];
+  /** The Company and Policies menus, with the names saved in Admin → Content → Company & policy pages. */
+  pageLinks?: { company: SiteLink[]; policies: SiteLink[] };
 }) {
   const cats = fleet.categories;
   // Vehicle types sit under Fleet, and the company pages and policies have menus of their own, so a saved link to any
   // of them isn't shown twice.
-  const inMenus = new Set([...COMPANY_LINKS, ...POLICY_LINKS].map((l) => l.href));
+  const inMenus = new Set([...pageLinks.company, ...pageLinks.policies].map((l) => l.href));
   const top = links.filter((l) => !(cats.length && l.href.startsWith("/fleet/")) && !inMenus.has(l.href));
   const fleetIdx = top.findIndex((l) => l.href === "/fleet");
 
@@ -131,10 +133,10 @@ export function Navbar({ site, links, fleet, services }: {
   if (cats.length && fleetIdx < 0) items.splice(1, 0, fleetMenu);
   const after = Math.max(items.indexOf(fleetMenu), 0) + 1;
   if (servicesMenu) items.splice(after, 0, servicesMenu);
-  items.push(
-    <Dropdown key="company" label="Company" href="/about"><LinkList links={COMPANY_LINKS} /></Dropdown>,
-    <Dropdown key="policies" label="Policies" href="/pricing-policy" end><LinkList links={POLICY_LINKS} /></Dropdown>,
-  );
+  // Each menu's name opens its first page. A page removed in the admin leaves its menu, and an empty Policies menu goes.
+  const firstPolicy = pageLinks.policies[0]?.href;
+  items.push(<Dropdown key="company" label="Company" href={pageLinks.company[0]!.href}><LinkList links={pageLinks.company} /></Dropdown>);
+  if (firstPolicy) items.push(<Dropdown key="policies" label="Policies" href={firstPolicy} end><LinkList links={pageLinks.policies} /></Dropdown>);
 
   // The same links for the mobile drawer, with every dropdown as a group that opens in place.
   const fleetGroup: MenuItem | null = cats.length ? {
@@ -150,7 +152,8 @@ export function Navbar({ site, links, fleet, services }: {
   const menu: MenuItem[] = top.map((l, i) => (i === fleetIdx && fleetGroup ? fleetGroup : { label: l.label, href: l.href }));
   if (fleetGroup && fleetIdx < 0) menu.splice(1, 0, fleetGroup);
   if (servicesGroup) menu.splice(fleetGroup ? menu.indexOf(fleetGroup) + 1 : 1, 0, servicesGroup);
-  menu.push({ label: "Company", href: "/about", items: COMPANY_LINKS.map(({ label, href }) => ({ label, href })) }, { label: "Policies", href: "/pricing-policy", items: POLICY_LINKS.map(({ label, href }) => ({ label, href })) });
+  menu.push({ label: "Company", href: pageLinks.company[0]!.href, items: pageLinks.company.map(({ label, href }) => ({ label, href })) });
+  if (firstPolicy) menu.push({ label: "Policies", href: firstPolicy, items: pageLinks.policies.map(({ label, href }) => ({ label, href })) });
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white">

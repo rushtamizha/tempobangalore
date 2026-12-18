@@ -7,7 +7,7 @@ import { LINK_ICONS } from "@/components/site/link-icons";
 import { Keywords } from "@/components/ui/keywords";
 import { cn } from "@/lib/utils";
 import { breadcrumbJsonLd, JsonLd } from "@/modules/cms/seo";
-import { POLICY_LINKS } from "@/modules/content/site-links";
+import { getSiteLinks } from "@/modules/content/site-pages-server";
 
 /*
  * The pieces About, Contact and the four policies are built from, so all six look and read alike: a header with the
@@ -18,7 +18,7 @@ export interface Fact { icon: LucideIcon; value: ReactNode; label: string }
 
 /** The header of the page, and the white strip of key facts that overlaps its lower edge. */
 export function InfoHero({ path, name, eyebrow, title, lead, facts = [], overlap = facts.length > 0 }: {
-  path: string; /** The page's name in the breadcrumbs. */ name: string; eyebrow: string; title: string; lead: string; facts?: Fact[];
+  path: string; /** The page's name in the breadcrumbs. */ name: string; /** The small line above the heading; empty for none. */ eyebrow: string; title: string; lead: string; facts?: Fact[];
   /** Leaves room at the bottom for cards of the page's own that overlap the header. */
   overlap?: boolean;
 }) {
@@ -28,7 +28,7 @@ export function InfoHero({ path, name, eyebrow, title, lead, facts = [], overlap
       <header className="page-hero">
         <div className={cn("container-x pt-10 sm:pt-14", overlap ? "pb-24 sm:pb-28" : "pb-12 sm:pb-16")}>
           <Breadcrumbs items={crumbs} />
-          <p className="eyebrow mb-3">{eyebrow}</p>
+          {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}
           <h1 className="max-w-4xl text-3xl leading-tight font-extrabold sm:text-5xl"><Keywords text={title} /></h1>
           <p className="mt-4 max-w-2xl text-lg text-muted">{lead}</p>
         </div>
@@ -53,21 +53,27 @@ export function InfoHero({ path, name, eyebrow, title, lead, facts = [], overlap
   );
 }
 
-export interface InfoSection { id: string; title: string; body: ReactNode }
+/** A part of a page. Text before the first heading is a part without a title, left out of "On this page". */
+export interface InfoSection { id: string; title?: string; body: ReactNode }
 
-/** The sections of a policy, with "On this page" beside them on wide screens. */
+/** The sections of a policy, with "On this page" beside them on wide screens when there are two or more. */
 export function InfoBody({ sections, numbered }: { sections: InfoSection[]; numbered?: boolean }) {
-  const list = sections.map((s, i) => ({ ...s, title: numbered ? `${i + 1}. ${s.title}` : s.title }));
+  let n = 0;
+  const list = sections.map((s) => ({ ...s, title: s.title && numbered ? `${++n}. ${s.title}` : s.title }));
+  const titled = list.filter((s): s is typeof s & { title: string } => Boolean(s.title));
+  const contents = titled.length > 1;
   return (
-    <div className="container-x grid gap-10 py-12 sm:py-16 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14 xl:gap-20">
-      <aside className="hidden lg:block">
-        <div className="sticky top-24"><TableOfContents items={list.map((s) => ({ id: s.id, text: s.title, level: 2 }))} /></div>
-      </aside>
+    <div className={cn("container-x grid gap-10 py-12 sm:py-16", contents && "lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14 xl:gap-20")}>
+      {contents && (
+        <aside className="hidden lg:block">
+          <div className="sticky top-24"><TableOfContents items={titled.map((s) => ({ id: s.id, text: s.title, level: 2 }))} /></div>
+        </aside>
+      )}
       <div className={cn("min-w-0", numbered ? "space-y-10 sm:space-y-12" : "space-y-14 sm:space-y-16")}>
         {list.map((s) => (
-          <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="scroll-mt-24">
-            <h2 id={`${s.id}-h`} className={cn("font-bold text-ink", numbered ? "text-xl sm:text-2xl" : "text-2xl sm:text-[1.75rem]")}>{s.title}</h2>
-            <div className="mt-3 space-y-4 text-[1.0625rem] leading-relaxed text-ink/80 [&>p]:max-w-[44rem]">{s.body}</div>
+          <section key={s.id} id={s.id} aria-labelledby={s.title ? `${s.id}-h` : undefined} className="scroll-mt-24">
+            {s.title && <h2 id={`${s.id}-h`} className={cn("font-bold text-ink", numbered ? "text-xl sm:text-2xl" : "text-2xl sm:text-[1.75rem]")}>{s.title}</h2>}
+            <div className={cn("space-y-4 text-[1.0625rem] leading-relaxed text-ink/80 [&>p]:max-w-[44rem]", s.title && "mt-3")}>{s.body}</div>
           </section>
         ))}
       </div>
@@ -88,7 +94,7 @@ export function Steps({ steps }: { steps: { title: string; body: ReactNode }[] }
   return (
     <ol className={cn("grid grid-cols-1 gap-px overflow-hidden rounded-3xl border border-line bg-line", steps.length % 2 ? "md:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4")}>
       {steps.map((s, i) => (
-        <li key={s.title} className="flex gap-4 bg-white p-5 sm:block sm:p-6">
+        <li key={i} className="flex gap-4 bg-white p-5 sm:block sm:p-6">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700 tabular-nums" aria-hidden>{i + 1}</span>
           <div className="sm:mt-4">
             <h3 className="font-sans text-base font-semibold text-ink">{s.title}</h3>
@@ -149,9 +155,9 @@ export function InAndOut({ inside, outside }: { inside: { name: string; note?: s
   );
 }
 
-/** Cards to the policies, without the one on screen. */
-export function PolicyLinks({ current, heading = "Other policies" }: { current?: string; heading?: string }) {
-  const links = POLICY_LINKS.filter((l) => l.href !== current);
+/** Cards to the policies, without the one on screen, with the names saved in Admin → Content → Company & policy pages. */
+export async function PolicyLinks({ current, heading = "Other policies" }: { current?: string; heading?: string }) {
+  const links = (await getSiteLinks()).policies.filter((l) => l.href !== current);
   return (
     <section className="container-x pb-6" aria-labelledby="policies-h">
       <h2 id="policies-h" className="mb-5 text-2xl font-bold text-ink">{heading}</h2>

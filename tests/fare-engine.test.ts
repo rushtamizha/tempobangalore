@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateFare, packageChoices, pickEffective, startingPrice, tripDays, vehicleCover, type PricingData } from "@/modules/fares/engine";
+import { calculateFare, packageChoices, pickAirportRange, pickEffective, startingPrice, tripDays, vehicleCover, type AirportFare, type PricingData } from "@/modules/fares/engine";
 import type { Journey } from "@/modules/bookings/schemas";
 
 const M = "model-17";
@@ -50,6 +50,7 @@ describe("fare engine", () => {
   it("charges the road to the destination and back at the rate per km", () => {
     const p = pricing();
     Object.assign(p.fareRules[0]!, { per_km: 40, min_km_per_day: 250, tax_percent: 0 });
+    p.routeFares[1]!.permit_charge = 0;
     const r = chennai({ pricing: p });
     if (r.kind !== "priced") throw new Error("expected priced");
     // 341 km from Bangalore to Chennai at ₹40 a km, both ways
@@ -77,12 +78,48 @@ describe("fare engine", () => {
     expect(JSON.stringify([r.lines, r.notes, r.inclusions, r.exclusions])).not.toContain("682");
   });
 
-  it("leaves driver bata, night allowance, toll, parking and permit out of the fare and lists them", () => {
-    const r = chennai({ baseInclusions: ["Driver bata (as per fare)", "Fuel"], baseExclusions: ["Toll charges", "Parking fees", "State permit (unless stated)", "Driver night allowance (unless stated)", "Meals"] });
+  it("leaves driver bata, night allowance, toll and parking out of the fare and lists them", () => {
+    const extras = { baseInclusions: ["Driver bata (as per fare)", "Fuel"], baseExclusions: ["Toll charges", "Parking fees", "State permit (unless stated)", "Driver night allowance (unless stated)", "Meals"] };
+    // Mysore is in Karnataka: no permit, so the permit stays on the list
+    const r = calculateFare({ journey: rt("Mysore"), modelId: M, pricing: pricing(), distanceKm: 145, ...extras });
     if (r.kind !== "priced") throw new Error("expected priced");
     expect(r.lines).toHaveLength(1);
     expect(r.inclusions).toEqual(["Fuel"]);
-    expect(r.exclusions).toEqual(["Driver bata (₹400 a day)", "Driver night allowance (₹300 a night)", "Toll charges", "Parking fees", "State permit (₹1,500)", "Meals"]);
+    expect(r.exclusions).toEqual(["Driver bata (₹400 a day)", "Driver night allowance (₹300 a night)", "Toll charges", "Parking fees", "State permit", "Meals"]);
+    // The Chennai route has a permit saved on it: it goes in the fare and off the list
+    const c = chennai(extras);
+    if (c.kind !== "priced") throw new Error("expected priced");
+    expect(c.lines.map((l) => [l.label, l.amount])).toEqual([["Outstation fare", 341 * 2 * 25], ["State permit", 1500]]);
+    expect(c.exclusions).toEqual(["Driver bata (₹400 a day)", "Driver night allowance (₹300 a night)", "Toll charges", "Parking fees", "Meals"]);
+  });
+
+  it("adds the permit of the state the trip ends in", () => {
+    const p = pricing();
+    p.permits = [
+      { id: "kl", model_id: null, state_name: "Kerala", keywords: ["Munnar", "Alleppey"], amount: 4000, is_active: true },
+      { id: "kl-17", model_id: M, state_name: "Kerala", keywords: [], amount: 4500, is_active: false },
+      { id: "tn", model_id: null, state_name: "Tamil Nadu", keywords: ["Ooty"], amount: 3000, is_active: true },
+    ];
+    const to = (dest: string, over: Partial<Parameters<typeof calculateFare>[0]> = {}) => {
+      const r = calculateFare({ journey: rt(dest), modelId: M, pricing: p, distanceKm: 500, ...over });
+      if (r.kind !== "priced") throw new Error("expected priced");
+      return r;
+    };
+    // The state's name in the place found by the search, or one of the places typed for it
+    expect(to("Kochi, Kerala, India").lines.at(-1)).toEqual({ label: "Kerala permit", formula: "For the vehicle to enter the state", amount: 4000 });
+    expect(to("Munnar").lines.at(-1)?.amount).toBe(4000);
+    expect(to("Ooty, Tamil Nadu").lines.at(-1)?.label).toBe("Tamil Nadu permit");
+    // GST is on the permit too, as on the rest of the fare
+    expect(to("Kochi, Kerala, India").tax).toBe(Math.round((500 * 2 * 25 + 4000) * 0.05));
+    expect(to("Kochi, Kerala, India").exclusions).not.toContain("State permit");
+    // A trip within Karnataka has none, and neither does the cost of a vendor or driver
+    expect(to("Hampi, Karnataka").lines).toHaveLength(1);
+    // A place named in the destination's state goes by the state: Ooty Road in Mysuru is in Karnataka
+    expect(to("Ooty Road, Mysuru, Karnataka").lines).toHaveLength(1);
+    expect(to("Kochi, Kerala, India", { allowances: "included" }).lines.map((l) => l.label)).not.toContain("Kerala permit");
+    // A vehicle's own amount wins over the one for every vehicle, once it is switched on
+    p.permits[1]!.is_active = true;
+    expect(to("Kochi, Kerala, India").lines.at(-1)?.amount).toBe(4500);
   });
 
   it("lists GST as extra only when it isn't in the total", () => {
@@ -159,6 +196,52 @@ describe("fare engine", () => {
       modelId: M, pricing: pricing(), distanceKm: null,
     });
     expect(pickup.kind).toBe("quote");
+  });
+
+  describe("airport transfers by km range", () => {
+    const range = (included_km: number, price: number, extra: number | null = null): AirportFare[] => (["pickup", "drop"] as const).map((direction) => ({
+      ...base, id: `ap-${included_km}-${direction}`, model_id: M, airport_code: "BLR", direction, price, included_km, extra_km_rate: extra, tax_percent: 5,
+    }));
+    const ranged = (...rows: AirportFare[][]) => ({ ...pricing(), airportFares: rows.flat() });
+    const trip = (km: number | null, p = ranged(range(100, 1000), range(200, 2000)), direction: "pickup" | "drop" = "pickup") => calculateFare({
+      journey: { tripType: "airport", direction, airportCode: "BLR", terminal: "Terminal 1", location: place("Koramangala, Bengaluru"), pickupAt: "2026-12-10T04:00" },
+      modelId: M, pricing: p, distanceKm: km,
+    });
+
+    it("charges the first range the road distance fits", () => {
+      const near = trip(38);
+      if (near.kind !== "priced") throw new Error("expected priced");
+      expect(near.lines).toEqual([{ label: "Airport pickup transfer", formula: "38 km by road, the price for up to 100 km", amount: 1000 }]);
+      expect(near.total).toBe(1050);
+      expect(near.airportKm).toBe(38);
+      expect(near.distanceKm).toBeNull();
+      expect(near.notes).toContain("The price covers the road between the airport and your drop place.");
+      const total = (r: ReturnType<typeof calculateFare>) => (r.kind === "priced" ? r.total : null);
+      expect(total(trip(100))).toBe(1050);
+      expect(total(trip(101))).toBe(2100);
+      expect(total(trip(150, undefined, "drop"))).toBe(2100);
+    });
+
+    it("quotes past the last range, unless that range has a rate per extra km", () => {
+      expect(trip(250)).toMatchObject({ kind: "quote", reason: "Trips over 200 km from the airport are priced by our team" });
+      const r = trip(250, ranged(range(100, 1000), range(200, 2000, 15)));
+      if (r.kind !== "priced") throw new Error("expected priced");
+      expect(r.lines.map((l) => [l.label, l.amount])).toEqual([["Airport pickup transfer", 2000], ["Extra km", 750]]);
+    });
+
+    it("needs the distance when there is more than one range", () => {
+      expect(trip(null)).toMatchObject({ kind: "quote", reason: "We confirm the airport transfer price once we know how far your place is from the airport" });
+      // One price with no km limit is the same for any distance
+      const flat = trip(null, ranged(range(0, 1800)));
+      expect(flat.kind === "priced" && flat.total).toBe(1890);
+      expect(trip(320, ranged(range(0, 1800))).kind).toBe("priced");
+    });
+
+    it("keeps the latest price when a range was saved twice", () => {
+      const older = range(100, 900).map((r) => ({ ...r, id: `${r.id}-old`, effective_from: "2025-01-01" }));
+      const picked = pickAirportRange([...range(100, 1000), ...older].filter((r) => r.direction === "pickup"), 60);
+      expect(picked && "fare" in picked && picked.fare.price).toBe(1000);
+    });
   });
 
   it("applies valid coupons with caps and reports invalid ones", () => {

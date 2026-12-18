@@ -253,7 +253,8 @@ function TableTextField({ id, block, onChange }: { id: string; block: BlockOf<"t
   );
 }
 
-function BlockFields({ block: b, onChange, idBase, categories, vehicles, links, linksId }: {
+/** The fields of one text block, also used by the company and policy page editor (page-blocks-editor.tsx). */
+export function BlockFields({ block: b, onChange, idBase, categories, vehicles, links, linksId }: {
   block: Block; onChange: (b: Block) => void; idBase: string; categories: CategoryOption[]; vehicles: VehicleOption[]; links: LinkOption[]; linksId: string;
 }) {
   const id = (name: string) => `${idBase}-${name}`;

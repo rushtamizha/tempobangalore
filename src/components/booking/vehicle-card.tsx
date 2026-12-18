@@ -9,7 +9,7 @@ import { SmartImage } from "@/components/site/smart-image";
 import { LinkButton } from "@/components/ui/pending-buttons";
 import { cn, formatINR } from "@/lib/utils";
 import type { VehicleModel } from "@/modules/content/types";
-import type { FareResult } from "@/modules/fares/engine";
+import { hasPermitLine, type FareResult } from "@/modules/fares/engine";
 import { FareBreakdown } from "./fare-breakdown";
 
 const MAX_AMENITIES = 3;
@@ -54,7 +54,7 @@ export function VehicleResultCard({ model, fare, categoryName, priority = false 
           )}
           {outstation && (
             <p className="flex items-start gap-1.5 text-xs text-muted">
-              <Info className="mt-px size-3.5 shrink-0" aria-hidden /> Driver bata, toll, parking and state permit are extra
+              <Info className="mt-px size-3.5 shrink-0" aria-hidden /> {hasPermitLine(fare) ? "Driver bata, toll and parking are extra" : "Driver bata, toll, parking and state permit are extra"}
             </p>
           )}
           {priced && (

@@ -3,6 +3,8 @@ import { hashToken } from "@/lib/security/tokens";
 import { isoToISTLocal } from "@/lib/utils";
 import { demoBookingSettings, demoCategories, demoModels, demoSettings } from "@/modules/content/demo";
 import type { PricingData } from "@/modules/fares/engine";
+import { after } from "next/server";
+import { sendTelegramAlert } from "@/modules/telegram/alerts";
 
 // ---------------------------------------------------------------- mocks
 const cookieJar = new Map<string, string>();
@@ -15,6 +17,7 @@ vi.mock("next/cache", () => ({ unstable_cache: <T,>(fn: T) => fn, revalidateTag:
 vi.mock("@/lib/env", () => ({ env: { ADMIN_NOTIFY_EMAIL: "ops@ttbooking.in" }, isSupabaseConfigured: true }));
 vi.mock("@/lib/security/rate-limit", () => ({ rateLimit: vi.fn(async () => true) }));
 vi.mock("@/modules/email/outbox", () => ({ processOutbox: vi.fn() }));
+vi.mock("@/modules/telegram/alerts", () => ({ sendTelegramAlert: vi.fn() }));
 vi.mock("@/modules/fares/distance", () => ({ roadRoute: async () => null }));
 
 const model = demoModels.find((m) => m.slug === "17-seater-tempo-traveller")!;
@@ -58,8 +61,16 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 const actions = await import("@/modules/bookings/actions");
 
+/** Run what the actions left for after the response (emails, Telegram) and return the Telegram alerts sent. */
+async function telegramSent() {
+  for (const [task] of vi.mocked(after).mock.calls) await (task as () => unknown)();
+  return vi.mocked(sendTelegramAlert).mock.calls.map(([a]) => a);
+}
+
 beforeEach(() => {
   rpc.mockReset();
+  vi.mocked(after).mockClear();
+  vi.mocked(sendTelegramAlert).mockClear();
   cookieJar.clear();
   enquiryRow = null;
 });
@@ -82,6 +93,17 @@ describe("enquiry step", () => {
     expect(JSON.stringify(args)).not.toContain(token); // raw token never stored
   });
 
+  it("takes a name and mobile without an email, and still checks an email that is typed", async () => {
+    rpc.mockResolvedValue({ data: [{ enquiry_id: "e3", created: true }], error: null });
+    const base = { categorySlug: "tempo-traveller", fullName: "Asha Rao", phone: "9876543210", journey, website: "", startedAt: Date.now() - 10_000 };
+    expect(await actions.submitEnquiry({ ...base, idempotencyKey: crypto.randomUUID() })).toMatchObject({ ok: true });
+    expect(await actions.submitEnquiry({ ...base, idempotencyKey: crypto.randomUUID(), email: "  " })).toMatchObject({ ok: true });
+    expect(rpc.mock.calls.map((c) => c[1].p.email)).toEqual(["", ""]);
+    expect(rpc.mock.calls[0]![1].p_email_html).not.toContain(">Email<");
+    const bad = await actions.submitEnquiry({ ...base, idempotencyKey: crypto.randomUUID(), email: "asha@" });
+    expect(bad).toMatchObject({ ok: false, fieldErrors: { email: "Enter a valid email" } });
+  });
+
   it("takes the pickup address from the place picked in the search", async () => {
     rpc.mockResolvedValue({ data: [{ enquiry_id: "e2", created: true }], error: null });
     const base = { categorySlug: "tempo-traveller", fullName: "Asha Rao", phone: "9876543210", email: "asha@example.com", website: "", startedAt: Date.now() - 10_000 };
@@ -90,6 +112,22 @@ describe("enquiry step", () => {
     const airport = { tripType: "airport", direction: "pickup", airportCode: "BLR", terminal: "Terminal 1", location: { label: "Whitefield, Bengaluru" }, pickupAt: day(10, 9) };
     expect(await actions.submitEnquiry({ ...base, idempotencyKey: crypto.randomUUID(), journey: airport })).toMatchObject({ ok: true });
     expect(rpc.mock.calls[1]![1].p.pickup_address).toBe("Whitefield, Bengaluru");
+  });
+
+  it("sends one Telegram alert for a new enquiry and none for a repeated click", async () => {
+    const raw = { idempotencyKey: crypto.randomUUID(), journey, fullName: "Asha Rao", phone: "9876543210", email: "asha@example.com", website: "", startedAt: Date.now() - 10_000 };
+    rpc.mockResolvedValue({ data: [{ enquiry_id: "e1", created: true }], error: null });
+    await actions.submitEnquiry(raw);
+    const [alert, ...more] = await telegramSent();
+    expect(more).toEqual([]);
+    expect(alert!.text).toContain("📩 <b>New enquiry</b>\n👤 Asha Rao");
+    expect(alert!.buttons[0]!.url).toMatch(/\/admin\/enquiries\/e1$/);
+
+    vi.mocked(after).mockClear();
+    vi.mocked(sendTelegramAlert).mockClear();
+    rpc.mockResolvedValue({ data: [{ enquiry_id: "e1", created: false }], error: null });
+    expect(await actions.submitEnquiry(raw)).toMatchObject({ ok: true });
+    expect(await telegramSent()).toEqual([]);
   });
 
   it("rejects bots via honeypot", async () => {
@@ -129,6 +167,16 @@ describe("booking submission", () => {
     expect(p.view_token_hash).toHaveLength(64);
   });
 
+  it("books without an email: nothing is queued for the guest, the owner still gets theirs", async () => {
+    withSession();
+    rpc.mockResolvedValue({ data: [{ booking_id: "b3", reference: "TIB26110301003", created: true }], error: null });
+    const r = await actions.submitBooking({ ...input(), contactEmail: "" });
+    expect(r).toMatchObject({ ok: true });
+    const p = rpc.mock.calls[0]![1].p;
+    expect(p.contact_email).toBe("");
+    expect(p.emails.map((e: { to: string }) => e.to)).toEqual(["ops@ttbooking.in"]);
+  });
+
   it("reports duplicate submissions instead of creating a second booking", async () => {
     withSession();
     rpc.mockResolvedValue({ data: [{ booking_id: "b1", reference: "TIB26110301001", created: false }], error: null });
@@ -151,5 +199,16 @@ describe("booking submission", () => {
     const p = rpc.mock.calls[0]![1].p;
     expect(p.is_custom_quote).toBe(true);
     expect(p.fare_total).toBeNull();
+  });
+
+  it("sends one Telegram alert for a new booking request, with the fare the guest saw", async () => {
+    withSession();
+    rpc.mockResolvedValue({ data: [{ booking_id: "b1", reference: "TIB26110301001", created: true }], error: null });
+    await actions.submitBooking(input());
+    const [alert, ...more] = await telegramSent();
+    expect(more).toEqual([]);
+    expect(alert!.text).toContain("🔔 <b>Booking request</b> <code>TIB26110301001</code>");
+    expect(alert!.text).toContain("💰 Fare shown to the guest: <b>₹13,125</b>");
+    expect(alert!.buttons[0]!.url).toMatch(/\/admin\/bookings\/b1$/);
   });
 });

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn, formatINR, istDate } from "@/lib/utils";
 import { bookingHref } from "@/modules/cms/blog-blocks";
 import type { VehicleModel } from "@/modules/content/types";
-import { calculateFare, startingPrice, type PricingData } from "@/modules/fares/engine";
+import { calculateFare, hasPermitLine, startingPrice, type PricingData } from "@/modules/fares/engine";
 import { tableRoute } from "@/modules/fares/road-table";
 
 const SUM = [
@@ -39,6 +39,8 @@ export function FareSum() {
 }
 
 const TO = "Chennai";
+/** The place as the search names it, so a permit set for the state applies to the example too. */
+const TO_PLACE = "Chennai, Tamil Nadu";
 const EXAMPLE = tableRoute("Bengaluru", TO)!;
 
 /**
@@ -49,7 +51,7 @@ export function FareExample({ models, pricing }: { models: VehicleModel[]; prici
   const today = istDate(new Date());
   const model = models.find((m) => m.availability !== "hidden" && startingPrice(m.id, pricing, today).perKm);
   const fare = model && calculateFare({
-    journey: { tripType: "round_trip", pickup: { label: "Bengaluru" }, destination: { label: TO }, pickupAt: `${today}T06:00`, returnAt: `${today}T22:00` },
+    journey: { tripType: "round_trip", pickup: { label: "Bengaluru" }, destination: { label: TO_PLACE }, pickupAt: `${today}T06:00`, returnAt: `${today}T22:00` },
     modelId: model.id, pricing: { ...pricing, discounts: [] }, distanceKm: EXAMPLE.km,
   });
   const line = fare?.kind === "priced" ? fare.lines[0] : undefined;
@@ -57,6 +59,7 @@ export function FareExample({ models, pricing }: { models: VehicleModel[]; prici
     ["Road distance, one way", `${EXAMPLE.km} km`],
     ["Rate", model && line ? `${formatINR(startingPrice(model.id, pricing, today).perKm!)} a km` : "By vehicle", model && line ? model.name : undefined],
     ...(line ? [["Fare, there and back", formatINR(line.amount)] as [string, string]] : []),
+    ...(fare?.kind === "priced" ? fare.lines.slice(1).map((l) => [l.label, formatINR(l.amount)] as [string, string]) : []),
     ...(fare?.kind === "priced" && fare.tax > 0 ? [[`GST (${fare.taxPercent}%)`, formatINR(fare.tax)] as [string, string]] : []),
   ];
   return (
@@ -80,7 +83,7 @@ export function FareExample({ models, pricing }: { models: VehicleModel[]; prici
             </div>
           )}
         </dl>
-        <p className="mt-3 text-sm leading-relaxed text-muted">Driver bata, toll, parking and state permit are paid on top.</p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">{hasPermitLine(fare) ? "Driver bata, toll and parking are paid on top." : "Driver bata, toll, parking and state permit are paid on top."}</p>
         <div className="mt-auto pt-5"><Button asChild size="sm"><Link href={bookingHref(TO)}>Try your own trip</Link></Button></div>
       </div>
     </div>

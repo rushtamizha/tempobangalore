@@ -119,9 +119,32 @@ export async function createStaffBooking(input: NewBooking, actor: AdminIdentity
   const { data: lead } = await db.from("guest_leads").select("booking_count").eq("id", leadId).single();
   await db.from("guest_leads").update({ booking_count: num(lead?.booking_count) + 1 }).eq("id", leadId);
   if (input.enquiryId) await db.from("enquiries").update({ status: "converted" }).eq("id", input.enquiryId);
-  if (input.quotationId) await db.from("quotations").update({ status: "accepted", booking_id: booking.id }).eq("id", input.quotationId);
+  // The quotation turns Accepted with the customer's yes. Until then the booking waits under Quoted.
+  if (input.quotationId) await db.from("quotations").update({ booking_id: booking.id, ...(input.confirm && { status: "accepted" }) }).eq("id", input.quotationId);
   if (input.confirm) await db.rpc("move_booking", { p_booking: booking.id, p_to: "confirmed", p_actor: actor.email, p_note: "Confirmed when the booking was added" });
   return booking;
+}
+
+/**
+ * A booking request follows its quotation until the customer says yes: the price and vehicle always, and the trip when
+ * it changed on the quotation. A confirmed booking keeps what was agreed.
+ */
+export async function followQuotation(bookingId: string, q: { total: number; modelId: string | null; serviceType: ServiceType; trip: TripForm | null }) {
+  const t = q.trip;
+  let trip = {};
+  if (t?.startAt) {
+    const startAt = istToISO(t.startAt);
+    const endAt = t.endAt ? istToISO(t.endAt) : defaultEnd(q.serviceType, t);
+    trip = {
+      trip_type: tripTypeFor(q.serviceType, t.startAt, t.endAt || t.startAt), service_type: q.serviceType,
+      journey: journeyFromTrip(q.serviceType, t), trip_details: t.extra ?? {}, start_at: startAt, end_at: endAt < startAt ? startAt : endAt,
+      pickup_address: t.pickup || "To be confirmed", passenger_count: t.passengers,
+    };
+  }
+  const { error } = await serviceClient().from("bookings")
+    .update({ customer_total: q.total, ...(q.modelId && { model_id: q.modelId }), ...trip })
+    .eq("id", bookingId).eq("status", "pending_confirmation");
+  if (error) console.error("A booking request couldn't follow its quotation", error.message);
 }
 
 /** Everything the booking screen shows. What a role may not see is left out here, not just hidden on screen. */
@@ -166,10 +189,10 @@ export async function getBookingWorkspace(id: string, role: Role) {
       const trip = tripFromJourney(b.journey, b.pickup_address);
       if (!trip.startAt) trip.startAt = isoToIst(b.start_at);
       if (!trip.endAt) trip.endAt = isoToIst(b.end_at);
-      const fare = (b.fare_snapshot as { fare?: { kind?: string; distanceKm?: number | null } } | null)?.fare;
+      const fare = (b.fare_snapshot as { fare?: { kind?: string; distanceKm?: number | null; airportKm?: number | null } } | null)?.fare;
       const input = {
         modelId: b.model_id, serviceType: (b.service_type ?? b.trip_type) as ServiceType, trip,
-        distanceKm: fare?.kind === "priced" && fare.distanceKm ? Number(fare.distanceKm) : null,
+        distanceKm: fare?.kind === "priced" && (fare.distanceKm || fare.airportKm) ? Number(fare.distanceKm || fare.airportKm) : null,
       };
       const [cmp, drivers] = await Promise.all([
         compareVendorRates(input),

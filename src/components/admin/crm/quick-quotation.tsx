@@ -217,7 +217,7 @@ export function QuotationButton({ quotation, quote, secondary = false, createOnl
   const creating = !made && !quotation && quote;
   const title = made ? `Quotation ${made.number} is ready` : quotation ? `Send quotation ${quotation.number}` : "Create quotation";
   const description = made
-    ? `${made.total != null ? `${rupees(made.total)}. ` : ""}${quote?.confirmed ? "" : "It is marked Quoted now. "}Send it to the customer.`
+    ? `${made.total != null ? `${rupees(made.total)}. ` : ""}${quote?.confirmed ? "" : quote?.target.kind === "enquiry" ? "The trip is on the Bookings list under Quoted now. " : "It is marked Quoted now. "}Send it to the customer.`
     : quotation ? "Share it with the customer, then follow up until they agree."
       : quote?.agreedPrice != null ? "The customer, trip and agreed price come from this booking. Change the price if you need to."
         : `The customer and trip come from this ${quote?.target.kind === "booking" ? "booking" : "lead"}. Enter the price; the final amount is worked out for you.`;

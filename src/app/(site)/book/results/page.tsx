@@ -8,6 +8,7 @@ import { RouteCard } from "@/components/booking/route-card";
 import { Alert } from "@/components/ui/misc";
 import { getAirports, getSettings } from "@/modules/content/queries";
 import { getEnquirySession, isJourneyStillValid, quoteAll } from "@/modules/bookings/service";
+import { hasPermitLine } from "@/modules/fares/engine";
 
 export const metadata: Metadata = { title: "Available vehicles", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
         {!isJourneyStillValid(session.journey) && <Alert tone="warn">Your trip date has passed or is too soon. Please update your search.</Alert>}
         {/* Outstation: the route beside the fares worked out from it. Below lg it comes first. */}
         <div className={outstation ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_396px]" : undefined}>
-          <aside className="lg:order-2 empty:hidden"><RouteCard journey={session.journey} route={quotes.route} className="lg:sticky lg:top-24" /></aside>
+          <aside className="lg:order-2 empty:hidden"><RouteCard journey={session.journey} route={quotes.route} permitInFare={quotes.results.some((r) => hasPermitLine(r.fare))} className="lg:sticky lg:top-24" /></aside>
           <ResultsView results={quotes.results} categories={quotes.categories} initialClass={cls} initialSeats={seats} phone={site.phone} />
         </div>
       </div>

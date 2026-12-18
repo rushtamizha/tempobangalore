@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { addressLine } from "@/modules/content/placeholders";
-import { COMPANY_LINKS, POLICY_LINKS } from "@/modules/content/site-links";
+import { COMPANY_LINKS, POLICY_LINKS, type SiteLink } from "@/modules/content/site-links";
 import type { Category, NavLink, Service, SiteSettings } from "@/modules/content/types";
 import { DeveloperBadge } from "./developer-badge";
 import { Logo } from "./logo";
@@ -13,12 +13,16 @@ type Column = { title: string; href?: string; links: { label: string; href: stri
  * Saved links (navigation_links) to other pages follow under their own heading. Saved links to the fleet are left out,
  * because the Fleet column already lists every type that is on the site now.
  */
-export function footerColumns(links: NavLink[], services: Service[], categories: Category[]): Column[] {
+export function footerColumns(
+  links: NavLink[], services: Service[], categories: Category[],
+  /** The Company and Policies links, with the names saved in Admin → Content → Company & policy pages. */
+  pageLinks: { company: SiteLink[]; policies: SiteLink[] } = { company: COMPANY_LINKS, policies: POLICY_LINKS },
+): Column[] {
   const columns: Column[] = [
     { title: "Fleet", href: "/fleet", links: [...categories.map((c) => ({ label: c.name, href: `/fleet/${c.slug}` })), { label: "Full fleet & tariff", href: "/fleet" }] },
     { title: "Services", href: "/services", links: services.filter((s) => s.link_href?.startsWith("/")).map((s) => ({ label: s.title, href: s.link_href! })) },
-    { title: "Company", links: [...COMPANY_LINKS.map(({ label, href }) => ({ label, href })), { label: "Book online", href: "/book" }] },
-    { title: "Policies", links: POLICY_LINKS.map(({ label, href }) => ({ label, href })) },
+    { title: "Company", links: [...pageLinks.company.map(({ label, href }) => ({ label, href })), { label: "Book online", href: "/book" }] },
+    { title: "Policies", links: pageLinks.policies.map(({ label, href }) => ({ label, href })) },
   ].filter((c) => c.links.length);
   for (const l of links) {
     if (/^\/(fleet|vehicles)(\/|$)/.test(l.href) || columns.some((c) => c.links.some((x) => x.href === l.href))) continue;
@@ -30,7 +34,9 @@ export function footerColumns(links: NavLink[], services: Service[], categories:
   return columns;
 }
 
-export function Footer({ site, links, services = [], categories = [] }: { site: SiteSettings; links: NavLink[]; services?: Service[]; categories?: Category[] }) {
+export function Footer({ site, links, services = [], categories = [], pageLinks }: {
+  site: SiteSettings; links: NavLink[]; services?: Service[]; categories?: Category[]; pageLinks?: { company: SiteLink[]; policies: SiteLink[] };
+}) {
   const a = site.address;
   const socials = Object.entries(site.socials).filter(([, v]) => v);
   return (
@@ -62,7 +68,7 @@ export function Footer({ site, links, services = [], categories = [] }: { site: 
         </div>
         {/* On phones each list runs along the line and wraps, so the footer isn't several screens long. */}
         <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 sm:gap-y-10 md:grid-cols-4">
-          {footerColumns(links, services, categories).map((c) => (
+          {footerColumns(links, services, categories, pageLinks).map((c) => (
             <nav key={c.title} aria-label={c.title}>
               <h2 className="mb-2 font-sans text-sm font-semibold text-white sm:mb-4">{c.href ? <Link href={c.href} className="hover:text-white/80">{c.title}</Link> : c.title}</h2>
               <ul className="flex flex-wrap gap-x-5 text-sm sm:block sm:space-y-2.5">

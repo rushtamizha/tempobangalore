@@ -1,9 +1,11 @@
 import { CalendarRange, Clock, Route } from "lucide-react";
 import { CtaBand, FaqList } from "@/components/home/simple-sections";
-import { formatDate } from "@/lib/utils";
+import { andList, formatDate } from "@/lib/utils";
 import { BOOKING_RULES } from "@/modules/bookings/schemas";
 import { faqJsonLd, JsonLd } from "@/modules/cms/seo";
-import { getSettings } from "@/modules/content/queries";
+import { getPricing, getSettings } from "@/modules/content/queries";
+import { getSitePage } from "@/modules/content/site-pages-server";
+import { permitStates } from "@/modules/fares/engine";
 import type { Faq } from "@/modules/content/types";
 import { InfoBody, InfoHero, PolicyLinks, TextLink, type InfoSection } from "./parts";
 
@@ -21,7 +23,8 @@ const { minLeadHours, maxAdvanceDays, maxTripDays } = BOOKING_RULES;
 const ahead = maxAdvanceDays === 365 ? "1 year" : `${maxAdvanceDays} days`;
 
 export async function Terms() {
-  const { site } = await getSettings();
+  const [{ site }, pricing, text] = await Promise.all([getSettings(), getPricing(), getSitePage("terms")]);
+  const permits = permitStates(pricing.permits);
   const sections: InfoSection[] = [
     {
       id: "request", title: "Sending a request",
@@ -41,7 +44,7 @@ export async function Terms() {
     },
     {
       id: "fares", title: "Fares and extras",
-      body: <p>Outstation fares go by the road distance to your destination and back. Driver bata, toll, parking and state permits are paid on top. The <TextLink href="/pricing-policy">Pricing Policy</TextLink> explains each of them.</p>,
+      body: <p>Outstation fares go by the road distance to your destination and back. {permits.length ? `Driver bata, toll and parking are paid on top. The ${andList(permits)} permit is added to the fare, and any other state permit is paid on top.` : "Driver bata, toll, parking and state permits are paid on top."} The <TextLink href="/pricing-policy">Pricing Policy</TextLink> explains each of them.</p>,
     },
     {
       id: "route", title: "Route, extra km and extra hours",
@@ -67,8 +70,8 @@ export async function Terms() {
   return (
     <>
       <InfoHero
-        path="/terms" name="Terms & Conditions" eyebrow={`Updated ${formatDate(POLICIES_UPDATED)}`} title="Terms & Conditions"
-        lead={`What applies when you book a vehicle with a driver from ${site.name}.`}
+        path="/terms" name={text.name} eyebrow={`Updated ${formatDate(POLICIES_UPDATED)}`} title={text.heading}
+        lead={text.summary}
         facts={[
           { icon: Clock, value: `${minLeadHours} hours`, label: "Shortest notice for an online request" },
           { icon: CalendarRange, value: ahead, label: "How far ahead you can book" },

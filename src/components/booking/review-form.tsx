@@ -67,7 +67,7 @@ export function ReviewForm({ modelSlug, defaultEmail, initialFare, cancellationT
     <form onSubmit={onSubmit} noValidate className="space-y-6">
       <section className="card space-y-4 p-5 sm:p-6" aria-labelledby="contact-h">
         <h2 id="contact-h" className="text-lg font-bold">Contact & coupon</h2>
-        <Field label="Booking confirmation email" error={errors.contactEmail?.message} required>
+        <Field label="Email for the confirmation (optional)" error={errors.contactEmail?.message} hint="Leave it empty and we confirm by phone.">
           {(a) => <Input {...a} {...register("contactEmail")} type="email" autoComplete="email" />}
         </Field>
         {fare.kind === "priced" && (

@@ -97,7 +97,7 @@ export async function bookingSnapshot(b: DocBooking, withDriver: boolean): Promi
     airportName: await airportName(b.journey?.airportCode),
     startKm: b.start_km,
     endKm: b.end_km,
-    fare: priced ? { includedKm: fare.includedKm, distanceKm: fare.distanceKm, extraKmRate: fare.extraKmRate, extraHourRate: fare.extraHourRate } : null,
+    fare: priced ? { includedKm: fare.includedKm, distanceKm: fare.distanceKm, airportKm: fare.airportKm ?? null, extraKmRate: fare.extraKmRate, extraHourRate: fare.extraHourRate } : null,
   });
   const vehicle = vehiclePairs({
     category: b.model?.category?.name ?? "",

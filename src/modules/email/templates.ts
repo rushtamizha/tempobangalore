@@ -29,7 +29,7 @@ function fareHtml(fare: FareResult) {
   if (fare.kind === "quote") return `<p style="font-size:14px">Fare: <strong>Custom quote</strong>. Our team will share the final price.</p>`;
   const outstation = fare.distanceKm != null;
   const distance = outstation ? row("Distance by road", `${fare.distanceKm} km, one way`) : "";
-  const lines = fare.lines.map((l) => row(l.label, outstation && l.formula ? `${formatINR(l.amount)} (${l.formula.charAt(0).toLowerCase()}${l.formula.slice(1)})` : formatINR(l.amount))).join("");
+  const lines = fare.lines.map((l) => row(l.label, (outstation || fare.airportKm != null) && l.formula ? `${formatINR(l.amount)} (${l.formula.charAt(0).toLowerCase()}${l.formula.slice(1)})` : formatINR(l.amount))).join("");
   const disc = fare.discount ? row(`Discount (${fare.discount.label})`, `− ${formatINR(fare.discount.amount)}`) : "";
   const tax = fare.tax ? row(`GST (${fare.taxPercent}%)`, formatINR(fare.tax)) : "";
   const extras = outstation ? `<p style="font-size:13px;color:#64748b;margin:8px 0 0">Not included: ${e(fare.exclusions.join(", "))}.</p>` : "";
@@ -41,7 +41,7 @@ export function enquiryAdminEmail(d: { name: string; phone: string; email: strin
   return {
     subject: `New enquiry from ${d.name}: ${describeJourney(d.journey)[0]?.[1] ?? ""}`,
     html: layout("New booking enquiry", table(
-      row("Name", d.name) + row("Mobile", d.phone) + row("Email", d.email) + journeyRows(d.journey) +
+      row("Name", d.name) + row("Mobile", d.phone) + (d.email ? row("Email", d.email) : "") + journeyRows(d.journey) +
       (d.category ? row("Vehicle class", d.category) : "") + (d.capacity ? row("Passengers", String(d.capacity)) : "") +
       (d.notes ? row("Notes", d.notes) : ""),
     ) + `<p><a href="${e(d.adminUrl)}" style="color:${BRAND}">Open in admin</a></p>`),
@@ -80,7 +80,7 @@ export function bookingAdminEmail(d: BookingEmailData & { adminUrl: string }) {
   return {
     subject: "New booking request {{REFERENCE}} for " + d.vehicleName,
     html: layout("New booking request", `
-${table(row("Reference", "{{REFERENCE}}") + row("Guest", d.guestName) + row("Mobile", d.phone) + row("Email", d.contactEmail) +
+${table(row("Reference", "{{REFERENCE}}") + row("Guest", d.guestName) + row("Mobile", d.phone) + (d.contactEmail ? row("Email", d.contactEmail) : "") +
   row("Vehicle", d.vehicleName) + journeyRows(d.journey))}
 <h2 style="font-size:16px;margin:20px 0 8px">Fare snapshot</h2>${fareHtml(d.fare)}
 <p><a href="${e(d.adminUrl)}" style="color:${BRAND}">Review & confirm in admin</a></p>`, d.siteName),

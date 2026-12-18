@@ -105,6 +105,11 @@ const antiBotFields = {
   turnstileToken: z.string().max(4000).optional(),
 };
 
+/** Email is optional on the website: name and mobile are enough to call back. Anything typed must be a real address. */
+const optionalEmail = z.string().trim().toLowerCase().max(120)
+  .refine((v) => v === "" || z.string().email().safeParse(v).success, "Enter a valid email")
+  .optional();
+
 export const enquirySchema = z.object({
   idempotencyKey: z.string().uuid(),
   journey: journeySchema,
@@ -112,7 +117,7 @@ export const enquirySchema = z.object({
   capacity: z.coerce.number().int().min(1).max(80).optional(),
   fullName: z.string().trim().min(2, "Enter your full name").max(80).regex(/^[\p{L} .'-]+$/u, "Use letters only"),
   phone: indianMobile,
-  email: z.string().trim().toLowerCase().email("Enter a valid email").max(120),
+  email: optionalEmail,
   // The form no longer asks for it (the search already has the place). Still accepted, so a booking page opened
   // before this change can be submitted; the server falls back to the place from the search.
   pickupAddress: z.string().trim().max(300).optional(),
@@ -129,7 +134,7 @@ export const passengerSchema = z.object({
 export const bookingRequestSchema = z.object({
   idempotencyKey: z.string().uuid(),
   modelSlug: z.string().min(1).max(80),
-  contactEmail: z.string().trim().toLowerCase().email("Enter a valid email").max(120),
+  contactEmail: optionalEmail,
   couponCode: z.string().trim().toUpperCase().max(30).regex(/^[A-Z0-9-]*$/, "Invalid code").optional().or(z.literal("")),
   passengers: z.array(passengerSchema).max(60).default([]),
   consent: z.literal(true, { errorMap: () => ({ message: "Please accept the terms to continue" }) }),

@@ -2,7 +2,7 @@ import { RecordHeader } from "@/components/admin/ui";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { DeleteRecord } from "@/components/admin/crm/delete-record";
-import { FleetForm, type FleetAirport, type FleetValue } from "@/components/admin/fleet-form";
+import { FleetForm, type FleetValue } from "@/components/admin/fleet-form";
 import { Button } from "@/components/ui/button";
 import { env } from "@/lib/env";
 import { serviceClient } from "@/lib/supabase/admin";
@@ -35,15 +35,14 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
   if (!isNew && !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = serviceClient();
   const none = Promise.resolve({ data: [] as any[] });
-  const [{ data: model }, { data: categories }, { data: images }, { data: plates }, { data: fares }, { data: locals }, { data: airportFares }, { data: airports }, settings] = await Promise.all([
+  const [{ data: model }, { data: categories }, { data: images }, { data: plates }, { data: fares }, { data: locals }, { data: airportFares }, settings] = await Promise.all([
     isNew ? Promise.resolve({ data: null as any }) : db.from("vehicle_models").select("*").eq("id", id).maybeSingle(),
     db.from("vehicle_categories").select("id, name").order("sort_order"),
     isNew ? none : db.from("vehicle_images").select("id, url, width, height, view, alt").eq("model_id", id).order("sort_order"),
     isNew ? none : db.from("vehicles").select("id, registration_no, status").eq("model_id", id).is("vendor_id", null).order("registration_no"),
     isNew ? none : db.from("fare_rules").select("*").eq("model_id", id).eq("is_active", true),
     isNew ? none : db.from("local_packages").select("*").eq("model_id", id).eq("is_active", true).order("hours"),
-    isNew ? none : db.from("airport_fares").select("*").eq("model_id", id).eq("is_active", true),
-    db.from("airports").select("id, code, name").eq("is_active", true).order("code"),
+    isNew ? none : db.from("airport_fares").select("included_km, price, airport:airports(code, is_active)").eq("model_id", id).eq("direction", "pickup").eq("is_active", true).order("included_km"),
     getSettings(),
   ]);
   if (!isNew && !model) notFound();
@@ -53,17 +52,10 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
 
   const today = todayIST();
   const rt = current(((fares ?? []) as any[]).filter((r) => r.trip_type === "round_trip"), today);
-  const af = (airportFares ?? []) as any[];
-  const anyRow = rt ?? (locals ?? [])[0] ?? af[0];
-  const airportRows: FleetAirport[] = ((airports ?? []) as any[]).map((a) => {
-    const pickup = current(af.filter((r) => r.airport_id === a.id && r.direction === "pickup"), today);
-    const drop = current(af.filter((r) => r.airport_id === a.id && r.direction === "drop"), today);
-    const any = pickup ?? drop;
-    return {
-      airport_id: a.id, pickup_id: pickup?.id ?? null, pickup: n(pickup?.price), drop_id: drop?.id ?? null, drop: n(drop?.price),
-      included_km: opt(any?.included_km), extra_km_rate: n(any?.extra_km_rate),
-    };
-  });
+  const anyRow = rt ?? (locals ?? [])[0];
+  // Airport prices are set for every vehicle in one table; the vehicle shows its own, read only.
+  const airportPrices = ((airportFares ?? []) as any[]).filter((a) => a.airport?.is_active)
+    .map((a) => ({ airport: a.airport.code as string, km: Number(a.included_km), price: Number(a.price) }));
 
   const initial: FleetValue = {
     name: model?.name ?? "", page_heading: model?.page_heading ?? "", category_id: model?.category_id ?? "", seats: n(model?.seats), availability: model?.availability ?? "available",
@@ -74,7 +66,6 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
     tax_percent: anyRow ? Number(anyRow.tax_percent) : 0,
     round_trip: { id: rt?.id ?? null, per_km: n(rt?.per_km), min_km_per_day: opt(rt?.min_km_per_day), driver_allowance_per_day: opt(rt?.driver_allowance_per_day), night_allowance: opt(rt?.night_allowance) },
     local: ((locals ?? []) as any[]).map((l) => ({ id: l.id, hours: n(l.hours), km: n(l.km), price: n(l.price), extra_km_rate: n(l.extra_km_rate), extra_hour_rate: n(l.extra_hour_rate) })),
-    airports: airportRows,
   };
   const canUpload = Boolean(env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET && env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME);
   const category = ((categories ?? []) as any[]).find((c) => c.id === model?.category_id)?.name;
@@ -91,7 +82,7 @@ export default async function FleetVehiclePage({ params }: { params: Promise<{ i
             description="This removes the vehicle from the website with its photos, prices and number plates. Vendors' plates and rates for it go too, and the photos are deleted from storage." />
         </> : undefined} />
       <FleetForm key={model?.updated_at ?? "new"} id={isNew ? null : id} slug={model?.slug ?? null} initial={initial}
-        categories={(categories ?? []) as any[]} airports={(airports ?? []) as any[]} packages={settings.booking.localPackages} canUpload={canUpload} />
+        categories={(categories ?? []) as any[]} airportPrices={airportPrices} packages={settings.booking.localPackages} canUpload={canUpload} />
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { Clock, Route, Wallet } from "lucide-react";
 import { TariffTable } from "@/components/cms/tariff-table";
 import { CtaBand, FaqList } from "@/components/home/simple-sections";
-import { istDate } from "@/lib/utils";
+import { andList, istDate } from "@/lib/utils";
 import { faqJsonLd, JsonLd } from "@/modules/cms/seo";
 import { getFleet, getPricing, getSettings } from "@/modules/content/queries";
+import { getSitePage } from "@/modules/content/site-pages-server";
 import type { Faq } from "@/modules/content/types";
-import { pickEffective, startingPrice } from "@/modules/fares/engine";
+import { airportRangeLabel, permitStates, pickEffective, startingPrice } from "@/modules/fares/engine";
 import { FareExample, FareSum } from "./fare-example";
 import { InAndOut, InfoBody, InfoHero, PolicyLinks, Steps, TextLink, type InfoSection } from "./parts";
 
@@ -17,7 +18,7 @@ const FAQS: Faq[] = [
 ];
 
 export async function PricingPolicy() {
-  const [{ site, booking }, { models }, pricing] = await Promise.all([getSettings(), getFleet(), getPricing()]);
+  const [{ site, booking }, { models }, pricing, text] = await Promise.all([getSettings(), getFleet(), getPricing(), getSitePage("pricing-policy")]);
   const today = istDate(new Date());
   const shown = models.filter((m) => m.availability !== "hidden");
   const rated = shown.filter((m) => startingPrice(m.id, pricing, today).perKm || startingPrice(m.id, pricing, today).localFrom);
@@ -26,6 +27,9 @@ export async function PricingPolicy() {
   const hasNight = rules.some((r) => r.night_allowance > 0);
   // Settings lists what a fare includes. Driver bata is never part of an outstation fare, and the driver always is.
   const included = [...new Set(["Driver", ...site.defaultInclusions.filter((x) => !/bata|allowance/i.test(x))])];
+  const permits = permitStates(pricing.permits);
+  // The km ranges airport transfers are priced by, nearest first.
+  const ranges = [...new Set(pricing.airportFares.filter((f) => f.price > 0 && f.included_km > 0 && pickEffective([f], today)).map((f) => f.included_km))].sort((a, b) => a - b);
 
   const sections: InfoSection[] = [
     {
@@ -51,11 +55,11 @@ export async function PricingPolicy() {
               ...(hasNight ? [{ name: "Driver night allowance", note: "For each night the driver is away with you." }] : []),
               { name: "Toll", note: "At the toll plazas on your route." },
               { name: "Parking", note: "Wherever the vehicle has to pay to park." },
-              { name: "State permit", note: "When your route enters another state." },
+              { name: "State permit", note: permits.length ? `When your route enters another state. The ${andList(permits)} permit is already in your fare.` : "When your route enters another state." },
               { name: "GST", note: "Where it applies. It has its own line in your fare." },
             ]}
           />
-          <p>You pay toll, parking and permits during the trip, or we add them to your final invoice.</p>
+          <p>You pay toll, parking and {permits.length ? "any permit not in your fare" : "permits"} during the trip, or we add them to your final invoice.</p>
         </>
       ),
     },
@@ -74,8 +78,16 @@ export async function PricingPolicy() {
     },
     {
       id: "airport", title: "Airport transfers",
-      body: pricing.airportFares.length > 0
-        ? <p>Airport pickups and drops have one price per transfer for each vehicle. You see it when you enter your trip.</p>
+      body: ranges.length > 0
+        ? (
+          <>
+            <p>Airport pickups and drops are priced by the road distance between the airport and your place. Each vehicle has a price for each range of km, and a pickup costs the same as a drop.</p>
+            <ul className="flex flex-wrap gap-2" aria-label="Km ranges">
+              {ranges.map((km, i) => <li key={km} className="rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-ink tabular-nums">{airportRangeLabel(km, ranges[i - 1] ?? null)}</li>)}
+            </ul>
+            <p>For a place farther than {ranges.at(-1)} km from the airport, we reply with the price.</p>
+          </>
+        )
         : <p>Tell us the terminal, the time, and where in the city we pick you up or drop you. We check the route and reply with the price.</p>,
     },
     {
@@ -105,8 +117,8 @@ export async function PricingPolicy() {
   return (
     <>
       <InfoHero
-        path="/pricing-policy" name="Pricing Policy" eyebrow="Policies" title="Pricing Policy"
-        lead="How we work out your fare, what it covers and what you pay on top of it."
+        path="/pricing-policy" name={text.name} eyebrow="Policies" title={text.heading}
+        lead={text.summary}
         facts={[
           { icon: Route, value: "Per km", label: "Outstation trips, by road distance" },
           { icon: Clock, value: "Hours and km", label: "Local hire, as a package" },

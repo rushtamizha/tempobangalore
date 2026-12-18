@@ -67,10 +67,11 @@ export const getPricing = cached(async (): Promise<PricingData> => {
   const db = publicClient();
   const empty: PricingData = { fareRules: [], routeFares: [], localPackages: [], airportFares: [], permits: [], discounts: [] };
   if (!db) return empty;
-  const [fr, rf, lp, pc] = await Promise.all([
+  const [fr, rf, lp, af, pc] = await Promise.all([
     db.from("fare_rules").select("*"),
     db.from("route_fares").select("*"),
     db.from("local_packages").select("*").order("sort_order"),
+    db.from("airport_fares").select("*, airport:airports(code)"),
     db.from("permit_charges").select("*"),
   ]);
   const num = (rows: Record<string, unknown>[], keys: string[]) =>
@@ -83,9 +84,12 @@ export const getPricing = cached(async (): Promise<PricingData> => {
     fareRules: num(must(fr, "fare rules"), ["per_km", "driver_allowance_per_day", "night_allowance", "extra_km_rate", "extra_hour_rate", "tax_percent"]),
     routeFares: num(must(rf, "route fares"), ["permit_charge"]),
     localPackages: num(must(lp, "local packages"), ["price", "extra_km_rate", "extra_hour_rate", "tax_percent"]),
-    // Airport transfers are priced by the team once the exact pickup or drop place is known (the owner's call,
-    // 2026-12-03), so the site never shows a fixed airport fare. Saved airport fares stay in the database, unused.
-    airportFares: [],
+    // Airport transfers are priced by km range (Airport prices in the admin), from the road between the airport and
+    // the customer's place.
+    airportFares: num(
+      (must(af, "airport fares") as Record<string, unknown>[]).map(({ airport, ...r }) => ({ ...r, airport_code: (airport as { code: string } | null)?.code ?? "" })),
+      ["price", "included_km", "extra_km_rate", "tax_percent"],
+    ),
     permits: num(must(pc, "permits"), ["amount"]),
     // Discounts are private (coupon codes) and loaded server-side only at calculation time.
     discounts: [],

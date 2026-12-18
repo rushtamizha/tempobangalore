@@ -134,12 +134,6 @@ export async function saveFleetVehicleAction(raw: unknown): Promise<Result> {
       } : {}));
     }
 
-    // Airport transfers: one row per airport and direction.
-    for (const a of v.airports) {
-      const shared = { airport_id: a.airport_id, included_km: a.included_km ?? 0, extra_km_rate: a.extra_km_rate };
-      results.push(await write("airport_fares", a.pickup_id, a.pickup, { ...shared, direction: "pickup", price: a.pickup }));
-      results.push(await write("airport_fares", a.drop_id, a.drop, { ...shared, direction: "drop", price: a.drop }));
-    }
     if (results.some((r) => r.error)) return fail("Saved the vehicle, but not all prices. Try again.");
   }
 
@@ -170,8 +164,9 @@ export async function deleteFleetVehicleAction(modelId: string): Promise<Result>
 }
 
 /**
- * One airport's transfer prices for every vehicle, saved together. Each vehicle has a pickup and a drop row;
- * prices are edited in place, a cleared price switches its row off, and new prices start today.
+ * One airport's km ranges and every vehicle's price for each, saved together. Each price is a pickup and a drop row
+ * with the same amount. Prices are edited in place, a cleared price or removed range switches its rows off, and new
+ * prices start today.
  */
 export async function saveAirportPricesAction(raw: unknown): Promise<Result> {
   const admin = await requireAdmin("pricing");
@@ -182,19 +177,40 @@ export async function saveAirportPricesAction(raw: unknown): Promise<Result> {
   const { data: airport } = await db.from("airports").select("id, code").eq("id", v.airport_id).maybeSingle();
   if (!airport) return fail("Airport not found.");
   const tax = v.tax_percent ?? 0;
-  const today = todayIST();
-  let changed = 0;
-  for (const r of v.rows) {
-    for (const [direction, rowId, price] of [["pickup", r.pickup_id, r.pickup], ["drop", r.drop_id, r.drop]] as const) {
-      const row = { airport_id: v.airport_id, direction, price, included_km: r.included_km ?? 0, extra_km_rate: r.extra_km_rate, tax_percent: tax };
-      const res = rowId
-        ? await db.from("airport_fares").update(price ? { ...row, is_active: true } : { is_active: false }).eq("id", rowId).eq("model_id", r.model_id).eq("airport_id", v.airport_id)
-        : price ? await db.from("airport_fares").insert({ ...row, model_id: r.model_id, effective_from: today, is_active: true }) : { error: null };
-      if (res.error) return fail("Some prices were not saved. Try again.");
-      if (rowId || price) changed++;
+  type Want = { model_id: string; direction: "pickup" | "drop"; included_km: number; price: number };
+  const want = new Map<string, Want>();
+  v.ranges.forEach((km, c) => {
+    if (km == null) return;
+    for (const r of v.rows) {
+      const price = r.prices[c];
+      if (price) for (const direction of ["pickup", "drop"] as const) want.set(`${r.model_id}|${direction}|${km}`, { model_id: r.model_id, direction, included_km: km, price });
     }
+  });
+  const { data: saved, error: loadError } = await db.from("airport_fares").select("id, model_id, direction, included_km, price, tax_percent, extra_km_rate")
+    .eq("airport_id", v.airport_id).eq("is_active", true);
+  if (loadError) return fail("Could not load the saved prices. Try again.");
+  const kept = new Set<string>();
+  const off: string[] = [];
+  for (const row of (saved ?? []) as { id: string; model_id: string; direction: string; included_km: number; price: number; tax_percent: number; extra_km_rate: number | null }[]) {
+    const key = `${row.model_id}|${row.direction}|${Number(row.included_km)}`;
+    const w = want.get(key);
+    if (!w || kept.has(key)) { off.push(row.id); continue; }
+    kept.add(key);
+    if (Number(row.price) === w.price && Number(row.tax_percent) === tax && row.extra_km_rate == null) continue;
+    const { error } = await db.from("airport_fares").update({ price: w.price, tax_percent: tax, extra_km_rate: null }).eq("id", row.id);
+    if (error) return fail("Some prices were not saved. Try again.");
   }
-  await audit(admin, "update", "airport_fares", v.airport_id, { airport: airport.code, rows: changed });
+  const fresh = [...want.entries()].filter(([key]) => !kept.has(key))
+    .map(([, w]) => ({ ...w, airport_id: v.airport_id, extra_km_rate: null, tax_percent: tax, effective_from: todayIST(), is_active: true }));
+  if (fresh.length) {
+    const { error } = await db.from("airport_fares").insert(fresh);
+    if (error) return fail("Some prices were not saved. Try again.");
+  }
+  if (off.length) {
+    const { error } = await db.from("airport_fares").update({ is_active: false }).in("id", off).eq("airport_id", v.airport_id);
+    if (error) return fail("Some cleared prices are still on. Try again.");
+  }
+  await audit(admin, "update", "airport_fares", v.airport_id, { airport: airport.code, ranges: v.ranges.filter((x) => x != null), prices: want.size / 2 });
   revalidateContent(["pricing"]);
   revalidatePath("/admin/airport-pricing");
   return { ok: true };

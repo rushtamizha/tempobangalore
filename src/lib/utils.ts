@@ -42,3 +42,6 @@ export function absoluteUrl(path = "/") {
   const base = process.env.NEXT_PUBLIC_SITE_URL ?? "https://ttbooking.in";
   return new URL(path, base).toString();
 }
+
+/** "Kerala", "Kerala and Goa", "Goa, Kerala and Tamil Nadu". */
+export const andList = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);

@@ -173,7 +173,7 @@ export interface TripSource {
   startKm?: number | null;
   endKm?: number | null;
   /** From the fare snapshot when the website priced the trip. */
-  fare?: { includedKm: number | null; distanceKm: number | null; extraKmRate: number | null; extraHourRate: number | null } | null;
+  fare?: { includedKm: number | null; distanceKm: number | null; airportKm?: number | null; extraKmRate: number | null; extraHourRate: number | null } | null;
 }
 
 const place = (p: unknown) => (p && typeof p === "object" && "label" in p ? String((p as { label: unknown }).label) : "");
@@ -203,6 +203,7 @@ export function tripPairs(t: TripSource): Pair[] {
         ["Pickup date and time", formatDateTimeIN(str(j.pickupAt) || t.startAt)],
         ["Pickup address", j.direction === "drop" ? t.pickupAddress || place(j.location) : `${t.airportName || str(j.airportCode)} ${str(j.terminal)}`.trim()],
         ["Drop address", j.direction === "drop" ? `${t.airportName || str(j.airportCode)} ${str(j.terminal)}`.trim() : str(d.dropAddress) || place(j.location)],
+        ["Distance by road", t.fare?.airportKm ? `${t.fare.airportKm} km` : ""],
         ["Passengers", pax],
         ["Waiting time", str(d.waiting)],
       ]);
