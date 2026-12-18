@@ -28,10 +28,10 @@ const GoogleMapsLink = ({ journey: j }: { journey: RoadTrip }) => (
   </a>
 );
 
-const Extras = () => (
+const Extras = ({ permitInFare = false }: { permitInFare?: boolean }) => (
   <div className="mt-4 space-y-2 border-t border-line pt-4">
-    <p className="text-ink">Every fare covers the road to your destination and back.</p>
-    <p className="text-muted"><span className="font-semibold text-ink">Not included:</span> driver bata, toll, parking and state permit</p>
+    <p className="text-ink">Every fare covers the road to your destination and back.{permitInFare && " The state permit is in the fare."}</p>
+    <p className="text-muted"><span className="font-semibold text-ink">Not included:</span> {permitInFare ? "driver bata, toll and parking" : "driver bata, toll, parking and state permit"}</p>
   </div>
 );
 
@@ -41,7 +41,7 @@ const Extras = () => (
  * Nothing for local and airport trips. `compact` (the review page, where the fare breakdown says the rest) keeps the
  * map, the distance and the towns.
  */
-export function RouteCard({ journey: j, route, compact, className }: { journey: Journey; route: RoadRoute | null; compact?: boolean; className?: string }) {
+export function RouteCard({ journey: j, route, compact, permitInFare, className }: { journey: Journey; route: RoadRoute | null; compact?: boolean; permitInFare?: boolean; className?: string }) {
   if (!(j.tripType === "round_trip" || j.tripType === "one_way")) return null;
   if (!route) return <UnmeasuredRoute journey={j} compact={compact} className={className} />;
   const about = route.source === "table";
@@ -55,7 +55,7 @@ export function RouteCard({ journey: j, route, compact, className }: { journey: 
         </p>
         {route.minutes && <p className="mt-1 text-muted">{driveTime(route.minutes)} of driving, without stops</p>}
         {via.length > 0 && <p className="mt-1 text-muted">Via {list.format(via)}</p>}
-        {!compact && <Extras />}
+        {!compact && <Extras permitInFare={permitInFare} />}
         {!compact && about && <p className="mt-2 text-xs text-muted">{TABLE_DISTANCE_NOTE}</p>}
         <GoogleMapsLink journey={j} />
       </div>

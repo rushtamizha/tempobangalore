@@ -15,7 +15,8 @@ export async function queueStatusEmail(bookingId: string, status: string, note: 
   const { data: b } = await db.from("bookings")
     .select("id, reference, guest_name, contact_email, start_at, model:vehicle_models(name)")
     .eq("id", bookingId).single();
-  if (!b) return;
+  // No email on the booking (it's optional on the website and in New booking): there is no one to write to.
+  if (!b || !b.contact_email) return;
   const { data: ev } = await db.from("booking_events").select("id").eq("booking_id", bookingId).order("id", { ascending: false }).limit(1).single();
   const { site } = await getSettings();
   const mail = bookingStatusEmail({

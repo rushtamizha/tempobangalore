@@ -196,7 +196,7 @@ export function HeroBooking({ airports, booking, categories, models }: {
                       </div>
                     )}
                   </Field>
-                  <Field label="Email" error={errors.email?.message} valid={ok("email")} required className="sm:col-span-2 lg:col-span-1">
+                  <Field label="Email (optional)" error={errors.email?.message} valid={ok("email")} className="sm:col-span-2 lg:col-span-1">
                     {(a) => <Input {...a} {...register("email")} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" />}
                   </Field>
                 </div>

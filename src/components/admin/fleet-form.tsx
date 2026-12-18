@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- Cloudinary and site photos, sized in the URL */
 
 import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/checkbox";
@@ -12,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { cn, formatINR } from "@/lib/utils";
 import { saveFleetVehicleAction } from "@/modules/admin/fleet-actions";
 import { MAX_FLEET_PHOTOS, VIEWS } from "@/modules/admin/fleet-schema";
+import { airportRangeLabel } from "@/modules/fares/engine";
 import { Block, hasValues, NumField, priced, Trip, type Num } from "./crm/price-fields";
 import { useCrmForm, type Msg } from "./crm/use-crm-form";
 import { TagsInput } from "./fields";
@@ -21,13 +23,14 @@ import { ActionBar, focusField, FormRow, Panel, SaveStatus } from "./ui";
 export type FleetPhoto = { id: string | null; url: string; width: number; height: number; view: (typeof VIEWS)[number]; alt: string };
 export type FleetPlate = { id: string | null; registration_no: string; status: "active" | "maintenance" | "retired"; usedOnTrips?: boolean };
 export type FleetLocal = { id: string | null; hours: Num; km: Num; price: Num; extra_km_rate: Num; extra_hour_rate: Num };
-export type FleetAirport = { airport_id: string; pickup_id: string | null; pickup: Num; drop_id: string | null; drop: Num; included_km: Num; extra_km_rate: Num };
+/** One km range of this vehicle's airport transfer price, read only here: the Airport prices table sets them. */
+export type FleetAirportPrice = { airport: string; km: number; price: number };
 export interface FleetValue {
   name: string; page_heading: string; category_id: string; seats: Num; availability: "available" | "enquiry_only" | "hidden"; is_ac: boolean; is_luxury: boolean;
   seating_layout: string; description: string; amenities: string[]; inclusions: string[]; exclusions: string[];
   photos: FleetPhoto[]; plates: FleetPlate[]; tax_percent: Num;
   round_trip: { id: string | null; per_km: Num; min_km_per_day: Num; driver_allowance_per_day: Num; night_allowance: Num };
-  local: FleetLocal[]; airports: FleetAirport[];
+  local: FleetLocal[];
 }
 
 const AVAILABILITY = [{ value: "available", label: "Available to book" }, { value: "enquiry_only", label: "Enquiry only" }, { value: "hidden", label: "Hidden from the website" }];
@@ -36,6 +39,16 @@ const STATUS = [{ value: "active", label: "Active" }, { value: "maintenance", la
 const thumb = (url: string) => url.replace("/upload/f_auto,q_auto/", "/upload/f_auto,q_auto,c_fill,w_480,h_360/");
 
 /** What customers would pay for a known trip with the rate as typed, so the owner can check it before saving. */
+/** "Up to 100 km ₹1,000 · 100 to 200 km ₹2,000", per airport when there is more than one. */
+function airportSummary(prices: FleetAirportPrice[]) {
+  const airports = [...new Set(prices.map((p) => p.airport))];
+  return airports.map((code) => {
+    const rows = prices.filter((p) => p.airport === code).sort((a, b) => (a.km || Infinity) - (b.km || Infinity));
+    const text = rows.map((r, i) => `${airportRangeLabel(r.km, i ? rows[i - 1]!.km : null)} ${formatINR(r.price)}`).join(" · ");
+    return airports.length > 1 ? `${code}: ${text}` : text;
+  }).join(". ");
+}
+
 function outstationExample({ per_km, min_km_per_day }: FleetValue["round_trip"]) {
   const [km, days] = [341, 2];
   const byMinimum = (min_km_per_day ?? 0) * days > km * 2;
@@ -47,9 +60,9 @@ function outstationExample({ per_km, min_km_per_day }: FleetValue["round_trip"])
  * A vehicle type on the website in one form: details, photos, our own number plates and the prices for every kind
  * of trip. One Save for everything.
  */
-export function FleetForm({ id, slug, initial, categories, packages, canUpload }: {
+export function FleetForm({ id, slug, initial, categories, airportPrices, packages, canUpload }: {
   id: string | null; slug: string | null; initial: FleetValue; categories: { id: string; name: string }[];
-  airports: { id: string; code: string; name: string }[]; packages: { label: string; hours: number; km: number }[]; canUpload: boolean;
+  airportPrices: FleetAirportPrice[]; packages: { label: string; hours: number; km: number }[]; canUpload: boolean;
 }) {
   const f = useCrmForm(initial, "fv");
   const { v, set, errors: e, msg, fid } = f;
@@ -145,7 +158,7 @@ export function FleetForm({ id, slug, initial, categories, packages, canUpload }
                   </div>
                   <div className="mt-3 space-y-1 text-xs text-muted">
                     {priced(v.round_trip.per_km) && <p className="font-medium text-ink/80">{outstationExample(v.round_trip)}</p>}
-                    <p>Driver bata and night allowance are listed for customers as extra, with toll, parking and state permit. They are not added to the fare.</p>
+                    <p>Driver bata, night allowance, toll and parking are listed for customers as extra. They are not added to the fare. A trip into a state listed under State permits has that permit added.</p>
                   </div>
                 </Trip>
               </Block>
@@ -181,6 +194,13 @@ export function FleetForm({ id, slug, initial, categories, packages, canUpload }
                     </div>
                   </div>
                 </Trip>
+              </Block>
+
+              <Block title="Airport transfers" help="Priced by km range, from the road between the airport and the customer's place. Every vehicle's ranges and prices are set in one table.">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface/60 p-3">
+                  <p className="min-w-0 flex-1 basis-56 text-xs text-ink/80">{airportPrices.length ? airportSummary(airportPrices) : "No airport prices yet. Customers get a quote from the team."}</p>
+                  <Button asChild variant="outline" size="sm" className="bg-white"><Link href="/admin/airport-pricing">{airportPrices.length ? "Change airport prices" : "Set airport prices"}</Link></Button>
+                </div>
               </Block>
             </div>
           </section>

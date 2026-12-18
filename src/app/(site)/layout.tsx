@@ -1,8 +1,10 @@
 import { Navbar, TopBar } from "@/components/site/navbar";
 import { MobileNav } from "@/components/site/mobile-nav";
 import { SmoothScroll } from "@/components/site/smooth-scroll";
+import { ContactClickTracker } from "@/components/site/contact-click-tracker";
 import { Footer } from "@/components/site/footer";
 import { getFleet, getNavigation, getServices, getSettings } from "@/modules/content/queries";
+import { getSiteLinks } from "@/modules/content/site-pages-server";
 import { heroFolderImages } from "@/lib/hero-images";
 import imageLoader from "@/lib/image-loader";
 import { localBusinessJsonLd, JsonLd } from "@/modules/cms/seo";
@@ -16,7 +18,7 @@ function heroBackground(src: string) {
 }
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [{ site }, nav, fleet, services] = await Promise.all([getSettings(), getNavigation(), getFleet(), getServices()]);
+  const [{ site }, nav, fleet, services, pageLinks] = await Promise.all([getSettings(), getNavigation(), getFleet(), getServices(), getSiteLinks()]);
   return (
     <div
       className="flex min-h-dvh flex-col pb-safe-nav"
@@ -27,11 +29,12 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         Skip to content
       </a>
       <TopBar site={site} />
-      <Navbar site={site} links={nav.filter((l) => l.location === "header")} fleet={fleet} services={services} />
+      <Navbar site={site} links={nav.filter((l) => l.location === "header")} fleet={fleet} services={services} pageLinks={pageLinks} />
       <main id="main" className="flex-1">{children}</main>
-      <Footer site={site} links={nav.filter((l) => l.location !== "header")} services={services} categories={fleet.categories} />
+      <Footer site={site} links={nav.filter((l) => l.location !== "header")} services={services} categories={fleet.categories} pageLinks={pageLinks} />
       <MobileNav />
       <SmoothScroll />
+      <ContactClickTracker />
       <JsonLd data={localBusinessJsonLd(site)} />
     </div>
   );

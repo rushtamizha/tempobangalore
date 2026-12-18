@@ -15,6 +15,13 @@ import { LinkButton } from "@/components/ui/pending-buttons";
 import { breadcrumbJsonLd, faqJsonLd, JsonLd, pageMetadata, siteMetadata } from "@/modules/cms/seo";
 import { getAirports, getContextPage, getFleet, getPricing, getSettings } from "@/modules/content/queries";
 import { vehicleCover } from "@/modules/fares/engine";
+import { permitStates } from "@/modules/fares/engine";
+import { andList } from "@/lib/utils";
+
+/** What outstation trips leave out, with the states whose permit is already in the fare. */
+const permitNote = (states: string[]) => states.length
+  ? `On outstation trips, driver bata, toll and parking are extra. The ${andList(states)} permit is in the fare, and any other state permit is extra.`
+  : "On outstation trips, driver bata, toll, parking and state permit are extra.";
 
 export const revalidate = 3600;
 
@@ -115,7 +122,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ slug: 
                 <LinkButton href="/book" size="lg" className="w-full">Book this vehicle <ArrowRight aria-hidden /></LinkButton>
                 <Button asChild size="lg" variant="outline" className="w-full"><a href={`tel:${phone}`} aria-label={`Call ${site.phone}`}><Phone aria-hidden /> Call now</a></Button>
               </div>
-              <p className="flex items-start gap-1.5 text-xs text-muted"><ShieldCheck className="mt-px size-3.5 shrink-0 text-emerald-600" aria-hidden />No advance payment to request. On outstation trips, driver bata, toll, parking and state permit are extra.</p>
+              <p className="flex items-start gap-1.5 text-xs text-muted"><ShieldCheck className="mt-px size-3.5 shrink-0 text-emerald-600" aria-hidden />No advance payment to request. {permitNote(permitStates(pricing.permits, model.id))}</p>
             </div>
           </div>
         </div>

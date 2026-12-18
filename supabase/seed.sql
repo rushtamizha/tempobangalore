@@ -132,7 +132,7 @@ insert into homepage_sections (key, is_enabled, sort_order, heading, subheading,
 ]}'),
 ('testimonials', true, 5, 'What our travellers say', null, null, null, 8, '{}'),
 ('google_reviews', false, 6, 'Read our reviews on Google', null, 'See reviews', null, 1, '{}'),
-('partners', false, 7, 'Trusted by teams across Bangalore', null, null, null, 12, '{}'),
+('partners', false, 7, 'Our clients', null, null, null, 12, '{}'),
 ('faqs', true, 8, 'Frequently asked questions', null, null, null, 8, '{}'),
 ('seo_directory', true, 9, 'Popular routes & services', null, null, null, 8, '{"types": ["route", "vehicle_category", "vehicle", "location", "service"]}'),
 ('contact_cta', false, 11, 'Planning a group trip?', 'Tell us where you are going and we will suggest the right vehicle.', 'Start booking', '/book', 1, '{}');

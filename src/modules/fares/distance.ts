@@ -92,3 +92,13 @@ export async function roadRoute(from: Place, to: Place): Promise<RoadRoute | nul
   const google = await askGoogle(toParam(from), toParam(to)).catch(() => null);
   return google && (google.line || !table) ? { ...google, source: "google", stops: [] } : table;
 }
+
+/**
+ * The road between the airport and a customer's place, for an airport transfer priced by km range. Google only: the
+ * built-in table measures from the city centre, which is far from the airport. Null when Google can't measure it.
+ */
+export async function airportRoad(from: Place, to: Place): Promise<RoadRoute | null> {
+  if (!env.GOOGLE_MAPS_SERVER_KEY) return null;
+  const google = await askGoogle(toParam(from), toParam(to)).catch(() => null);
+  return google && { ...google, source: "google", stops: [] };
+}

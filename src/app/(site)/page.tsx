@@ -10,6 +10,7 @@ import { JsonLd, faqJsonLd, siteMetadata, websiteJsonLd } from "@/modules/cms/se
 import {
   getAirports, getFleet, getGlobalFaqs, getHomeSections, getPageLinks, getPartners, getPricing, getServices, getSettings, getTestimonials,
 } from "@/modules/content/queries";
+import { homeSections } from "@/modules/content/home-sections";
 
 export const revalidate = 3600;
 
@@ -26,7 +27,8 @@ export default async function HomePage() {
     getTestimonials(), getPartners(), getPageLinks(),
   ]);
 
-  const enabled = sections.filter((s) => s.is_enabled).sort((a, b) => a.sort_order - b.sort_order);
+  // Published client logos always show (Admin → Marketing → Partners / Client Logos).
+  const enabled = homeSections(sections, partners.length > 0);
   const hasHero = enabled.some((s) => s.key === "hero");
   const faqSection = enabled.find((s) => s.key === "faqs");
 

@@ -25,7 +25,8 @@ export default async function QuotationPage({ params, searchParams }: { params: 
   if (!isNew && !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = serviceClient();
   const [{ data: q }, { data: models }, airports, { booking: bookingSettings }, billing] = await Promise.all([
-    isNew ? Promise.resolve({ data: null }) : db.from("quotations").select("*").eq("id", id).maybeSingle(),
+    // quotations.booking_id names the booking it sits on (bookings.quotation_id points back), hence the named link.
+    isNew ? Promise.resolve({ data: null }) : db.from("quotations").select("*, booking:bookings!quotations_booking_id_fkey(id, reference, status)").eq("id", id).maybeSingle(),
     db.from("vehicle_models").select("id, name, seats").order("sort_order"),
     getAirports().catch(() => []),
     getSettings(),
@@ -88,7 +89,7 @@ export default async function QuotationPage({ params, searchParams }: { params: 
           <QuotationForm key={initial.enquiryId ?? (manual === "1" ? "manual" : "blank")} id={q?.id ?? null} initial={initial} locked={locked} models={models ?? []} airports={airports} packages={bookingSettings.localPackages}
             gst={{ registered: billing.gstRegistered, rate: billing.gstRegistered ? billing.gstRate : 0 }} canSaveTerms={can(admin.role, "system")} />
         </div>
-        {q && <div className="min-w-0"><QuotationActions id={q.id} status={q.status} bookingId={q.booking_id} number={q.number} canDeleteAccepted={can(admin.role, "system")} /></div>}
+        {q && <div className="min-w-0"><QuotationActions id={q.id} status={q.status} booking={q.booking ?? null} number={q.number} canDeleteAccepted={can(admin.role, "system")} /></div>}
       </div>
     </div>
   );

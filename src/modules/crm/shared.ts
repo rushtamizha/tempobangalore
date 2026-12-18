@@ -14,7 +14,7 @@ export const serviceOptions = (current?: string) =>
  * What an outstation price leaves out, as on the website. A new outstation quotation starts with it as a note for the
  * customer, and staff change it when their price covers more.
  */
-export const OUTSTATION_NOTE = "Driver bata, toll, parking and state permit are not included.";
+export const OUTSTATION_NOTE = "Driver bata, toll, parking and state permit are not included, unless listed above.";
 export const quotationNote = (service: string | null | undefined) => (service === "round_trip" || service === "one_way" ? OUTSTATION_NOTE : "");
 
 // A booking waiting for the customer's go-ahead is "Quoted" in the team's words.

@@ -47,15 +47,6 @@ const localPackage = z.object({
   if (!r.km) ctx.addIssue({ code: "custom", path: ["km"], message: "Add the km" });
   if (!r.price) ctx.addIssue({ code: "custom", path: ["price"], message: "Add the price" });
 });
-const airport = z.object({
-  airport_id: id, pickup_id: id.nullable(), pickup: money, drop_id: id.nullable(), drop: money, included_km: whole(2000), extra_km_rate: money,
-}).strict().superRefine((r, ctx) => {
-  if (r.pickup === 0) ctx.addIssue({ code: "custom", path: ["pickup"], message: "Add the price, or leave it blank" });
-  if (r.drop === 0) ctx.addIssue({ code: "custom", path: ["drop"], message: "Add the price, or leave it blank" });
-  if (r.pickup === null && r.drop === null && typed(r.included_km, r.extra_km_rate))
-    ctx.addIssue({ code: "custom", path: ["pickup"], message: "Add a pickup or drop price, or clear this airport" });
-});
-
 export const fleetSchema = z.object({
   id: id.nullable(),
   name: z.string().trim().min(2, "Add the vehicle name").max(80, "Too long"),
@@ -75,7 +66,6 @@ export const fleetSchema = z.object({
   tax_percent: z.coerce.number().min(0, "Can't be negative").max(40, "Up to 40").nullable(),
   round_trip: roundTrip,
   local: z.array(localPackage).max(12, "Up to 12 packages"),
-  airports: z.array(airport).max(20),
 }).strict().superRefine((v, ctx) => {
   const plates = new Set<string>();
   v.plates.forEach((x, i) => {
@@ -94,19 +84,28 @@ export const fleetSchema = z.object({
 
 export type FleetInput = z.infer<typeof fleetSchema>;
 
-/** One airport's transfer prices for every vehicle, from the Airport pricing table. Blank prices switch a row off. */
+/** The most km ranges an airport's price table can have. */
+export const MAX_AIRPORT_RANGES = 12;
+
+/**
+ * One airport's km ranges and every vehicle's price for each, from the Airport prices table. A blank price means the
+ * vehicle isn't offered for that range. A range left without km and without prices is dropped.
+ */
 export const airportPricesSchema = z.object({
   airport_id: id,
   tax_percent: z.coerce.number().min(0, "Can't be negative").max(40, "Up to 40").nullable(),
-  rows: z.array(z.object({
-    model_id: id, pickup_id: id.nullable(), pickup: money, drop_id: id.nullable(), drop: money, included_km: whole(2000), extra_km_rate: money,
-  }).strict().superRefine((r, ctx) => {
-    if (r.pickup === 0) ctx.addIssue({ code: "custom", path: ["pickup"], message: "Add the price, or leave it blank" });
-    if (r.drop === 0) ctx.addIssue({ code: "custom", path: ["drop"], message: "Add the price, or leave it blank" });
-    if (r.pickup === null && r.drop === null && typed(r.included_km, r.extra_km_rate))
-      ctx.addIssue({ code: "custom", path: ["pickup"], message: "Add a price, or clear this row" });
-  })).max(100),
-}).strict();
+  ranges: z.array(z.coerce.number().int("Whole km only").min(1, "At least 1 km").max(2000, "Up to 2,000 km").nullable()).max(MAX_AIRPORT_RANGES),
+  rows: z.array(z.object({ model_id: id, prices: z.array(money).max(MAX_AIRPORT_RANGES) }).strict()).max(100),
+}).strict().superRefine((v, ctx) => {
+  v.ranges.forEach((km, c) => {
+    const priced = v.rows.some((r) => r.prices[c] != null);
+    if (km == null && priced) ctx.addIssue({ code: "custom", path: ["ranges", c], message: "Add the km" });
+    if (km != null && v.ranges.indexOf(km) !== c) ctx.addIssue({ code: "custom", path: ["ranges", c], message: "This range is already there" });
+  });
+  v.rows.forEach((r, i) => r.prices.forEach((price, c) => {
+    if (price === 0) ctx.addIssue({ code: "custom", path: ["rows", i, "prices", c], message: "Add the price, or leave it blank" });
+  }));
+});
 
 /** "8 hrs / 80 km", the label the website shows for a local package. */
 export const packageLabel = (hours: number, km: number) => `${hours} hrs / ${km} km`;

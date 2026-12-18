@@ -9,6 +9,7 @@ import { can } from "@/modules/auth/permissions";
 import { audit } from "@/modules/admin/audit";
 import { purgeBooking } from "@/modules/admin/purge";
 import { processOutbox } from "@/modules/email/outbox";
+import { alertStaffBooking } from "@/modules/telegram/alerts";
 import { SERVICE_TYPES, type TripForm } from "../shared";
 import { createStaffBooking, normalisePhone } from "../server/bookings";
 import { dbError, fail, invalid, refreshBooking, type Result } from "../server/common";
@@ -247,6 +248,8 @@ export async function createBookingAction(raw: unknown): Promise<Result> {
   try {
     const b = await createStaffBooking({ ...p.data, serviceType: p.data.serviceType as never, trip: p.data.trip as TripForm, enquiryId: p.data.enquiryId ?? null }, admin);
     await audit(admin, "create", "bookings", b.id, { reference: b.reference, source: p.data.source, test: p.data.isTest });
+    // Everyone connected in Admin → Telegram alerts hears about it, as with a booking request from the website.
+    after(() => alertStaffBooking(b.id, admin.name));
     return { ok: true, id: b.id };
   } catch (e) {
     console.error(e);

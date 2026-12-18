@@ -5,15 +5,15 @@ import { ReviewsBand } from "@/components/home/reviews";
 import { CtaBand } from "@/components/home/simple-sections";
 import { SmartImage } from "@/components/site/smart-image";
 import { SectionHeading } from "@/components/ui/misc";
-import { BRAND_BYLINE } from "@/lib/brand";
 import { cancellationRule, seatSpan, seatsText } from "@/modules/content/policy";
 import { getFleet, getSettings, getTestimonials } from "@/modules/content/queries";
+import { getSitePage } from "@/modules/content/site-pages-server";
 import { Destinations } from "./destinations-map";
 import { InfoHero, type Fact } from "./parts";
 import { VisitUs } from "./visit-us";
 
 export async function About() {
-  const [{ site }, { categories, models }, testimonials] = await Promise.all([getSettings(), getFleet(), getTestimonials()]);
+  const [{ site }, { categories, models }, testimonials, text] = await Promise.all([getSettings(), getFleet(), getTestimonials(), getSitePage("about")]);
   const seats = seatSpan(categories, models);
   const rule = cancellationRule(site.cancellationTerms);
   const rating = site.googleRating;
@@ -33,8 +33,8 @@ export async function About() {
   return (
     <>
       <InfoHero
-        path="/about" name="About Us" eyebrow="About us" title="Tempo Travellers, Urbanias and buses with a driver"
-        lead={`${site.name} ${BRAND_BYLINE} rents group vehicles from Bengaluru for outstation trips, weddings, company travel and airport transfers.`}
+        path="/about" name={text.name} eyebrow="About us" title={text.heading}
+        lead={text.summary}
         facts={facts}
       />
 

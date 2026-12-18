@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { BlogPostView } from "@/components/blog/post-view";
 import { CmsPageView } from "@/components/cms/page-view";
-import { SITE_PAGES } from "@/components/info/registry";
+import { SitePage } from "@/components/info/site-page";
 import { ATTACHED_PAGE_TYPES, pageMetadata, pagePath, siteMetadata } from "@/modules/cms/seo";
 import { previewToken } from "@/modules/cms/preview";
 import type { CmsPage } from "@/modules/content/types";
+import { fillTokens, tokenValues } from "@/modules/content/page-blocks";
+import { getSitePageView } from "@/modules/content/site-pages-server";
+import { SITE_PAGE_SLUGS } from "@/modules/content/site-pages";
 import {
   getAirports, getAllPublishedPaths, getFleet, getPageLinks, getPreviewPage, getPricing, getPublishedPage, getRedirect, getServices, getSettings,
 } from "@/modules/content/queries";
@@ -18,7 +21,7 @@ type Props = { params: Promise<{ slug: string[] }> };
 export async function generateStaticParams() {
   const paths = await getAllPublishedPaths();
   const published = paths.filter((p) => !ATTACHED_PAGE_TYPES.includes(p.type)).map((p) => p.slug);
-  return [...new Set([...published, ...Object.keys(SITE_PAGES)])].map((slug) => ({ slug: slug.split("/") }));
+  return [...new Set([...published, ...SITE_PAGE_SLUGS])].map((slug) => ({ slug: slug.split("/") }));
 }
 
 /**
@@ -47,8 +50,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const r = await load(slug);
   if (r) return pageMetadata(r.page, { preview: r.preview });
-  const own = SITE_PAGES[slug.join("/")];
-  return own ? siteMetadata({ title: own.title, description: own.description, path: `/${slug.join("/")}` }) : {};
+  const path = slug.join("/").toLowerCase();
+  // About Us, the policies and added pages: the title and description saved in Admin → Content → Company & policy pages.
+  const view = await getSitePageView(path);
+  if (!view) return {};
+  const { site } = await getSettings();
+  const plain = (s: string) => fillTokens(s, tokenValues(site), { links: false });
+  return siteMetadata({ title: plain(view.text.seoTitle), description: plain(view.text.seoDescription), path: `/${path}` });
 }
 
 export default async function CmsCatchAll({ params }: Props) {
@@ -57,9 +65,9 @@ export default async function CmsCatchAll({ params }: Props) {
   if (!r) {
     const rd = await getRedirect(`/${slug.join("/")}`);
     if (rd) (rd.permanent ? permanentRedirect : redirect)(rd.to_path);
-    const own = SITE_PAGES[slug.join("/")];
-    if (!own) notFound();
-    return <own.Page />;
+    const view = await getSitePageView(slug.join("/").toLowerCase());
+    if (!view) notFound();
+    return <SitePage view={view} />;
   }
   // Blog posts sit at the top level too, at /<slug>.
   if (r.page.type === "blog") return <BlogPostView page={r.page} preview={r.preview} />;

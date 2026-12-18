@@ -232,7 +232,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "code", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "airport-pricing", table: "airport_fares", title: "Airport pricing", singular: "Airport fare", description: "Saved airport transfer prices. The website no longer uses them: airport trips are priced by quotation.", group: "Pricing",
+    key: "airport-pricing", table: "airport_fares", title: "Airport prices", singular: "Airport fare", description: "Airport pickup and drop prices by km range, for every vehicle.", group: "Fleet",
     fields: [
       { name: "model_id", label: "Vehicle", type: "relation", relation: MODEL, required: true },
       { name: "airport_id", label: "Airport", type: "relation", relation: { table: "airports", label: "name" }, required: true },
@@ -264,7 +264,7 @@ export const RESOURCES: ResourceDef[] = [
     defaultSort: { column: "destination", ascending: true }, tags: PRICING, canDelete: true,
   },
   {
-    key: "permits", table: "permit_charges", title: "Interstate Permits", singular: "Permit", description: "Permit amounts for trips into other states. Customers see them listed as extra.", group: "Pricing",
+    key: "permits", table: "permit_charges", title: "State permits", singular: "Permit", description: "The permit added to the fare of a trip that ends in another state.", group: "Fleet",
     fields: [
       { name: "state_name", label: "State", type: "text", required: true },
       { name: "model_id", label: "Vehicle (optional)", type: "relation", relation: MODEL, help: "Empty = all vehicles" },

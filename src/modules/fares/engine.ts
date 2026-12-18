@@ -4,6 +4,7 @@
 
 import type { Journey } from "@/modules/bookings/schemas";
 import { parseLocalPackageKey } from "@/modules/bookings/schemas";
+import { INDIAN_STATES } from "./states";
 
 export type Money = number;
 
@@ -48,6 +49,11 @@ export interface LocalPackage extends Effective {
   tax_percent: number;
 }
 
+/**
+ * One km range of a vehicle's airport transfer price: `price` covers a trip of up to `included_km` km by road between
+ * the airport and the customer's place. A vehicle has a row per range. A row with no km (0) is one price for any
+ * distance. `extra_km_rate` prices the km past the last range; without it a longer trip gets a quote.
+ */
 export interface AirportFare extends Effective {
   model_id: string;
   airport_code: string;
@@ -134,6 +140,8 @@ export interface PricedFare {
   extraHourRate: Money | null;
   /** The road to the destination, one way. Outstation trips only. */
   distanceKm: number | null;
+  /** The road between the airport and the customer's place, for an airport transfer priced by km range. */
+  airportKm?: number | null;
   inclusions: string[];
   exclusions: string[];
   notes: string[];
@@ -212,9 +220,51 @@ export function findRoute(routes: RouteFare[], modelId: string, destinationLabel
   return pickEffective(candidates, onDate);
 }
 
-function findPermit(permits: PermitCharge[], modelId: string, destinationLabel: string) {
-  const matches = permits.filter((p) => p.is_active && matchesPlace(destinationLabel, p.keywords));
+/**
+ * The permit for the state a trip ends in. A destination that names its state goes by that name alone, so
+ * "Hosur Road, Bengaluru, Karnataka" isn't taken for Hosur in Tamil Nadu. Otherwise one of the state's places decides.
+ */
+export function findPermit(permits: PermitCharge[], modelId: string, destinationLabel: string) {
+  const live = permits.filter((p) => p.is_active && p.amount > 0);
+  const named = INDIAN_STATES.filter((s) => matchesPlace(destinationLabel, [s])).map(normalise);
+  const matches = named.length
+    ? live.filter((p) => named.includes(normalise(p.state_name)))
+    : live.filter((p) => matchesPlace(destinationLabel, [p.state_name, ...(p.keywords ?? [])]));
   return matches.find((p) => p.model_id === modelId) ?? matches.find((p) => p.model_id === null);
+}
+
+/** The states whose permit goes in a fare, for the pages that explain fares. A vehicle's own permits count for it. */
+export function permitStates(permits: PermitCharge[], modelId?: string) {
+  return [...new Set(permits.filter((p) => p.is_active && p.amount > 0 && (p.model_id === null || p.model_id === modelId)).map((p) => p.state_name))].sort();
+}
+
+/** Whether a fare has the state permit in it. */
+export const hasPermitLine = (fare: FareResult | null | undefined) => fare?.kind === "priced" && fare.lines.some((l) => /permit/i.test(l.label));
+
+/** How a km range reads: "Up to 100 km" for the first, "100 to 200 km" after it. A range of 0 km has no limit. */
+export function airportRangeLabel(km: number, previous: number | null) {
+  if (!km) return "Any distance";
+  return previous ? `${previous} to ${km} km` : `Up to ${km} km`;
+}
+
+/**
+ * The airport transfer price for a distance. Ranges are checked shortest first and the first that fits wins; a row
+ * with no km fits any distance. Past the last range the extra km are charged at its rate, if it has one.
+ */
+export function pickAirportRange(rows: AirportFare[], km: number | null): { fare: AirportFare; extraKm: number } | { reason: string } | null {
+  // One row per range: when two overlap, the later to take effect wins.
+  const byKm = new Map<number, AirportFare>();
+  for (const r of [...rows].sort((a, b) => a.effective_from.localeCompare(b.effective_from))) byKm.set(r.included_km > 0 ? r.included_km : 0, r);
+  const ranges = [...byKm.values()].sort((a, b) => (a.included_km || Infinity) - (b.included_km || Infinity));
+  if (!ranges.length) return null;
+  if (km == null) {
+    return ranges.length === 1 ? { fare: ranges[0]!, extraKm: 0 } : { reason: "We confirm the airport transfer price once we know how far your place is from the airport" };
+  }
+  const fits = ranges.find((r) => !r.included_km || km <= r.included_km);
+  if (fits) return { fare: fits, extraKm: 0 };
+  const last = ranges[ranges.length - 1]!;
+  if (last.extra_km_rate) return { fare: last, extraKm: km - last.included_km };
+  return { reason: `Trips over ${last.included_km} km from the airport are priced by our team` };
 }
 
 function selectDiscount(
@@ -267,15 +317,16 @@ const coveredItem = (label: string) => !/^base\s*fares?$/i.test(label.trim());
  * The "Not included" list of an outstation fare: driver bata, night allowance, toll, parking and state permit, with
  * the amounts we know, then anything else the vehicle or the site lists as extra.
  */
-function outstationExtras(rule: FareRule, permit: Money, base: string[]) {
+function outstationExtras(rule: FareRule, permitInFare: boolean, base: string[]) {
   const known: Record<string, string> = {
     bata: rule.driver_allowance_per_day > 0 ? `Driver bata (${rupee(rule.driver_allowance_per_day)} a day)` : "Driver bata",
     ...(rule.night_allowance > 0 ? { night: `Driver night allowance (${rupee(rule.night_allowance)} a night)` } : {}),
     toll: "Toll charges",
     parking: "Parking fees",
-    permit: permit > 0 ? `State permit (${rupee(permit)})` : "State permit",
+    ...(!permitInFare && { permit: "State permit" }),
   };
-  return [...Object.values(known), ...base.filter((x) => !known[tripExtra(x) ?? ""])];
+  // A permit already in the fare drops out of the vehicle's own extras too.
+  return [...Object.values(known), ...base.filter((x) => { const k = tripExtra(x); return !(k && (known[k] || (k === "permit" && permitInFare))); })];
 }
 
 /**
@@ -315,6 +366,7 @@ export function calculateFare(input: FareInput): FareResult {
   let extraKmRate: number | null = null;
   let extraHourRate: number | null = null;
   let distanceKm = input.distanceKm && input.distanceKm > 0 ? round(input.distanceKm) : null;
+  let airportKm: number | null = null;
 
   if (j.tripType === "round_trip" || j.tripType === "one_way") {
     // Outstation trips are charged per km for the road distance both ways: the vehicle has to come back to where it
@@ -358,9 +410,12 @@ export function calculateFare(input: FareInput): FareResult {
         lines.push({ label: "Driver night allowance", formula: `${rupee(rule.night_allowance)} × ${nights} night${nights > 1 ? "s" : ""}`, amount: round(rule.night_allowance * nights) });
       }
     } else {
-      const permit = route?.permit_charge || findPermit(pricing.permits, modelId, j.destination.label)?.amount || 0;
+      // A trip into a state we charge a permit for has it in the fare. A permit saved on a checked route comes first.
+      const state = findPermit(pricing.permits, modelId, j.destination.label);
+      const permit = route?.permit_charge ? { label: "State permit", amount: route.permit_charge } : state ? { label: `${state.state_name} permit`, amount: state.amount } : null;
+      if (permit) lines.push({ label: permit.label, formula: "For the vehicle to enter the state", amount: round(permit.amount) });
       inclusions = inclusions.filter((x) => !tripExtra(x));
-      exclusions = outstationExtras(rule, permit, exclusions);
+      exclusions = outstationExtras(rule, Boolean(permit), exclusions);
     }
   } else if (j.tripType === "local") {
     const { hours, km } = parseLocalPackageKey(j.packageKey);
@@ -377,19 +432,32 @@ export function calculateFare(input: FareInput): FareResult {
     extraHourRate = pkg.extra_hour_rate;
     notes.push(`Package includes ${pkg.hours} hours and ${pkg.km} km within Bangalore city limits.`);
   } else {
-    const fare = pickEffective(
-      pricing.airportFares.filter(
-        (f) => f.model_id === modelId && f.airport_code === j.airportCode && f.direction === j.direction,
-      ),
-      onDate,
-    );
-    if (!fare) return quote("We confirm airport transfer prices once we know your exact pickup or drop place");
+    // Priced by km range: the road between the airport and the customer's place picks the range.
+    airportKm = distanceKm;
+    distanceKm = null;
+    const live = pricing.airportFares.filter((f) => f.model_id === modelId && f.airport_code === j.airportCode && f.direction === j.direction
+      && f.price > 0 && f.is_active && f.effective_from <= onDate && (!f.effective_to || f.effective_to >= onDate));
+    const picked = pickAirportRange(live, airportKm);
+    if (!picked) return quote("Our team confirms the airport transfer price for this vehicle");
+    if ("reason" in picked) return quote(picked.reason);
+    const { fare, extraKm } = picked;
     refs.airportFareId = fare.id;
-    lines.push({ label: j.direction === "pickup" ? "Airport pickup transfer" : "Airport drop transfer", amount: fare.price });
+    const place = j.direction === "pickup" ? "drop" : "pickup";
+    lines.push({
+      label: j.direction === "pickup" ? "Airport pickup transfer" : "Airport drop transfer",
+      ...(airportKm != null && { formula: fare.included_km && !extraKm ? `${airportKm} km by road, the price for up to ${fare.included_km} km` : `${airportKm} km by road` }),
+      amount: fare.price,
+    });
+    if (extraKm > 0 && fare.extra_km_rate) {
+      lines.push({ label: "Extra km", formula: `${extraKm} km past ${fare.included_km} km, at ${rupee(fare.extra_km_rate)} a km`, amount: round(extraKm * fare.extra_km_rate) });
+    }
     taxPercent = fare.tax_percent;
     includedKm = fare.included_km || null;
     extraKmRate = fare.extra_km_rate;
-    if (fare.included_km) {
+    if (airportKm != null) {
+      notes.push(`The price covers the road between the airport and your ${place} place.`);
+      if (input.distanceNote) notes.push(input.distanceNote);
+    } else if (fare.included_km) {
       notes.push(`Includes up to ${fare.included_km} km.${fare.extra_km_rate ? ` Extra km at ${rupee(fare.extra_km_rate)}/km.` : ""}`);
     }
   }
@@ -429,6 +497,7 @@ export function calculateFare(input: FareInput): FareResult {
     extraKmRate,
     extraHourRate,
     distanceKm,
+    ...(airportKm != null && { airportKm }),
     inclusions: [...new Set(inclusions)].filter(coveredItem),
     exclusions: [...new Set(exclusions)].filter((e) => !inclusions.some((i) => i.toLowerCase() === e.toLowerCase())),
     notes,

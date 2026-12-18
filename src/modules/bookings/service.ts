@@ -6,8 +6,8 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { hashToken, safeEqual } from "@/lib/security/tokens";
 import { calculateFare, type DiscountRule, type FareResult } from "@/modules/fares/engine";
 import { TABLE_DISTANCE_NOTE } from "@/modules/fares/road-table";
-import { roadRoute, type RoadRoute } from "@/modules/fares/distance";
-import { getFleet, getPricing, getSettings, TAGS } from "@/modules/content/queries";
+import { airportRoad, roadRoute, type RoadRoute } from "@/modules/fares/distance";
+import { getAirports, getFleet, getPricing, getSettings, TAGS } from "@/modules/content/queries";
 import type { VehicleModel } from "@/modules/content/types";
 import { journeySchema, type Journey } from "./schemas";
 
@@ -55,9 +55,17 @@ const getDiscounts = unstable_cache(async (): Promise<DiscountRule[]> => {
   return (data ?? []).map((d) => ({ ...d, value: Number(d.value), max_discount: d.max_discount === null ? null : Number(d.max_discount), min_fare: Number(d.min_fare) }));
 }, ["discounts"], { tags: [TAGS.pricing], revalidate: 300 });
 
-/** The road an outstation trip takes. Null for local and airport trips, and for a trip whose distance isn't known. */
+/**
+ * The road a fare is worked out from: to the destination on an outstation trip, and between the airport and the
+ * customer's place on an airport transfer. Null for local trips, and for a trip whose distance isn't known.
+ */
 export async function resolveRoute(j: Journey): Promise<RoadRoute | null> {
-  return j.tripType === "round_trip" || j.tripType === "one_way" ? roadRoute(j.pickup, j.destination) : null;
+  if (j.tripType === "round_trip" || j.tripType === "one_way") return roadRoute(j.pickup, j.destination);
+  if (j.tripType !== "airport") return null;
+  const airport = (await getAirports()).find((a) => a.code === j.airportCode);
+  if (!airport) return null;
+  const at = { label: airport.name };
+  return j.direction === "pickup" ? airportRoad(at, j.location) : airportRoad(j.location, at);
 }
 
 /** Server-side fare for one model. The browser never supplies prices. */

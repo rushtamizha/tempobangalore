@@ -5,12 +5,14 @@ import { adminNav } from "@/components/admin/nav";
 import { FareBreakdown } from "@/components/booking/fare-breakdown";
 import { RouteCard } from "@/components/booking/route-card";
 import { FareExample } from "@/components/info/fare-example";
-import { SITE_PAGES } from "@/components/info/registry";
+import { TariffTable } from "@/components/cms/tariff-table";
+import { VehiclePricing } from "@/components/fleet/vehicle-pricing";
 import { footerColumns, Footer } from "@/components/site/footer";
 import type { Journey } from "@/modules/bookings/schemas";
 import { addressLine } from "@/modules/content/placeholders";
 import { cancellationRule, seatSpan, seatsText } from "@/modules/content/policy";
 import { COMPANY_LINKS, POLICY_LINKS } from "@/modules/content/site-links";
+import { isSitePageSlug } from "@/modules/content/site-pages";
 import type { Category, NavLink, Service, SiteSettings, VehicleModel } from "@/modules/content/types";
 import { tripPairs, type TripSource } from "@/modules/crm/documents/model";
 import { OUTSTATION_NOTE, quotationNote } from "@/modules/crm/shared";
@@ -36,7 +38,7 @@ const journey: Journey = { tripType: "round_trip", pickup: { label: "Koramangala
 describe("menus and footer", () => {
   it("has a page behind every company and policy link", () => {
     const own = ["/contact", "/blog"]; // these two have routes of their own
-    for (const { href } of [...COMPANY_LINKS, ...POLICY_LINKS]) expect(own.includes(href) || href.slice(1) in SITE_PAGES, href).toBe(true);
+    for (const { href } of [...COMPANY_LINKS, ...POLICY_LINKS]) expect(own.includes(href) || isSitePageSlug(href.slice(1)), href).toBe(true);
   });
 
   it("lists the vehicle types on the site now, and every company page and policy", () => {
@@ -172,5 +174,44 @@ describe("admin menu", () => {
     expect(shown.map((g) => g.group)).not.toContain("Pricing");
     expect(groups.flatMap((g) => g.items.map((i) => i.key)).filter((k) => ["fare-rules", "local-packages"].includes(k))).toEqual([]);
     expect(shown.find((g) => g.group === "Fleet")!.items[0]).toMatchObject({ label: "Our vehicles", href: "/admin/fleet" });
+  });
+
+  it("lists airport prices and state permits under Fleet", () => {
+    const fleet = adminNav("owner").find((g) => g.group === "Fleet")!.items.filter((i) => !i.hidden);
+    expect(fleet.map((i) => [i.label, i.href])).toEqual([
+      ["Our vehicles", "/admin/fleet"], ["Vehicle Categories", "/admin/categories"],
+      ["Airport prices", "/admin/airport-pricing"], ["State permits", "/admin/permits"],
+    ]);
+  });
+});
+
+describe("airport prices and state permits on the site", () => {
+  const range = (direction: "pickup" | "drop", included_km: number, price: number) => ({
+    id: `${direction}-${included_km}`, model_id: "m1", airport_code: "BLR", direction, price, included_km, extra_km_rate: null, tax_percent: 0,
+    effective_from: "2026-01-01", effective_to: null, is_active: true,
+  });
+  const priced: PricingData = {
+    ...pricing,
+    airportFares: [range("pickup", 200, 2000), range("pickup", 100, 1000), range("drop", 100, 1000), range("drop", 200, 2000)],
+    permits: [{ id: "tn", model_id: null, state_name: "Tamil Nadu", keywords: ["Chennai"], amount: 1500, is_active: true }],
+  };
+  const text = (html: string) => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  it("shows each km range once, nearest first, and says the permit is in the fare", () => {
+    const card = text(renderToStaticMarkup(h(VehiclePricing, { modelId: "m1", pricing: priced })));
+    expect(card).toMatch(/Up to 100 km ₹1,000 .*100 to 200 km ₹2,000/);
+    expect(card).not.toMatch(/Drop to|Pickup from/);
+    expect(card).toContain("Not in the fare, except the Tamil Nadu permit");
+  });
+
+  it("adds the permit to the worked example and to the tariff note", () => {
+    const example = text(renderToStaticMarkup(h(FareExample, { models: [model], pricing: priced })));
+    expect(example).toContain("Tamil Nadu permit ₹1,500");
+    expect(example).toContain("₹28,780"); // 341 km there and back at ₹40, and the permit
+    expect(example).toContain("Driver bata, toll and parking are paid on top.");
+    const table = text(renderToStaticMarkup(h(TariffTable, { models: [model], pricing: priced })));
+    expect(table).toContain("permits for states other than Tamil Nadu are extra");
+    const road = { ...tableRoute("Bengaluru", "Chennai")!, minutes: null, source: "table" as const, line: null };
+    expect(text(renderToStaticMarkup(h(RouteCard, { journey, route: road, permitInFare: true })))).toContain("Not included: driver bata, toll and parking");
   });
 });

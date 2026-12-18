@@ -104,31 +104,43 @@ export function QuotationForm({ id, initial, locked, models, airports, packages,
   );
 }
 
-/** Send it, record the customer's answer, turn a yes into a booking, or delete it (an accepted one: the owner only). */
-export function QuotationActions({ id, status, bookingId, number = null, canDeleteAccepted = false }: {
-  id: string; status: string; bookingId: string | null; number?: string | null; canDeleteAccepted?: boolean;
+/** The booking a quotation sits on, if it has one. */
+export interface QuotationBooking { id: string; reference: string; status: string }
+
+/** Where the quotation stands on the Bookings list, in one line above the button that opens the booking. */
+function bookingNote(status: string, b: QuotationBooking) {
+  if (status === "accepted") return `The customer said yes. It belongs to booking ${b.reference} now.`;
+  if (b.status === "pending_confirmation") {
+    return `On the Bookings list under Quoted as ${b.reference}. When the customer says yes, confirm the booking there and this quotation turns Accepted. If they say no, decline the request there.`;
+  }
+  return `Linked to booking ${b.reference}.`;
+}
+
+/** Send it, follow its booking under Quoted, record a no, or delete it (an accepted one: the owner only). */
+export function QuotationActions({ id, status, booking, number = null, canDeleteAccepted = false }: {
+  id: string; status: string; booking: QuotationBooking | null; number?: string | null; canDeleteAccepted?: boolean;
 }) {
   const act = useCrmAction();
-  const [confirmNow, setConfirmNow] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const closed = status === "rejected" || status === "expired";
   return (
     <Panel title="Send and follow up" bodyClassName="space-y-3">
       <ShareMenu type="quotation" id={id} />
       {status === "draft" && <p className="text-xs text-muted">Not sent yet, or changed since it was last sent. Sending it marks it Sent.</p>}
-      {bookingId ? (
+      {booking ? (
         <div className="space-y-2.5 border-t border-line pt-3">
-          <p className="text-sm text-ink/85">
-            {status === "accepted" ? "The customer said yes. It belongs to the booking now." : "Sent from a booking. It turns Accepted when the booking is confirmed, and Rejected if the request is declined."}
-          </p>
-          <Button asChild size="sm"><Link href={`/admin/bookings/${bookingId}`}>Open the booking</Link></Button>
+          <p className="text-sm text-ink/85">{bookingNote(status, booking)}</p>
+          <Button asChild size="sm"><Link href={`/admin/bookings/${booking.id}`}>Open the booking</Link></Button>
         </div>
       ) : status !== "accepted" && (
         <div className="space-y-3 border-t border-line pt-3">
-          <p className="text-sm font-semibold">Customer said yes?</p>
-          <Checkbox checked={confirmNow} onCheckedChange={setConfirmNow} label="Mark the booking as confirmed" />
+          <p className="text-sm text-ink/85">
+            {closed
+              ? "The customer said no, or it ran out. Reopen it if they come back."
+              : "Not on the Bookings list yet. Add it to put the trip under Quoted, then confirm the booking there when the customer says yes."}
+          </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" loading={act.pending} onClick={() => act.run(() => convertQuotationAction({ id, confirm: confirmNow }), "Booking created", (r) => act.router.push(`/admin/bookings/${r.id}`))}>Make the booking</Button>
+            {!closed && <Button size="sm" loading={act.pending} onClick={() => act.run(() => convertQuotationAction({ id }), "Added under Quoted", (r) => act.router.push(`/admin/bookings/${r.id}`))}>Add to bookings</Button>}
             {!closed && <Button size="sm" variant="outline" loading={act.pending} onClick={() => act.run(() => setQuotationStatusAction({ id, status: "rejected" }), "Marked as rejected")}>Customer said no</Button>}
             {closed && <Button size="sm" variant="outline" loading={act.pending} onClick={() => act.run(() => setQuotationStatusAction({ id, status: "sent" }), "Reopened")}>Reopen</Button>}
           </div>

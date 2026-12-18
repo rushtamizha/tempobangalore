@@ -98,7 +98,7 @@ export function DetailsForm({ journey, categories, models, defaultClass }: {
               </div>
             )}
           </Field>
-          <Field label="Email" error={errors.email?.message} valid={ok("email")} required className="sm:col-span-2">
+          <Field label="Email (optional)" error={errors.email?.message} valid={ok("email")} className="sm:col-span-2">
             {(a) => <Input {...a} {...register("email")} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" />}
           </Field>
           <Field label="Notes (optional)" error={errors.notes?.message} className="sm:col-span-2">

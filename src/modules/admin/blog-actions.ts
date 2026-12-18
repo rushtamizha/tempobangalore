@@ -6,20 +6,13 @@ import { serviceClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/modules/auth/guard";
 import { blocksSchema, blocksToHtml, cleanBlocks, type VehicleNames } from "@/modules/cms/blog-blocks";
 import { textExcerpt } from "@/modules/cms/blog-html";
+import { reservedReason } from "@/modules/content/reserved-paths";
+import { readSitePages, SITE_PAGES_KEY } from "@/modules/content/site-pages";
 import { audit } from "./audit";
 import { parseJsonLd } from "./json-ld";
 import { deleteUnusedImages, imagesIn } from "./media-cleanup";
 import { revalidateContent } from "./revalidate";
 
-/**
- * Posts sit at /<slug>, so a post can't take the address of another part of the site: the top-level routes, the
- * company pages and policies (SITE_PAGES in components/info/registry.ts) and the addresses next.config.ts redirects.
- */
-const TAKEN = new Set([
-  "admin", "api", "blog", "book", "booking", "contact", "fleet", "services", "vehicles",
-  "about", "pricing-policy", "cancellation-policy", "terms", "privacy-policy",
-  "about-us", "contact-us", "blogs", "terms-and-conditions", "terms-and-condition", "privacy", "pricing", "cancellation", "refund-policy",
-]);
 
 const optional = (max: number, label: string) => z.string().trim().max(max, `${label} can be at most ${max} characters`);
 
@@ -27,7 +20,9 @@ const postSchema = z.object({
   title: z.string().trim().min(3, "Add a title").max(140, "Keep the title under 140 characters"),
   slug: z.string().trim().min(2, "Add a URL").max(100, "Keep the URL under 100 characters")
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single hyphens")
-    .refine((s) => !TAKEN.has(s), "Another part of the website uses this URL. Add a word or two."),
+    // Posts sit at /<slug>, so a post can't take the address of the site's routes, the company pages and policies,
+    // or an address next.config.ts redirects. Pages added in the admin are checked when the post is saved.
+    .refine((s) => !reservedReason(s), "Another part of the website uses this URL. Add a word or two."),
   status: z.enum(["draft", "published"]),
   hero_image_url: optional(500, "Image link").refine((v) => !v || v.startsWith("/") || v.startsWith("https://"), "Use an https:// link or a /images/ path"),
   intro: optional(300, "Summary"),
@@ -80,6 +75,11 @@ export async function saveBlogPost(id: string | null, raw: unknown): Promise<Blo
   const db = serviceClient();
   const before = id ? (await db.from("pages").select("id, slug, type, status, published_at").eq("id", id).maybeSingle()).data : null;
   if (id && (!before || before.type !== "blog")) return { ok: false, error: "Post not found" };
+  // A page added in Admin → Content → Company & policy pages may sit at this address.
+  const ownPages = await db.from("settings").select("value").eq("key", SITE_PAGES_KEY).maybeSingle();
+  if (readSitePages(ownPages.data?.value).pages[v.slug]) {
+    return { ok: false, error: "Please fix the highlighted fields", fieldErrors: { slug: "A company or policy page uses this URL. Add a word or two." } };
+  }
   // The images the post shows before this save. Any it drops are deleted once the save is done.
   const shown = id ? imagesIn((await db.from("pages").select(IMAGE_COLS).eq("id", id).maybeSingle()).data) : new Set<string>();
 

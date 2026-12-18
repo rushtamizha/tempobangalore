@@ -14,6 +14,8 @@ import { absoluteUrl } from "@/lib/utils";
 import { getFleet, getSettings } from "@/modules/content/queries";
 import { bookingAdminEmail, bookingCustomerEmail, enquiryAdminEmail } from "@/modules/email/templates";
 import { processOutbox } from "@/modules/email/outbox";
+import { sendTelegramAlert } from "@/modules/telegram/alerts";
+import { bookingAlert, enquiryAlert } from "@/modules/telegram/format";
 import { journeyWindow, pickupAddressOf } from "./describe";
 import { bookingRequestSchema, enquirySchema, journeySchema } from "./schemas";
 import { ENQUIRY_COOKIE, getEnquirySession, quoteModel } from "./service";
@@ -58,17 +60,17 @@ export async function submitEnquiry(raw: unknown): Promise<ActionResult> {
   const token = newToken();
   const pickupAddress = input.pickupAddress || pickupAddressOf(input.journey);
   const mail = enquiryAdminEmail({
-    name: input.fullName, phone: input.phone, email: input.email, journey: input.journey, category: category?.name,
+    name: input.fullName, phone: input.phone, email: input.email ?? "", journey: input.journey, category: category?.name,
     capacity: input.capacity, notes: input.notes || undefined,
     adminUrl: absoluteUrl("/admin/enquiries"),
   });
 
-  const { error } = await serviceClient().rpc("create_enquiry", {
+  const { data: saved, error } = await serviceClient().rpc("create_enquiry", {
     p: {
       idempotency_key: input.idempotencyKey,
       full_name: input.fullName,
       phone: input.phone,
-      email: input.email,
+      email: input.email ?? "",
       access_token_hash: hashToken(token),
       trip_type: input.journey.tripType,
       journey: input.journey,
@@ -93,6 +95,18 @@ export async function submitEnquiry(raw: unknown): Promise<ActionResult> {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 7 * 86_400,
   });
   flushEmails();
+  // Telegram alert for a new enquiry only: a repeated click returns the same enquiry with created = false.
+  const enquiry = (saved as { enquiry_id: string; created: boolean }[] | null)?.[0];
+  if (enquiry?.created) {
+    after(async () => {
+      const { site } = await getSettings();
+      await sendTelegramAlert(enquiryAlert({
+        siteName: site.name, name: input.fullName, phone: input.phone, email: input.email ?? "", journey: input.journey,
+        category: category?.name, capacity: input.capacity, notes: input.notes || undefined,
+        adminUrl: absoluteUrl(`/admin/enquiries/${enquiry.enquiry_id}`),
+      }));
+    });
+  }
   const params = new URLSearchParams();
   if (category) params.set("class", category.slug);
   if (input.capacity) params.set("seats", String(input.capacity));
@@ -144,17 +158,19 @@ export async function submitBooking(raw: unknown): Promise<ActionResult> {
   const { site } = await getSettings();
   const viewToken = newToken();
   const window = journeyWindow(journey.data);
+  const contactEmail = input.contactEmail ?? "";
   const emailData = {
-    siteName: site.name, guestName: session.guest.fullName, phone: session.guest.phone, contactEmail: input.contactEmail,
+    siteName: site.name, guestName: session.guest.fullName, phone: session.guest.phone, contactEmail,
     vehicleName: model.name, journey: journey.data, fare,
     viewUrl: "", cancellationTerms: site.cancellationTerms, supportPhone: site.phone,
   };
   // Reference is generated in the DB, so the view URL is built with a placeholder the DB replaces.
   const viewUrl = `${absoluteUrl("/booking/")}{{REFERENCE}}?t=${viewToken}`;
   const customer = bookingCustomerEmail({ ...emailData, viewUrl });
-  const admin = bookingAdminEmail({ ...emailData, viewUrl, adminUrl: absoluteUrl("/admin/bookings") });
+  const admin = bookingAdminEmail({ ...emailData, viewUrl, adminUrl: absoluteUrl("/admin/bookings?status=new") });
 
-  const emails = [{ key: "booking-customer:{{ID}}", template: "booking_customer", to: input.contactEmail, ...customer }];
+  // A guest who left no email gets the status page and a phone call; nothing is queued for them.
+  const emails = contactEmail ? [{ key: "booking-customer:{{ID}}", template: "booking_customer", to: contactEmail, ...customer }] : [];
   const notifyTo = ownerNotifyEmail();
   if (notifyTo) emails.push({ key: "booking-admin:{{ID}}", template: "booking_admin", to: notifyTo, ...admin });
 
@@ -171,7 +187,7 @@ export async function submitBooking(raw: unknown): Promise<ActionResult> {
       end_at: window.end,
       guest_name: session.guest.fullName,
       guest_phone: session.guest.phone,
-      contact_email: input.contactEmail,
+      contact_email: contactEmail,
       pickup_address: session.pickupAddress,
       notes: session.notes,
       coupon_code: fare.kind === "priced" && fare.discount?.code ? fare.discount.code : null,
@@ -189,12 +205,18 @@ export async function submitBooking(raw: unknown): Promise<ActionResult> {
     console.error("create_booking failed", error?.message);
     return { ok: false, error: "We couldn't submit your booking. Please try again." };
   }
-  const row = data[0] as { reference: string; created: boolean };
+  const row = data[0] as { booking_id: string; reference: string; created: boolean };
   if (!row.created) {
     // Duplicate submit (double click / retry): the view token we just generated doesn't match the stored one.
-    return { ok: false, error: `This booking was already submitted (ref ${row.reference}). Check your email for the status link.` };
+    return { ok: false, error: `This booking was already submitted (ref ${row.reference}). Call us if you need the status link again.` };
   }
   flushEmails();
+  const alert = bookingAlert({
+    siteName: site.name, reference: row.reference, name: session.guest.fullName, phone: session.guest.phone, email: contactEmail,
+    vehicle: model.name, journey: journey.data, fareTotal: fare.kind === "priced" ? fare.total : null,
+    coupon: fare.kind === "priced" ? fare.discount?.code ?? null : null, adminUrl: absoluteUrl(`/admin/bookings/${row.booking_id}`),
+  });
+  after(() => sendTelegramAlert(alert));
   return { ok: true, redirectTo: `/booking/${row.reference}?t=${viewToken}&new=1` };
 }
 

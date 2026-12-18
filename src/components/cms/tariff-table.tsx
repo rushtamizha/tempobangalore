@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { formatINR, istDate } from "@/lib/utils";
-import { pickEffective, type PricingData } from "@/modules/fares/engine";
+import { andList, formatINR, istDate } from "@/lib/utils";
+import { permitStates, pickEffective, type PricingData } from "@/modules/fares/engine";
 import type { VehicleModel } from "@/modules/content/types";
 
-const NOTE = "Current tariff. Outstation fares go by the road distance to your destination and back. Driver bata, toll, parking, state permit and GST are extra.";
+/** The table's note: what outstation fares leave out, with the states whose permit is already in the fare. */
+const note = (states: string[]) => `Current tariff. Outstation fares go by the road distance to your destination and back. ${states.length
+  ? `Driver bata, toll, parking, GST and permits for states other than ${andList(states)} are extra.`
+  : "Driver bata, toll, parking, state permit and GST are extra."}`;
 
 function QuoteLink() {
   return (
@@ -27,10 +30,11 @@ export function TariffTable({ models, pricing, caption }: { models: VehicleModel
   });
   const pkgLabels = [...new Set(rows.flatMap((r) => r.pkgs.map((p) => p.label)))];
   const columns = 4 + pkgLabels.length;
+  const text = caption ?? note(permitStates(pricing.permits));
 
   return (
     <div className="card overflow-hidden">
-      <p className="border-b border-line px-4 py-3 text-xs text-muted">{caption ?? NOTE}</p>
+      <p className="border-b border-line px-4 py-3 text-xs text-muted">{text}</p>
 
       {/* Phones: one card per vehicle */}
       <ul className="divide-y divide-line md:hidden">
@@ -61,7 +65,7 @@ export function TariffTable({ models, pricing, caption }: { models: VehicleModel
       {/* Tablets and up: full table */}
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
-          <caption className="sr-only">{caption ?? NOTE}</caption>
+          <caption className="sr-only">{text}</caption>
           <thead className="bg-surface text-left">
             <tr>
               <th scope="col" className="px-4 py-3 font-semibold">Vehicle</th>
