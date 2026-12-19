@@ -81,7 +81,7 @@ export function Footer({ site, links, services = [], categories = [], pageLinks 
       <div className="border-t border-white/10">
         <div className="container-x flex flex-col items-center gap-5 py-6 text-center text-xs text-white/60 sm:flex-row-reverse sm:justify-between sm:text-left">
           <DeveloperBadge />
-          <p>© {new Date().getFullYear()} {site.legalName}. All rights reserved.</p>
+          <p className="sm:mr-auto">© {new Date().getFullYear()} {site.legalName}. All rights reserved.</p>
         </div>
       </div>
     </footer>

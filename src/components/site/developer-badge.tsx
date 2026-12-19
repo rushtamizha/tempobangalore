@@ -13,9 +13,9 @@ export function DeveloperBadge() {
       href="https://www.wepzite.in/"
       target="_blank"
       rel="noopener"
-      className="group inline-flex items-center gap-2 rounded-full bg-white/[0.04] py-1 pr-3 pl-1 text-xs whitespace-nowrap text-white/70 ring-1 ring-amber-300/30 transition hover:bg-white/[0.08] hover:text-white hover:ring-amber-300/60 focus-visible:outline-white"
+      className="group  hidden items-center gap-2 rounded-full bg-white/[0.04] py-1 pr-3 pl-1 text-xs whitespace-nowrap text-white/70 ring-1 ring-amber-300/30 transition hover:bg-white/[0.08] hover:text-white hover:ring-amber-300/60 focus-visible:outline-white"
     >
-      <span className="flex shrink-0 items-center" aria-hidden>
+      <span className="flex shrink-0 items-center " aria-hidden>
         <span className={`${coin} z-[1]`}><CodeXml className="size-3.5" strokeWidth={2.5} /></span>
         <span className={`${coin} -ml-1.5 [--glint-delay:0.25s]`}><PenTool className="size-3" strokeWidth={2.5} /></span>
       </span>
